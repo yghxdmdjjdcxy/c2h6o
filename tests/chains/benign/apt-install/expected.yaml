@@ -1,0 +1,5 @@
+sample: benign/apt-install
+expect_chain: false
+expect_stages: 2
+note: 包管理器写系统目录：命中 write.system_path +20，但只有 execution/collection 两阶段 → 应被"阶段数"拦住。
+      设计声明：service 单元文件写入归 collection，不归 persistence，否则任何 apt 安装都会假阳性。

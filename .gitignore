@@ -1,0 +1,18 @@
+# 构建产物
+build/
+*.o
+*.obj
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.lib
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 运行时输出
+*.log
+*.jsonl

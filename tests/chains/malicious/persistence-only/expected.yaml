@@ -1,0 +1,6 @@
+sample: malicious/persistence-only
+expect_chain: true
+expect_stages: 3
+expect_rule: base
+note: 仅含 persistence 一个高可疑阶段（execution/collection 不算）。三阶段 + 高分（系统目录+20、装服务+20 = 40），
+      恰好落在分数门槛边界，用来验证 ">= 40" 的等号侧。

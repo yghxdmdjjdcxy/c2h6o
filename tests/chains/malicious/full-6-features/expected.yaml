@@ -1,0 +1,6 @@
+sample: malicious/full-6-features
+expect_chain: true
+expect_stages: 7
+expect_rule: base
+note: 6 个特征全中（unsigned/system_path/service/net/priv/shadow_copy），7 阶段，分值 >= 100（截断 100）。
+      三条基础条件全满足，应走 base 规则。

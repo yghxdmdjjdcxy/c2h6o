@@ -1,0 +1,6 @@
+sample: malicious/impact-ransom
+expect_chain: true
+expect_stages: 3
+expect_rule: exception.impact
+note: 勒索行为——删卷影(+30) 后加密落盘。总分 30 < 40，基础规则因分数不足而失败，
+      必须由 exception.impact 兜住（这正是"防假阴性"例外存在的理由）。

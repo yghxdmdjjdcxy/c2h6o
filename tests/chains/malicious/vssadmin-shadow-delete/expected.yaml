@@ -1,0 +1,9 @@
+sample: malicious/vssadmin-shadow-delete
+expect_chain: true
+expect_stages: 2
+expect_rule: exception.impact
+note: |
+  命令行形态（不经 file_delete）的恢复能力破坏：process_start 的 detail 含
+  "vssadmin delete shadows"，应映射为 impact 阶段并命中 impact.shadow_copy(+30)。
+  阶段数仅 2（impact + collection），靠 exception.impact（含 impact 且阶段>=2）成立。
+  该样本专门用于验证 detail 通道与命令行匹配，防止修法 1 把命令行形态一并阉割。

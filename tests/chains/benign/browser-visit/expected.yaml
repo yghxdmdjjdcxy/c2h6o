@@ -1,0 +1,5 @@
+sample: benign/browser-visit
+expect_chain: false
+expect_stages: 3
+note: 关键负例——浏览器访问形成 execution/collection/exfiltration 三阶段，且含高可疑阶段 exfiltration，
+      但链总分仅 15（net.egress 0.15*100）< 40，必须被"分数门槛"拦住。用来证明条件 3 真的生效。

@@ -1,0 +1,67 @@
+# CI 占位（一）：Linux 用户态测试
+# 说明：本文件是骨架占位，未经真实流水线验证。
+# 只跑用户态构建与自测；**不涉及**驱动、不涉及签名、不涉及任何特权操作。
+
+name: linux-userland
+
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - 'scanner/**'
+      - 'samples/**'
+      - 'Makefile'
+  pull_request:
+    paths-ignore:
+      - 'driver/**'
+      - 'docs/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 工具链信息（留痕，便于复现）
+        run: |
+          uname -a
+          g++ --version | head -1
+
+      - name: 构建引擎
+        run: make -C engine all
+
+      - name: 自测（合成样例，无真实样本）
+        run: ./engine/build/c2h6o-engine samples/demo-events.jsonl
+
+      - name: 攻击链判定回归（10 例，含命令行形态）
+        run: python3 tests/run_regression.py
+
+      - name: 事件通道端到端（正常/截断/magic 错/version 不匹配）
+        run: python3 tests/event_pipeline_test.py
+
+      - name: 协议布局静态断言（Linux）
+        run: |
+          gcc -std=c11 -Wall -Wextra -Wpedantic -I driver tests/event_layout_test.c -o /tmp/event_layout
+          /tmp/event_layout
+
+      - name: scanner 契约头语法检查（仅编译，无业务行为）
+        run: gcc -std=c11 -Wall -Wextra -c scanner/src/clamav_adapter_stub.c
+             -I scanner/include -o /tmp/scan_stub.o
+
+      - name: 交叉编译 Windows 用户态 exe（有工具链才跑）
+        run: |
+          if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
+            bash scripts/cross-build-windows.sh
+            file engine/win/hello.exe
+          else
+            echo "mingw-w64 未安装，跳过（不阻断）"
+          fi
+
+      - name: 产物归档
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-userland-build
+          path: |
+            engine/build/c2h6o-engine
+            engine/win/*.exe
+          if-no-files-found: ignore

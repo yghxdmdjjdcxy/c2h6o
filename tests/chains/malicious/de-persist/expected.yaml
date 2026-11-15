@@ -1,0 +1,6 @@
+sample: malicious/de-persist
+expect_chain: true
+expect_stages: 3
+expect_rule: exception.de
+note: defense_evasion（未签名映像 +25）+ persistence（注册表 Run 键，0 分）组合。总分 25 < 40，
+      基础规则失败，必须由 exception.de 兜住。该组合是典型持久化恶意软件模式。

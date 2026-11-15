@@ -1,0 +1,4 @@
+sample: benign/git-commit
+expect_chain: false
+expect_stages: 2
+note: 版本库写入：两阶段、零特征分。用来确认"零分 + 少于 3 阶段"不会被误判。

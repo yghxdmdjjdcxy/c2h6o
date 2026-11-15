@@ -1,0 +1,18 @@
+sample: stress/backup-cleanup
+expect_chain: false
+expect_stages: 2
+note: |
+  压力用例（不计入最小回归集的 4+4）。合法备份工具的"滚动清理"：写新快照后删除旧备份文件。
+
+  历史：修法 1 之前，impact.shadow_copy 用裸子串匹配 "backup"（D:\Backups\old\backup-2025.zip
+  即命中），feature_score=30 / chain_score=30；且 file_delete 无条件映射 impact 阶段 → exception.impact（含 impact 且
+  阶段>=2）放行 → 假阳性。这是修法 1 的起因，样本本身标注无误（良性滚动清理就是良性）。
+
+  修法 1 之后：路径不含 System Volume Information / HarddiskVolumeShadowCopy，
+  file_delete 降为 unknown → impact 阶段消失；剩余 execution + collection 两阶段、
+  feature_score=0 / chain_score=0（D:\Backups 不在系统目录 marker 表内，write.system_path 不命中），
+  最终 reject:stages=2<3,no_high_suspicion,chain_score=0<40。
+
+  expect_stages 由 3 改为 2 是修法后的正确语义（旧值把删除算作 impact）。该字段在
+  expect_chain=false 时不参与断言，改动不改变通过结果。
+  events.jsonl 自建立以来**从未修改**（可核对 mtime）。

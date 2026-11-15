@@ -1,0 +1,70 @@
+; C2H6O.inf — 驱动安装模板（模板，未签名，不可用于生产）
+;
+; 说明：
+;   - 本文件为 minifilter INF 结构示例，供 Windows 侧工程师按实际部署改写。
+;   - 本模板不含任何签名命令、不含任何测试签名开关；签名动作由组织流程接管。
+;   - Altitude 已填入 321000（依据见 docs/windows-testbed-onboarding.md 第 3 节），
+;     该值在微软 Allocated Altitudes 表的 320000-329998 段中未出现，但表可能滞后，
+;     正式发布前必须向微软申请正式 altitude。
+;
+; 关键结构（与微软 MiniSpy 样例一致）：
+;   - Altitude 不是 Service 段的直接字段，而是通过 AddReg 写入
+;     HKLM\SYSTEM\CurrentControlSet\Services\C2H6O\Instances\<实例名>\Altitude
+;   - 必须声明 Dependencies = FltMgr（filter manager 服务名），否则加载顺序无保障
+;   - LoadOrderGroup 必须是合法组名；本项目选 FSFilter Anti-Virus（320000-329998）
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=Filesystem
+ClassGuid={53D29EF7-377C-4D14-864B-EBF54A8573B5}
+Provider=%ProviderName%
+DriverVer=11/15/2026,0.0.1.0
+CatalogFile=C2H6O.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+C2H6O.DriverFiles = 12
+
+[DefaultInstall]
+OptionType = 0x00000001
+CopyFiles = C2H6O.DriverFiles
+
+[DefaultInstall.Services]
+AddService = C2H6O,,C2H6O.Service
+
+[DefaultUninstall]
+DelFiles = C2H6O.DriverFiles
+DelReg = C2H6O.DelReg
+
+[DefaultUninstall.Services]
+DelService = C2H6O
+
+[C2H6O.DriverFiles]
+C2H6O.sys,,,0x00000004
+
+[C2H6O.Service]
+DisplayName    = %ServiceName%
+Description    = %ServiceDesc%
+ServiceType    = 2                  ; SERVICE_FILE_SYSTEM_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START（开发期按需加载）
+ErrorControl   = 1
+ServiceBinary  = %12%\C2H6O.sys
+LoadOrderGroup = "FSFilter Anti-Virus"
+Dependencies   = FltMgr
+AddReg         = C2H6O.AddReg
+
+[C2H6O.AddReg]
+; SupportedFeatures: 0x3 = 支持 service + 实例
+HKR,,"SupportedFeatures",0x00010001,0x3
+HKR,"Instances","DefaultInstance",0x00000000,"C2H6O Instance"
+; Altitude：定长十进制字符串，落在 FSFilter Anti-Virus 组
+HKR,"Instances\C2H6O Instance","Altitude",0x00000000,"321000"
+; Flags：0x1 = 抑制自动附加（仅调试时用）。生产观察者应保持默认，此处刻意不写该值。
+
+[C2H6O.DelReg]
+HKR,"Instances"
+
+[Strings]
+ProviderName = "C2H6O Project"
+ServiceName  = "C2H6O Minifilter"
+ServiceDesc  = "C2H6O observation-only minifilter (design template)"

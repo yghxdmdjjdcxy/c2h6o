@@ -1,0 +1,4 @@
+sample: benign/notepad-write
+expect_chain: false
+expect_stages: 2
+note: 最普通的写文档行为：execution + collection 两阶段，无高可疑阶段，分值 0。
