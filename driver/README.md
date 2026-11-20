@@ -17,6 +17,8 @@
 | `tools/c2h6o_consumer_win.c` | user-mode consumer; `FilterConnectCommunicationPort` + `FilterGetMessage` |
 | `tools/C2H6O_Consumer.vcxproj` | MSVC console project, links `fltlib.lib` |
 | `C2H6O.inf` | minifilter INF with altitude `321000`, dependency `FltMgr` |
+| `sign-test.ps1` | test-VM self-signed certificate + `signtool` signing |
+| `load-test.ps1` | test-VM service install, `fltmc load`, probe files, event capture |
 | `build-windows.md` | Windows build and load checklist |
 
 ## Event semantics
