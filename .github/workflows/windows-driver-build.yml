@@ -78,7 +78,15 @@ jobs:
           if (-not (Test-Path $exe)) { throw "missing $exe" }
           Copy-Item 'driver\C2H6O.inf' 'driver\build\x64\Release\C2H6O.inf' -Force
           Get-Item $sys, $exe, 'driver\build\x64\Release\C2H6O.inf' | Format-List FullName,Length
-          & "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.26100.0\x64\dumpbin.exe" /headers $sys | Select-String -Pattern 'machine|subsystem'
+
+          $dumpbin = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\x64' } |
+            Select-Object -First 1
+          if ($dumpbin) {
+            & $dumpbin.FullName /headers $sys | Select-String -Pattern 'machine|subsystem'
+          } else {
+            Write-Host 'dumpbin not found; artifact presence checked'
+          }
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
