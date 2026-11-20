@@ -9,7 +9,7 @@
  */
 
 #include <windows.h>
-#include <fltlib.h>
+#include <fltuser.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +68,7 @@ int wmain(int argc, wchar_t** argv) {
                 printf("port disconnected after %llu events\n", count);
                 break;
             }
-            FilterClose(port);
+            CloseHandle(port);
             return fail("FilterGetMessage", hr);
         }
 
@@ -100,6 +100,6 @@ int wmain(int argc, wchar_t** argv) {
         fflush(stdout);
     }
 
-    FilterClose(port);
+    CloseHandle(port);
     return 0;
 }
