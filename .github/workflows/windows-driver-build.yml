@@ -1,0 +1,91 @@
+name: windows-driver-build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'driver/**'
+      - '.github/workflows/windows-driver-build.yml'
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain and install matching SDK/WDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found" }
+          & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | Write-Host
+
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $include = Join-Path $kits 'Include'
+          $needSdk = -not (Test-Path (Join-Path $include '10.0.26100.0\um\windows.h'))
+          if ($needSdk) {
+            Write-Host 'Installing Windows SDK 10.0.26100 ...'
+            $sdkSetup = Join-Path $env:TEMP 'winsdksetup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2338977' -OutFile $sdkSetup -UseBasicParsing
+            $p = Start-Process -FilePath $sdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsSoftwareDevelopmentKit' -Wait -PassThru
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "SDK installer exit code $($p.ExitCode)" }
+          }
+
+          $needWdk = -not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))
+          if ($needWdk) {
+            Write-Host 'Installing WDK 10.0.26100 ...'
+            $wdkSetup = Join-Path $env:TEMP 'wdksetup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2335869' -OutFile $wdkSetup -UseBasicParsing
+            $p = Start-Process -FilePath $wdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsDriverKitComplete' -Wait -PassThru
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "WDK installer exit code $($p.ExitCode)" }
+          }
+
+          if (-not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))) {
+            throw 'WDK 26100 fltKernel.h still missing after installation'
+          }
+          Write-Host 'SDK/WDK ready.'
+
+      - name: Build observation minifilter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          Write-Host "MSBuild: $msbuild"
+          & $msbuild 'driver\C2H6O.vcxproj' /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "driver build failed: $LASTEXITCODE" }
+
+      - name: Build user-mode consumer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
+          & $msbuild 'driver\tools\C2H6O_Consumer.vcxproj' /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "consumer build failed: $LASTEXITCODE" }
+
+      - name: Verify artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sys = 'driver\build\x64\Release\C2H6O.sys'
+          $exe = 'driver\tools\build\x64\Release\C2H6O_Consumer.exe'
+          if (-not (Test-Path $sys)) { throw "missing $sys" }
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          Copy-Item 'driver\C2H6O.inf' 'driver\build\x64\Release\C2H6O.inf' -Force
+          Get-Item $sys, $exe, 'driver\build\x64\Release\C2H6O.inf' | Format-List FullName,Length
+          & "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.26100.0\x64\dumpbin.exe" /headers $sys | Select-String -Pattern 'machine|subsystem'
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: c2h6o-driver-x64
+          path: |
+            driver/build/x64/Release/C2H6O.sys
+            driver/build/x64/Release/C2H6O.inf
+            driver/tools/build/x64/Release/C2H6O_Consumer.exe
+          if-no-files-found: error

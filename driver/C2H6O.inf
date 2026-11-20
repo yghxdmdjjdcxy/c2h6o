@@ -25,18 +25,24 @@ CatalogFile=C2H6O.cat
 DefaultDestDir = 12
 C2H6O.DriverFiles = 12
 
-[DefaultInstall]
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+C2H6O.sys = 1,,
+
+[DefaultInstall.NTamd64]
 OptionType = 0x00000001
 CopyFiles = C2H6O.DriverFiles
 
-[DefaultInstall.Services]
+[DefaultInstall.NTamd64.Services]
 AddService = C2H6O,,C2H6O.Service
 
-[DefaultUninstall]
+[DefaultUninstall.NTamd64]
 DelFiles = C2H6O.DriverFiles
 DelReg = C2H6O.DelReg
 
-[DefaultUninstall.Services]
+[DefaultUninstall.NTamd64.Services]
 DelService = C2H6O
 
 [C2H6O.DriverFiles]
@@ -67,4 +73,5 @@ HKR,"Instances"
 [Strings]
 ProviderName = "C2H6O Project"
 ServiceName  = "C2H6O Minifilter"
-ServiceDesc  = "C2H6O observation-only minifilter (design template)"
+ServiceDesc  = "C2H6O observation-only minifilter (MVP)"
+DiskName     = "C2H6O Driver Package"

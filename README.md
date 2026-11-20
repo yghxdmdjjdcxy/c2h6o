@@ -1,8 +1,9 @@
-# C2H6O AV — 设计骨架（Linux 侧）
+# C2H6O 离线事件分析器 + 观察型 Minifilter MVP
 
-> **状态**：骨架 / 设计稿。本仓库在 Linux 容器内只能构建**用户态组件**；
-> 内核驱动（Minifilter）的构建与测试**只能在外部 Windows 测试机 + VS/WDK** 完成。
-> 本仓库**不产出可加载的内核驱动**，也**不包含任何签名、测试签名开关或绕过机制**。
+> **定位**：输入是驱动采集的实时事件（`\C2H6OEventPort`）或外部 JSONL / v1/v2 二进制回放；输出是评分、阶段映射、攻击链判定与 `--explain` 文本。
+> **不是 AV、不是 EDR，不做阻断/消毒/回滚。**
+>
+> **状态**：用户态分析引擎 + 一个**只观察、不阻断**的 Windows Minifilter MVP。驱动已接线 `FltRegisterFilter` / `FltStartFiltering` / `FltCreateCommunicationPort`，采集 create / write / setinfo 事件并通过通信端口上报；Windows 侧构建与加载步骤见 `driver/build-windows.md`。Linux 容器仍不构建内核驱动，`.sys` 由 Windows CI 或测试机产出。
 
 ## 为什么这样分层
 
@@ -16,10 +17,10 @@
 | 内存 / 根分区 | 3.94 GiB / 10 G | 低于 Windows VM 最低门槛 |
 | `modprobe` / `insmod` / kernel headers | 均缺失 | 连模拟器路径所需的 `vboxdrv` 也无法构建 |
 
-结论：**本机不能跑 VirtualBox，也不能跑 QEMU 客户机**。因此仓库形态定为：
+结论：**本机不能跑 VirtualBox，也不能跑 QEMU 客户机**。因此仓库在 B 形态下定为：
 
-- Linux 侧 = **分析与编排的产出地**（可编译、可单元测试、可交叉编译 Windows 用户态 exe）
-- Windows 侧 = **驱动构建场与运行验证场**（人肉/CI 在真实 Windows 上执行）
+- Linux 侧 = **离线分析引擎的产出地**（可编译、可单元测试、可交叉编译 Windows 用户态 exe）
+- Windows 侧 = **未来 A 路径的构建场与运行验证场**；当前只保留设计稿，没有可运行组件
 
 ## 目录
 
@@ -29,10 +30,10 @@ c2h6o/
     include/c2h6o/   公共头（score.hpp / chain.hpp / event.hpp）
     src/             实现（纯逻辑，无系统特权调用）
     win/             Windows 版入口（mingw 交叉编译目标）
-  scanner/           ClamAV 集成预留（接口 + stub，不含真实引擎调用）
-  sandbox/           Sandboxie Plus 编排说明（只描述如何调用，不实现隔离）
-  driver/            Minifilter **设计稿**：接口契约头 / DriverEntry 骨架 / INF 模板 / 构建说明
-  ui/                攻击链可视化前端占位（静态，无外部请求）
+  scanner/           ClamAV 集成预留（接口 + stub；当前不参与分析器定位）
+  sandbox/           Sandboxie Plus 编排设计参考（只描述如何调用，无编排代码）
+  driver/            观察型 Minifilter MVP（VS/WDK 工程、事件端口、consumer）
+  ui/                攻击链可视化静态占位（硬编码样例，未连接引擎）
   scripts/           构建、交叉编译、Windows 侧签名提交说明（说明性，非可执行）
   docs/              架构、威胁模型、回滚设计、Windows 测试机接入
   .github/workflows/ CI 占位：Linux 用户态 job 与 Windows 驱动 job **分离**
@@ -55,12 +56,18 @@ make -C c2h6o engine          # → build/c2h6o-engine + build/c2h6o-consumer
 
 # Windows 用户态 exe（需要 mingw-w64，已装：GCC 10.3-win32）
 make -C c2h6o engine-win      # → hello.exe / c2h6o-engine-win.exe / c2h6o-consumer-win.exe
+                              # 只产出用户态 PE，不产出 .sys
 
 # 全部用户态
 make -C c2h6o all
 ```
 
+`engine-win` 的目标是交叉编译验证与离线分析入口，不是驱动构建入口。
+
 ## 测试
+
+> 测试验证的是**分析逻辑**在合成 JSONL、模拟端口和本机编译下的自洽性，不是 Windows 采集链路；
+> 当前仓库没有任何真实驱动事件可供测试。
 
 ```bash
 python3 c2h6o/tests/run_regression.py        # 攻击链判定回归（10 例：4 良性 + 5 恶意 + 1 压力）
