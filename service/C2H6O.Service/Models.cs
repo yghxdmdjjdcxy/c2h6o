@@ -1,0 +1,105 @@
+using System.Text.Json.Serialization;
+
+namespace C2H6O.Service;
+
+public sealed class ServiceConfig
+{
+    public string Mode { get; set; } = "audit";
+    public bool AutoSandbox { get; set; } = true;
+    public int PromptTimeoutSeconds { get; set; } = 30;
+    public int SandboxTimeoutSeconds { get; set; } = 60;
+    public string SandboxBox { get; set; } = "C2H6O_Analysis";
+    public List<string> AllowHashes { get; set; } = new();
+    public List<string> DenyHashes { get; set; } = new();
+    public List<string> AllowPaths { get; set; } = new();
+}
+
+public sealed class PendingItem
+{
+    public string Id { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string NtPath { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string Signature { get; set; } = "unsigned";
+    public string Status { get; set; } = "analyzing";
+    public string Verdict { get; set; } = "unknown";
+    public int Score { get; set; }
+    public List<string> Reasons { get; set; } = new();
+    public string ProcessName { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string SandboxOutput { get; set; } = "";
+    public bool SandboxAvailable { get; set; }
+    public bool CanDecide { get; set; }
+    public string? Decision { get; set; }
+    public DateTime? DecidedAt { get; set; }
+
+    [JsonIgnore] public ManualResetEventSlim DecisionEvent { get; } = new(false);
+    [JsonIgnore] public bool AllowOnce { get; set; }
+    [JsonIgnore] public bool AllowAlways { get; set; }
+}
+
+public sealed class QuarantineItem
+{
+    public string Id { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string OriginalPath { get; set; } = "";
+    public string QuarantinePath { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string Verdict { get; set; } = "dangerous";
+    public List<string> Reasons { get; set; } = new();
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string DefenderResult { get; set; } = "not_scanned";
+}
+
+public sealed class RecentEvent
+{
+    public DateTime Time { get; set; }
+    public string Kind { get; set; } = "";
+    public string Path { get; set; } = "";
+    public uint Flags { get; set; }
+    public uint Pid { get; set; }
+    public string Subject { get; set; } = "";
+    public bool Blocked { get; set; }
+}
+
+public sealed class Stats
+{
+    public long TotalEvents { get; set; }
+    public long BlockedEvents { get; set; }
+    public long SandboxRuns { get; set; }
+    public int PendingCount { get; set; }
+    public int QuarantineCount { get; set; }
+}
+
+public sealed class StateDto
+{
+    public string Mode { get; set; } = "audit";
+    public bool DriverConnected { get; set; }
+    public bool AutoSandbox { get; set; }
+    public int PromptTimeoutSeconds { get; set; }
+    public string SandboxBox { get; set; } = "C2H6O_Analysis";
+    public List<PendingItem> Pending { get; set; } = new();
+    public List<QuarantineItem> Quarantine { get; set; } = new();
+    public List<RecentEvent> Recent { get; set; } = new();
+    public Stats Stats { get; set; } = new();
+    public string Version { get; set; } = "0.2.0";
+}
+
+public sealed class PipeRequest
+{
+    public string Cmd { get; set; } = "";
+    public string? Id { get; set; }
+    public string? Mode { get; set; }
+    public string? Decision { get; set; }
+    public string? Setting { get; set; }
+    public string? Value { get; set; }
+}
+
+public sealed class PipeResponse
+{
+    public bool Ok { get; set; } = true;
+    public string? Error { get; set; }
+    public StateDto? State { get; set; }
+    public string? Message { get; set; }
+}

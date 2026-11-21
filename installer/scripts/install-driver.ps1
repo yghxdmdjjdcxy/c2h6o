@@ -1,0 +1,71 @@
+param(
+    [Parameter(Mandatory = $true)][string]$AppDir
+)
+
+$ErrorActionPreference = 'Stop'
+$logDir = 'C:\C2H6O'
+New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+Start-Transcript -Path (Join-Path $logDir 'install-driver.log') -Force | Out-Null
+
+try {
+    Write-Host '=== C2H6O driver install ==='
+    $src = Join-Path $AppDir 'driver\C2H6O.sys'
+    $dst = 'C:\Windows\System32\drivers\C2H6O.sys'
+    $svc = 'HKLM:\SYSTEM\CurrentControlSet\Services\C2H6O'
+
+    if (-not (Test-Path $src)) { throw "missing driver: $src" }
+
+    $bcd = (& bcdedit.exe /enum '{current}' 2>&1 | Out-String)
+    if ($bcd -notmatch '(?im)^\s*testsigning\s+Yes\s*$') {
+        throw '测试签名未启用。请先以管理员运行: bcdedit /set testsigning on，然后重启。'
+    }
+
+    $filters = (& fltmc.exe filters 2>&1 | Out-String)
+    if ($filters -match '(?im)^\s*C2H6O\s') {
+        Write-Host 'Existing C2H6O filter loaded; unloading before upgrade.'
+        & fltmc.exe unload C2H6O 2>&1 | Out-Host
+        Start-Sleep -Seconds 3
+    }
+
+    Copy-Item -LiteralPath $src -Destination $dst -Force
+    Write-Host "copied driver -> $dst"
+
+    if (-not (Test-Path $svc)) {
+        & sc.exe create C2H6O type= filesys start= demand error= normal binPath= $dst 2>&1 | Out-Host
+        Start-Sleep -Seconds 2
+        if (-not (Test-Path $svc)) { throw 'service key was not created' }
+    }
+
+    # Never delete the service key while FltMgr may still reference it.
+    New-ItemProperty -Path $svc -Name 'ImagePath' -Value '\SystemRoot\System32\drivers\C2H6O.sys' -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $svc -Name 'Group' -Value 'FSFilter Anti-Virus' -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $svc -Name 'DependOnService' -Value @('FltMgr') -PropertyType MultiString -Force | Out-Null
+    New-ItemProperty -Path $svc -Name 'SupportedFeatures' -Value 3 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $svc -Name 'Start' -Value 3 -PropertyType DWord -Force | Out-Null
+
+    New-Item -Path "$svc\Instances" -Force | Out-Null
+    # 升级时清掉 v2 留下的旧实例名；整条服务键绝不在驱动加载时删除。
+    if (Test-Path "$svc\Instances\C2H6O") {
+        Remove-Item -Path "$svc\Instances\C2H6O" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    New-ItemProperty -Path "$svc\Instances" -Name 'DefaultInstance' -Value 'C2H6O Instance' -PropertyType String -Force | Out-Null
+    New-Item -Path "$svc\Instances\C2H6O Instance" -Force | Out-Null
+    New-ItemProperty -Path "$svc\Instances\C2H6O Instance" -Name 'Altitude' -Value '321000' -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path "$svc\Instances\C2H6O Instance" -Name 'Flags' -Value 0 -PropertyType DWord -Force | Out-Null
+
+    Write-Host 'Loading through FltMgr (not sc start).'
+    & fltmc.exe load C2H6O 2>&1 | Out-Host
+    Start-Sleep -Seconds 5
+
+    $filters = (& fltmc.exe filters 2>&1 | Out-String)
+    $instances = (& fltmc.exe instances 2>&1 | Out-String)
+    Write-Host $filters
+    Write-Host $instances
+    if ($filters -notmatch '(?im)^\s*C2H6O\s') { throw 'C2H6O filter is not listed after fltmc load' }
+    if ($instances -notmatch '(?im)C2H6O Instance') { throw 'C2H6O instance is not attached after fltmc load' }
+
+    Write-Host '=== C2H6O driver install OK ==='
+}
+finally {
+    Stop-Transcript | Out-Null
+}

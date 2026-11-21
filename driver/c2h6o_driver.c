@@ -1,19 +1,20 @@
 /* c2h6o/driver/c2h6o_driver.c
- * Observation-only minifilter MVP.
+ * Blocking-capable minifilter MVP.
  *
  * Scope of this file:
  *   - register a real minifilter and attach to volumes;
  *   - observe IRP_MJ_CREATE / IRP_MJ_WRITE / IRP_MJ_SET_INFORMATION;
  *   - emit fixed-size C2H6OEvent records over the minifilter communication port
  *     \C2H6OEventPort;
- *   - never block, modify, or veto I/O. All callbacks return
- *     FLT_PREOP_SUCCESS_NO_CALLBACK.
+ *   - in BLOCK mode, gate FILE_EXECUTE creates for protected user paths;
+ *   - accept user-mode verdicts (allow/deny/revoke/clear) over the same port.
  *
  * The Linux branch remains a design stub so the shared contract headers can
  * still be compiled and layout-tested without WDK headers.
  */
 
 #include "c2h6o_interface.h"
+#include "c2h6o_control.h"
 
 #ifdef _MSC_VER
 
@@ -24,11 +25,7 @@
 #define C2H6O_PORT_NAME_W L"\\C2H6OEventPort"
 #define C2H6O_ALTITUDE L"321000"
 #define C2H6O_POOL_TAG 'H6C2'
-
-/* Extra event flags (backward-compatible: old consumers simply ignore them). */
-#define C2H6O_FLAG_FILE_CREATE 0x00000010u
-#define C2H6O_FLAG_FILE_SETINFO 0x00000020u
-#define C2H6O_FLAG_FILE_RENAME 0x00000040u
+#define C2H6O_PATH_CACHE_MAX 256
 
 static PFLT_FILTER g_filter = NULL;
 static PFLT_PORT g_server_port = NULL;
@@ -41,10 +38,205 @@ static volatile LONG64 g_seq = 0;
 static volatile LONG64 g_emitted = 0;
 static volatile LONG64 g_dropped = 0;
 static volatile LONG g_connected = 0;
+static volatile LONG g_mode = C2H6O_MODE_AUDIT;
+
+/* Path-only allow cache. Hash matching is intentionally left to user mode for
+ * this MVP; service revokes the path when it observes a write/setinfo. */
+typedef struct {
+    char path[C2H6O_OBJECT_MAX];
+} C2H6O_PATH_ENTRY;
+
+static C2H6O_PATH_ENTRY* g_allow_paths = NULL;
+static ULONG g_allow_count = 0;
+static EX_PUSH_LOCK g_cache_lock;
 
 static NTSTATUS C2H6OSendEvent(_In_ const C2H6OEvent* ev);
 
 /* ------------------------------------------------------------------ helpers */
+
+static ULONG C2H6OAsciiLen(_In_ const char* text) {
+    ULONG len = 0;
+    if (text == NULL) {
+        return 0;
+    }
+    while (text[len] != '\0') {
+        ++len;
+    }
+    return len;
+}
+
+static BOOLEAN C2H6OAsciiEqualNoCase(_In_ const char* a, _In_ const char* b) {
+    if (a == NULL || b == NULL) {
+        return FALSE;
+    }
+    while (*a != '\0' && *b != '\0') {
+        char ca = *a;
+        char cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+        if (ca != cb) {
+            return FALSE;
+        }
+        ++a;
+        ++b;
+    }
+    return (*a == '\0' && *b == '\0');
+}
+
+static BOOLEAN C2H6OContainsNoCase(_In_ const char* haystack, _In_ const char* needle) {
+    ULONG hlen;
+    ULONG nlen;
+
+    if (haystack == NULL || needle == NULL) {
+        return FALSE;
+    }
+    hlen = C2H6OAsciiLen(haystack);
+    nlen = C2H6OAsciiLen(needle);
+    if (nlen == 0 || hlen < nlen) {
+        return FALSE;
+    }
+    for (ULONG i = 0; i + nlen <= hlen; ++i) {
+        BOOLEAN match = TRUE;
+        for (ULONG j = 0; j < nlen; ++j) {
+            char ca = haystack[i + j];
+            char cb = needle[j];
+            if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+            if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+            if (ca != cb) {
+                match = FALSE;
+                break;
+            }
+        }
+        if (match) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static BOOLEAN C2H6OEndsWithNoCase(_In_ const char* text, _In_ const char* suffix) {
+    ULONG tlen;
+    ULONG slen;
+
+    if (text == NULL || suffix == NULL) {
+        return FALSE;
+    }
+    tlen = C2H6OAsciiLen(text);
+    slen = C2H6OAsciiLen(suffix);
+    if (slen == 0 || tlen < slen) {
+        return FALSE;
+    }
+    return C2H6OAsciiEqualNoCase(text + tlen - slen, suffix);
+}
+
+static BOOLEAN C2H6OIsExecutablePath(_In_ const char* path) {
+    return C2H6OEndsWithNoCase(path, ".exe") ||
+           C2H6OEndsWithNoCase(path, ".scr") ||
+           C2H6OEndsWithNoCase(path, ".com") ||
+           C2H6OEndsWithNoCase(path, ".pif");
+}
+
+static BOOLEAN C2H6OIsProtectedPath(_In_ const char* path) {
+    if (path == NULL || path[0] == '\0') {
+        return FALSE;
+    }
+
+    /* Never gate the security product's own files or the sandbox staging area. */
+    if (C2H6OContainsNoCase(path, "\\C2H6O\\") ||
+        C2H6OContainsNoCase(path, "\\Sandbox\\")) {
+        return FALSE;
+    }
+
+    /* First release: user-writable launch locations only. System directories
+     * and Program Files stay out of scope to avoid boot/update regressions. */
+    if (C2H6OContainsNoCase(path, "\\Users\\")) {
+        return C2H6OContainsNoCase(path, "\\Desktop\\") ||
+               C2H6OContainsNoCase(path, "\\Downloads\\") ||
+               C2H6OContainsNoCase(path, "\\Temp\\") ||
+               C2H6OContainsNoCase(path, "\\AppData\\Local\\Temp\\");
+    }
+    if (C2H6OContainsNoCase(path, "\\Windows\\Temp\\")) {
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOLEAN C2H6OIsExecuteCreate(_In_ PFLT_CALLBACK_DATA Data) {
+    if (Data == NULL || Data->Iopb == NULL) {
+        return FALSE;
+    }
+    if (Data->Iopb->Parameters.Create.SecurityContext != NULL &&
+        (Data->Iopb->Parameters.Create.SecurityContext->DesiredAccess & FILE_EXECUTE) != 0) {
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOLEAN C2H6OCacheContains(_In_ const char* path) {
+    BOOLEAN found = FALSE;
+
+    if (path == NULL || g_allow_paths == NULL) {
+        return FALSE;
+    }
+
+    FltAcquirePushLockShared(&g_cache_lock);
+    for (ULONG i = 0; i < g_allow_count; ++i) {
+        if (C2H6OAsciiEqualNoCase(g_allow_paths[i].path, path)) {
+            found = TRUE;
+            break;
+        }
+    }
+    FltReleasePushLock(&g_cache_lock);
+    return found;
+}
+
+static VOID C2H6OCacheClear(VOID) {
+    FltAcquirePushLockExclusive(&g_cache_lock);
+    g_allow_count = 0;
+    FltReleasePushLock(&g_cache_lock);
+}
+
+static VOID C2H6OCacheAllow(_In_ const char* path) {
+    if (path == NULL || path[0] == '\0' || g_allow_paths == NULL) {
+        return;
+    }
+
+    FltAcquirePushLockExclusive(&g_cache_lock);
+    for (ULONG i = 0; i < g_allow_count; ++i) {
+        if (C2H6OAsciiEqualNoCase(g_allow_paths[i].path, path)) {
+            FltReleasePushLock(&g_cache_lock);
+            return;
+        }
+    }
+    if (g_allow_count >= C2H6O_PATH_CACHE_MAX) {
+        /* Simple FIFO eviction: move entries down and drop the oldest. */
+        RtlMoveMemory(&g_allow_paths[0], &g_allow_paths[1],
+                      sizeof(C2H6O_PATH_ENTRY) * (C2H6O_PATH_CACHE_MAX - 1));
+        g_allow_count = C2H6O_PATH_CACHE_MAX - 1;
+    }
+    RtlStringCchCopyA(g_allow_paths[g_allow_count].path, C2H6O_OBJECT_MAX, path);
+    ++g_allow_count;
+    FltReleasePushLock(&g_cache_lock);
+}
+
+static VOID C2H6OCacheRevoke(_In_ const char* path) {
+    if (path == NULL || g_allow_paths == NULL) {
+        return;
+    }
+
+    FltAcquirePushLockExclusive(&g_cache_lock);
+    for (ULONG i = 0; i < g_allow_count; ++i) {
+        if (C2H6OAsciiEqualNoCase(g_allow_paths[i].path, path)) {
+            if (i + 1 < g_allow_count) {
+                RtlMoveMemory(&g_allow_paths[i], &g_allow_paths[i + 1],
+                              sizeof(C2H6O_PATH_ENTRY) * (g_allow_count - i - 1));
+            }
+            --g_allow_count;
+            break;
+        }
+    }
+    FltReleasePushLock(&g_cache_lock);
+}
 
 static VOID C2H6OWideToUtf8(_In_reads_(source_chars) const WCHAR* source,
                             _In_ ULONG source_chars,
@@ -215,6 +407,10 @@ static BOOLEAN C2H6OShouldObserve(_In_ PFLT_CALLBACK_DATA Data) {
 FLT_PREOP_CALLBACK_STATUS C2H6OPreCreate(_Inout_ PFLT_CALLBACK_DATA Data,
                                          _In_ PFLT_RELATED_OBJECTS FltObjects,
                                          _Outptr_result_maybenull_ PVOID* CompletionContext) {
+    C2H6OEvent* ev = NULL;
+    ULONG flags = C2H6O_FLAG_FILE_CREATE;
+    BOOLEAN block = FALSE;
+
     UNREFERENCED_PARAMETER(FltObjects);
     if (CompletionContext != NULL) {
         *CompletionContext = NULL;
@@ -223,7 +419,51 @@ FLT_PREOP_CALLBACK_STATUS C2H6OPreCreate(_Inout_ PFLT_CALLBACK_DATA Data,
         return FLT_PREOP_SUCCESS_NO_CALLBACK;
     }
 
-    (void)C2H6OEmit(Data, C2H6O_KIND_FILE_WRITE, C2H6O_FLAG_FILE_CREATE);
+    /* Non-execute creates stay on the observation path. Only FILE_EXECUTE
+     * creates are eligible for the execution gate. */
+    if (C2H6OIsExecuteCreate(Data)) {
+        flags |= C2H6O_FLAG_FILE_EXECUTE;
+    }
+
+    if (KeGetCurrentIrql() > APC_LEVEL) {
+        InterlockedIncrement64(&g_dropped);
+        return FLT_PREOP_SUCCESS_NO_CALLBACK;
+    }
+
+    ev = (C2H6OEvent*)ExAllocatePoolWithTag(NonPagedPoolNx, sizeof(*ev),
+                                            C2H6O_POOL_TAG);
+    if (ev == NULL) {
+        InterlockedIncrement64(&g_dropped);
+        return FLT_PREOP_SUCCESS_NO_CALLBACK;
+    }
+
+    C2H6OFillBaseEvent(ev, C2H6O_KIND_FILE_WRITE, flags);
+    C2H6OFillObjectPath(Data, ev->object);
+    if (ev->object[0] == '\0') {
+        RtlStringCchCopyA(ev->object, C2H6O_OBJECT_MAX, "<unknown>");
+    }
+
+    /* Execution gate: only in BLOCK mode, only when a policy consumer is
+     * connected (fail-open if the service dies), only for protected user
+     * paths, and only when the exact path has no allow verdict. */
+    if ((flags & C2H6O_FLAG_FILE_EXECUTE) != 0 &&
+        InterlockedCompareExchange(&g_mode, 0, 0) == C2H6O_MODE_BLOCK &&
+        InterlockedCompareExchange(&g_connected, 0, 0) != 0 &&
+        C2H6OIsExecutablePath(ev->object) &&
+        C2H6OIsProtectedPath(ev->object) &&
+        !C2H6OCacheContains(ev->object)) {
+        block = TRUE;
+        ev->flags |= C2H6O_FLAG_FILE_BLOCKED;
+    }
+
+    (void)C2H6OSendEvent(ev);
+    ExFreePoolWithTag(ev, C2H6O_POOL_TAG);
+
+    if (block) {
+        Data->IoStatus.Status = STATUS_ACCESS_DENIED;
+        Data->IoStatus.Information = 0;
+        return FLT_PREOP_COMPLETE;
+    }
     return FLT_PREOP_SUCCESS_NO_CALLBACK;
 }
 
@@ -295,9 +535,15 @@ static NTSTATUS C2H6OConnect(_In_ PFLT_PORT ClientPort,
 }
 
 static VOID C2H6ODisconnect(_In_opt_ PVOID ConnectionCookie) {
+    PFLT_PORT client_port;
+
     UNREFERENCED_PARAMETER(ConnectionCookie);
-    InterlockedExchangePointer((PVOID volatile*)&g_client_port, NULL);
+    client_port = (PFLT_PORT)InterlockedExchangePointer(
+        (PVOID volatile*)&g_client_port, NULL);
     InterlockedExchange(&g_connected, 0);
+    if (client_port != NULL && g_filter != NULL) {
+        FltCloseClientPort(g_filter, &client_port);
+    }
     DbgPrint("[C2H6O] consumer disconnected\n");
 }
 
@@ -307,17 +553,68 @@ static NTSTATUS C2H6OMessage(_In_opt_ PVOID PortCookie,
                              _Out_opt_ PVOID OutputBuffer,
                              _In_ ULONG OutputBufferLength,
                              _Out_ PULONG ReturnOutputBufferLength) {
+    C2H6OControlMessage msg;
+    char path[C2H6O_OBJECT_MAX];
+
     UNREFERENCED_PARAMETER(PortCookie);
-    UNREFERENCED_PARAMETER(InputBuffer);
-    UNREFERENCED_PARAMETER(InputBufferLength);
     UNREFERENCED_PARAMETER(OutputBuffer);
     UNREFERENCED_PARAMETER(OutputBufferLength);
 
     if (ReturnOutputBufferLength != NULL) {
         *ReturnOutputBufferLength = 0;
     }
-    /* The consumer uses a zero-length probe; accept it. */
-    return STATUS_SUCCESS;
+
+    /* Zero-length probe from the consumer: prove the port is alive. */
+    if (InputBuffer == NULL && InputBufferLength == 0) {
+        return STATUS_SUCCESS;
+    }
+    if (InputBuffer == NULL || InputBufferLength < sizeof(C2H6OControlMessage)) {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    RtlZeroMemory(&msg, sizeof(msg));
+    RtlCopyMemory(&msg, InputBuffer, sizeof(msg));
+    if (msg.magic != C2H6O_CONTROL_MAGIC ||
+        msg.version != C2H6O_CONTROL_VERSION ||
+        msg.size_bytes != C2H6O_CONTROL_SIZE) {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    /* The wire path must be NUL-terminated; truncate defensively. */
+    msg.path[C2H6O_CONTROL_PATH_MAX - 1] = '\0';
+    RtlStringCchCopyA(path, C2H6O_OBJECT_MAX, msg.path);
+
+    switch (msg.command) {
+        case C2H6O_CONTROL_PING:
+            return STATUS_SUCCESS;
+
+        case C2H6O_CONTROL_SET_MODE:
+            if (msg.mode != C2H6O_MODE_AUDIT && msg.mode != C2H6O_MODE_BLOCK) {
+                return STATUS_INVALID_PARAMETER;
+            }
+            InterlockedExchange(&g_mode, (LONG)msg.mode);
+            DbgPrint("[C2H6O] policy mode=%lu\n", (ULONG)msg.mode);
+            return STATUS_SUCCESS;
+
+        case C2H6O_CONTROL_ALLOW_PATH:
+            C2H6OCacheAllow(path);
+            DbgPrint("[C2H6O] allow path=%s\n", path);
+            return STATUS_SUCCESS;
+
+        case C2H6O_CONTROL_DENY_PATH:
+        case C2H6O_CONTROL_REVOKE_PATH:
+            C2H6OCacheRevoke(path);
+            DbgPrint("[C2H6O] revoke path=%s\n", path);
+            return STATUS_SUCCESS;
+
+        case C2H6O_CONTROL_CLEAR:
+            C2H6OCacheClear();
+            DbgPrint("[C2H6O] policy cache cleared\n");
+            return STATUS_SUCCESS;
+
+        default:
+            return STATUS_INVALID_PARAMETER;
+    }
 }
 
 static NTSTATUS C2H6OInstanceSetup(_In_ PCFLT_RELATED_OBJECTS FltObjects,
@@ -354,6 +651,7 @@ static NTSTATUS C2H6ODriverUnload(_In_ FLT_FILTER_UNLOAD_FLAGS Flags) {
     UNREFERENCED_PARAMETER(Flags);
 
     InterlockedExchangePointer((PVOID volatile*)&g_client_port, NULL);
+    InterlockedExchange(&g_connected, 0);
     if (g_server_port != NULL) {
         FltCloseCommunicationPort(g_server_port);
         g_server_port = NULL;
@@ -362,6 +660,11 @@ static NTSTATUS C2H6ODriverUnload(_In_ FLT_FILTER_UNLOAD_FLAGS Flags) {
         FltUnregisterFilter(g_filter);
         g_filter = NULL;
     }
+    if (g_allow_paths != NULL) {
+        ExFreePoolWithTag(g_allow_paths, C2H6O_POOL_TAG);
+        g_allow_paths = NULL;
+    }
+    g_allow_count = 0;
     return STATUS_SUCCESS;
 }
 
@@ -439,6 +742,18 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
     g_emitted = 0;
     g_dropped = 0;
     g_connected = 0;
+    g_mode = C2H6O_MODE_AUDIT;
+    g_allow_count = 0;
+    ExInitializePushLock(&g_cache_lock);
+
+    g_allow_paths = (C2H6O_PATH_ENTRY*)ExAllocatePoolWithTag(
+        NonPagedPoolNx, sizeof(C2H6O_PATH_ENTRY) * C2H6O_PATH_CACHE_MAX,
+        C2H6O_POOL_TAG);
+    if (g_allow_paths == NULL) {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+    RtlZeroMemory(g_allow_paths,
+                  sizeof(C2H6O_PATH_ENTRY) * C2H6O_PATH_CACHE_MAX);
 
     RtlZeroMemory(&g_registration, sizeof(g_registration));
     g_registration.Size = sizeof(FLT_REGISTRATION);
@@ -453,6 +768,8 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
     status = FltRegisterFilter(DriverObject, &g_registration, &g_filter);
     if (!NT_SUCCESS(status)) {
         g_filter = NULL;
+        ExFreePoolWithTag(g_allow_paths, C2H6O_POOL_TAG);
+        g_allow_paths = NULL;
         return status;
     }
 
@@ -462,6 +779,8 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
     if (!NT_SUCCESS(status)) {
         FltUnregisterFilter(g_filter);
         g_filter = NULL;
+        ExFreePoolWithTag(g_allow_paths, C2H6O_POOL_TAG);
+        g_allow_paths = NULL;
         return status;
     }
 
@@ -471,10 +790,12 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
         g_server_port = NULL;
         FltUnregisterFilter(g_filter);
         g_filter = NULL;
+        ExFreePoolWithTag(g_allow_paths, C2H6O_POOL_TAG);
+        g_allow_paths = NULL;
         return status;
     }
 
-    DbgPrint("[C2H6O] observation minifilter started (altitude %S)\n",
+    DbgPrint("[C2H6O] blocking-capable minifilter started (altitude %S, mode=audit)\n",
              C2H6O_ALTITUDE);
     return STATUS_SUCCESS;
 }

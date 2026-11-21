@@ -16,3 +16,9 @@ build/
 # 运行时输出
 *.log
 *.jsonl
+
+# .NET / installer staging
+bin/
+obj/
+installer/stage/
+dist/installer/

@@ -89,6 +89,7 @@
   <ItemGroup>
     <ClInclude Include="c2h6o_interface.h" />
     <ClInclude Include="c2h6o_event.h" />
+    <ClInclude Include="c2h6o_control.h" />
     <ClInclude Include="c2h6o_sha256.h" />
   </ItemGroup>
   <ItemGroup>

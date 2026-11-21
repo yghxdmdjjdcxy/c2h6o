@@ -1,0 +1,157 @@
+name: windows-installer-build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'driver/**'
+      - 'service/**'
+      - 'gui/**'
+      - 'installer/**'
+      - 'build-installer.bat'
+      - '.github/workflows/windows-installer.yml'
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Show toolchain and install matching SDK/WDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found" }
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $include = Join-Path $kits 'Include'
+          $needSdk = -not (Test-Path (Join-Path $include '10.0.26100.0\um\windows.h'))
+          if ($needSdk) {
+            Write-Host 'Installing Windows SDK 10.0.26100 ...'
+            $sdkSetup = Join-Path $env:TEMP 'winsdksetup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2338977' -OutFile $sdkSetup -UseBasicParsing
+            $p = Start-Process -FilePath $sdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsSoftwareDevelopmentKit' -Wait -PassThru
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "SDK installer exit code $($p.ExitCode)" }
+          }
+          $needWdk = -not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))
+          if ($needWdk) {
+            Write-Host 'Installing WDK 10.0.26100 ...'
+            $wdkSetup = Join-Path $env:TEMP 'wdksetup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2335869' -OutFile $wdkSetup -UseBasicParsing
+            $p = Start-Process -FilePath $wdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsDriverKitComplete' -Wait -PassThru
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "WDK installer exit code $($p.ExitCode)" }
+          }
+          if (-not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))) {
+            throw 'WDK 26100 fltKernel.h still missing after installation'
+          }
+          Write-Host 'SDK/WDK ready.'
+
+      - name: Build minifilter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          & $msbuild 'driver\C2H6O.vcxproj' /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "driver build failed: $LASTEXITCODE" }
+          Copy-Item 'driver\C2H6O.inf' 'driver\build\x64\Release\C2H6O.inf' -Force
+
+      - name: Create test signing certificate and sign driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=C2H6O Test' `
+            -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
+            -NotAfter (Get-Date).AddYears(3)
+          $pwd = ConvertTo-SecureString -String 'c2h6o' -AsPlainText -Force
+          Export-PfxCertificate -Cert $cert -FilePath 'cert.pfx' -Password $pwd | Out-Null
+          Export-Certificate -Cert $cert -FilePath 'C2H6O-test.cer' | Out-Null
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool not found' }
+          & $signtool.FullName sign /f 'cert.pfx' /p 'c2h6o' /fd SHA256 /a /v 'driver\build\x64\Release\C2H6O.sys'
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed: $LASTEXITCODE" }
+
+      - name: Publish service and GUI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'installer\stage\driver' -Force | Out-Null
+          New-Item -ItemType Directory -Path 'installer\stage\service' -Force | Out-Null
+          New-Item -ItemType Directory -Path 'installer\stage\gui' -Force | Out-Null
+
+          Copy-Item 'driver\build\x64\Release\C2H6O.sys' 'installer\stage\driver\C2H6O.sys' -Force
+          Copy-Item 'driver\build\x64\Release\C2H6O.inf' 'installer\stage\driver\C2H6O.inf' -Force
+          Copy-Item 'C2H6O-test.cer' 'installer\stage\driver\C2H6O-test.cer' -Force
+
+          dotnet publish 'service\C2H6O.Service\C2H6O.Service.csproj' -c Release -r win-x64 --self-contained true `
+            -p:EnableWindowsTargeting=true -o 'installer\stage\service'
+          if ($LASTEXITCODE -ne 0) { throw "service publish failed: $LASTEXITCODE" }
+
+          dotnet publish 'gui\C2H6O.UI\C2H6O.UI.csproj' -c Release -r win-x64 --self-contained true `
+            -p:EnableWindowsTargeting=true -o 'installer\stage\gui'
+          if ($LASTEXITCODE -ne 0) { throw "GUI publish failed: $LASTEXITCODE" }
+
+          Get-ChildItem 'installer\stage' -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
+
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' `
+            -OutFile $setup -UseBasicParsing
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup installer exit code $($p.ExitCode)" }
+
+          $roots = @(
+            "${env:ProgramFiles}\Inno Setup 7",
+            "${env:ProgramFiles(x86)}\Inno Setup 7",
+            "${env:LOCALAPPDATA}\Programs\Inno Setup 7"
+          )
+          $iscc = $null
+          foreach ($root in $roots) {
+            if (Test-Path $root) {
+              $iscc = Get-ChildItem $root -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($iscc) { break }
+            }
+          }
+          if (-not $iscc) { throw 'ISCC.exe (Inno Setup 7) not found' }
+          Write-Host "ISCC: $($iscc.FullName)"
+          $iscc.FullName | Out-File -FilePath 'iscc_path.txt' -Encoding ascii
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-Content 'iscc_path.txt' -Raw
+          & $iscc /Qp 'installer\c2h6o.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          Get-ChildItem 'dist\installer' | Format-List FullName,Length
+
+      - name: Package installer sources for local compile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'dist\c2h6o-installer-src-0.2.0.zip'
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path 'installer','build-installer.bat' `
+            -DestinationPath $zip -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c2h6o-installer
+          path: |
+            dist/installer/*.exe
+            dist/c2h6o-installer-src-0.2.0.zip
+          if-no-files-found: error

@@ -1,0 +1,117 @@
+; C2H6O installer — Inno Setup 7 (ISCC 7.x, x64 edition recommended)
+; Build from repo root with:
+;   "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
+;
+; Required staging layout (created by the CI workflow or build-installer.ps1):
+;   installer\stage\driver\C2H6O.sys
+;   installer\stage\driver\C2H6O.inf
+;   installer\stage\driver\C2H6O-test.cer
+;   installer\stage\service\...
+;   installer\stage\gui\...
+
+#define MyAppName "C2H6O"
+#define MyAppVersion "0.2.0"
+#define MyAppPublisher "C2H6O Project"
+#define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
+
+[Setup]
+AppId={#MyAppId}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\C2H6O
+DefaultGroupName=C2H6O
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+OutputDir=..\dist\installer
+OutputBaseFilename=C2H6O-Setup-{#MyAppVersion}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\gui\C2H6O.UI.exe
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
+SetupLogging=yes
+CloseApplications=no
+RestartApplications=no
+ChangesAssociations=no
+UsePreviousAppDir=yes
+
+[Languages]
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
+Name: "startup"; Description: "登录时自动启动 C2H6O 防护中心"; GroupDescription: "附加任务："; Flags: unchecked
+Name: "installcert"; Description: "安装 C2H6O 测试证书（仅测试环境）"; GroupDescription: "测试签名："
+
+[Files]
+Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
+Source: "stage\driver\C2H6O.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
+Source: "stage\driver\C2H6O-test.cer"; DestDir: "{app}\driver"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "README-build.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"
+Name: "{group}\卸载 C2H6O"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"; Tasks: desktopicon
+Name: "{userstartup}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"; Tasks: startup
+
+[Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-cert.ps1"" -CerPath ""{app}\driver\C2H6O-test.cer"""; StatusMsg: "安装测试证书..."; Flags: runhidden waituntilterminated; Tasks: installcert
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-driver.ps1"" -AppDir ""{app}"""; StatusMsg: "安装 C2H6O 驱动..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-policy-task.ps1"" -AppDir ""{app}"""; StatusMsg: "启动策略服务..."; Flags: runhidden waituntilterminated
+Filename: "{app}\gui\C2H6O.UI.exe"; Description: "启动 C2H6O 防护中心"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-policy-task.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OStopPolicy"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-driver.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OUnloadDriver"; Flags: runhidden waituntilterminated
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\service"
+Type: filesandordirs; Name: "{app}\gui"
+Type: filesandordirs; Name: "{app}\driver"
+Type: filesandordirs; Name: "{app}\scripts"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+function InitializeSetup(): Boolean;
+var
+  Found: Boolean;
+begin
+  Result := True;
+  Found := FileExists(ExpandConstant('{pf}\Sandboxie-Plus\Start.exe')) or
+           FileExists(ExpandConstant('{pf}\Sandboxie\Start.exe')) or
+           FileExists(ExpandConstant('{pf32}\Sandboxie-Plus\Start.exe')) or
+           FileExists(ExpandConstant('{pf32}\Sandboxie\Start.exe'));
+  if not Found then
+    MsgBox('未检测到 Sandboxie-Plus。C2H6O 仍会安装，但自动沙箱需要 Sandboxie-Plus 的 Start.exe。' + #13#10 +
+           '安装完成后请先安装 Sandboxie-Plus，再在设置中启用自动沙箱。',
+           mbInformation, MB_OK);
+end;
+
+procedure StopRunningPolicy;
+var
+  ResultCode: Integer;
+  ScriptPath: String;
+begin
+  { 安装/升级前先停 GUI 与策略任务，避免文件被占用。 }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM C2H6O.UI.exe /F', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  ScriptPath := ExpandConstant('{app}\scripts\uninstall-policy-task.ps1');
+  if FileExists(ScriptPath) then
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+         '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -AppDir "' +
+         ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    StopRunningPolicy;
+end;

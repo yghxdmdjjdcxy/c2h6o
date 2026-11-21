@@ -49,6 +49,12 @@ extern "C" {
 /* flags 位定义（未用位必须置 0，供未来扩展） */
 #define C2H6O_FLAG_UNSIGNED_IMAGE 0x00000001u /* bit0：映像未签名（仅标记，不验签） */
 #define C2H6O_FLAG_CMD_TRUNCATED  0x00000002u /* bit1：command_line_digest 已被截断 */
+/* 以下事件语义位由驱动/观察器共用；新增位必须保持旧 consumer 可忽略。 */
+#define C2H6O_FLAG_FILE_CREATE    0x00000010u /* bit4：CREATE 事件 */
+#define C2H6O_FLAG_FILE_SETINFO   0x00000020u /* bit5：SET_INFORMATION 事件 */
+#define C2H6O_FLAG_FILE_RENAME    0x00000040u /* bit6：rename 子类型 */
+#define C2H6O_FLAG_FILE_EXECUTE   0x00000080u /* bit7：请求了 FILE_EXECUTE */
+#define C2H6O_FLAG_FILE_BLOCKED   0x00000100u /* bit8：执行门禁已拒绝本次 CREATE */
 
 /* -------------------------------------------------------------- 事件类型 */
 typedef enum C2H6OEventKind {
