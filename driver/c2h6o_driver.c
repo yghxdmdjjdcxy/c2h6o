@@ -32,6 +32,10 @@
 
 static PFLT_FILTER g_filter = NULL;
 static PFLT_PORT g_server_port = NULL;
+/* FltSendMessage must use the per-connection client port returned by the
+ * connect callback, not the server port returned by FltCreateCommunicationPort.
+ * Passing the server port is a documented-in-practice FltMgr bugcheck. */
+static PFLT_PORT g_client_port = NULL;
 static LARGE_INTEGER g_start_time;
 static volatile LONG64 g_seq = 0;
 static volatile LONG64 g_emitted = 0;
@@ -277,7 +281,6 @@ static NTSTATUS C2H6OConnect(_In_ PFLT_PORT ClientPort,
                              _In_opt_ PVOID ConnectionContext,
                              _In_ ULONG SizeOfContext,
                              _Outptr_result_maybenull_ PVOID* ConnectionPortCookie) {
-    UNREFERENCED_PARAMETER(ClientPort);
     UNREFERENCED_PARAMETER(ServerPortCookie);
     UNREFERENCED_PARAMETER(ConnectionContext);
     UNREFERENCED_PARAMETER(SizeOfContext);
@@ -285,13 +288,15 @@ static NTSTATUS C2H6OConnect(_In_ PFLT_PORT ClientPort,
     if (ConnectionPortCookie != NULL) {
         *ConnectionPortCookie = (PVOID)(ULONG_PTR)1;
     }
+    InterlockedExchangePointer((PVOID volatile*)&g_client_port, (PVOID)ClientPort);
     InterlockedExchange(&g_connected, 1);
-    DbgPrint("[C2H6O] consumer connected\n");
+    DbgPrint("[C2H6O] consumer connected client_port=%p\n", ClientPort);
     return STATUS_SUCCESS;
 }
 
 static VOID C2H6ODisconnect(_In_opt_ PVOID ConnectionCookie) {
     UNREFERENCED_PARAMETER(ConnectionCookie);
+    InterlockedExchangePointer((PVOID volatile*)&g_client_port, NULL);
     InterlockedExchange(&g_connected, 0);
     DbgPrint("[C2H6O] consumer disconnected\n");
 }
@@ -348,6 +353,7 @@ static VOID C2H6OInstanceTeardownComplete(_In_ PCFLT_RELATED_OBJECTS FltObjects,
 static NTSTATUS C2H6ODriverUnload(_In_ FLT_FILTER_UNLOAD_FLAGS Flags) {
     UNREFERENCED_PARAMETER(Flags);
 
+    InterlockedExchangePointer((PVOID volatile*)&g_client_port, NULL);
     if (g_server_port != NULL) {
         FltCloseCommunicationPort(g_server_port);
         g_server_port = NULL;
@@ -362,17 +368,21 @@ static NTSTATUS C2H6ODriverUnload(_In_ FLT_FILTER_UNLOAD_FLAGS Flags) {
 static NTSTATUS C2H6OSendEvent(_In_ const C2H6OEvent* ev) {
     LARGE_INTEGER timeout;
     NTSTATUS status;
+    PFLT_PORT client_port;
 
     if (ev == NULL) {
         return STATUS_INVALID_PARAMETER;
     }
-    if (g_server_port == NULL || g_filter == NULL) {
+
+    client_port = (PFLT_PORT)InterlockedCompareExchangePointer(
+        (PVOID volatile*)&g_client_port, NULL, NULL);
+    if (client_port == NULL || g_filter == NULL) {
         InterlockedIncrement64(&g_dropped);
         return STATUS_PORT_DISCONNECTED;
     }
 
     timeout.QuadPart = 0;
-    status = FltSendMessage(g_filter, &g_server_port, (PVOID)ev,
+    status = FltSendMessage(g_filter, &client_port, (PVOID)ev,
                             sizeof(*ev), NULL, NULL, &timeout);
     if (NT_SUCCESS(status)) {
         InterlockedIncrement64(&g_emitted);
@@ -424,6 +434,7 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject,
     KeQuerySystemTime(&g_start_time);
     g_filter = NULL;
     g_server_port = NULL;
+    g_client_port = NULL;
     g_seq = 0;
     g_emitted = 0;
     g_dropped = 0;
