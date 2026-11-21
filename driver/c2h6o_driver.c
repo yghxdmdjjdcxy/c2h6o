@@ -405,7 +405,7 @@ static BOOLEAN C2H6OShouldObserve(_In_ PFLT_CALLBACK_DATA Data) {
 /* ------------------------------------------------------------------ callbacks */
 
 FLT_PREOP_CALLBACK_STATUS C2H6OPreCreate(_Inout_ PFLT_CALLBACK_DATA Data,
-                                         _In_ PFLT_RELATED_OBJECTS FltObjects,
+                                         _In_ PCFLT_RELATED_OBJECTS FltObjects,
                                          _Outptr_result_maybenull_ PVOID* CompletionContext) {
     C2H6OEvent* ev = NULL;
     ULONG flags = C2H6O_FLAG_FILE_CREATE;
@@ -468,7 +468,7 @@ FLT_PREOP_CALLBACK_STATUS C2H6OPreCreate(_Inout_ PFLT_CALLBACK_DATA Data,
 }
 
 FLT_PREOP_CALLBACK_STATUS C2H6OPreWrite(_Inout_ PFLT_CALLBACK_DATA Data,
-                                        _In_ PFLT_RELATED_OBJECTS FltObjects,
+                                        _In_ PCFLT_RELATED_OBJECTS FltObjects,
                                         _Outptr_result_maybenull_ PVOID* CompletionContext) {
     UNREFERENCED_PARAMETER(FltObjects);
     if (CompletionContext != NULL) {
@@ -491,7 +491,7 @@ FLT_PREOP_CALLBACK_STATUS C2H6OPreWrite(_Inout_ PFLT_CALLBACK_DATA Data,
 }
 
 FLT_PREOP_CALLBACK_STATUS C2H6OPreSetInformation(_Inout_ PFLT_CALLBACK_DATA Data,
-                                                 _In_ PFLT_RELATED_OBJECTS FltObjects,
+                                                 _In_ PCFLT_RELATED_OBJECTS FltObjects,
                                                  _Outptr_result_maybenull_ PVOID* CompletionContext) {
     FILE_INFORMATION_CLASS info_class;
 

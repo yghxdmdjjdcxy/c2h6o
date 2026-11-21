@@ -1,5 +1,7 @@
 # sandbox/ — Sandboxie Plus 编排说明
 
+> 本目录为 Sandboxie 编排设计参考，无编排代码。
+
 ## 边界声明
 本目录**只写"如何调用"的说明**，不实现隔离、不内置沙箱绕过、不提供任何逃逸手法。
 真实隔离由 **Sandboxie Plus** 在 Windows 侧提供；本仓库不重造轮子。

@@ -23,14 +23,29 @@ public sealed class PipeClient
             using var writer = new StreamWriter(pipe, Encoding.UTF8) { AutoFlush = true };
             using var reader = new StreamReader(pipe, Encoding.UTF8);
             await writer.WriteLineAsync(JsonSerializer.Serialize(request, JsonOptions)).ConfigureAwait(false);
-            string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+            string? line = await reader.ReadLineAsync(linked.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line)) return null;
             return JsonSerializer.Deserialize<PipeResponse>(line, JsonOptions);
         }
-        catch
+        catch (Exception ex)
         {
+            Log("pipe request failed: " + ex.Message);
             return null;
         }
+    }
+
+    private static void Log(string message)
+    {
+        try
+        {
+            string dir = @"C:\C2H6O\data";
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "ui.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     public Task<PipeResponse?> GetStateAsync(CancellationToken ct = default) =>

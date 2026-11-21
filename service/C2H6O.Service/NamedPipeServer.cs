@@ -1,4 +1,6 @@
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace C2H6O.Service;
@@ -22,7 +24,23 @@ public sealed class NamedPipeServer : IDisposable
 
     public void Start()
     {
+        DriverClient.Log("control pipe listening");
         _task = Task.Run(() => LoopAsync(_cts.Token));
+    }
+
+    private static PipeSecurity CreatePipeSecurity()
+    {
+        var security = new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
+        return security;
     }
 
     private async Task LoopAsync(CancellationToken ct)
@@ -32,14 +50,20 @@ public sealed class NamedPipeServer : IDisposable
             NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = new NamedPipeServerStream(
+                pipe = NamedPipeServerStreamAcl.Create(
                     "C2H6OControl",
                     PipeDirection.InOut,
                     10,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous,
+                    0,
+                    0,
+                    CreatePipeSecurity(),
+                    HandleInheritability.None,
+                    PipeAccessRights.ReadWrite);
 
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                DriverClient.Log("control pipe client accepted");
                 _ = Task.Run(() => HandleClientAsync(pipe, ct), ct);
                 pipe = null; // ownership moved to the handler
             }
