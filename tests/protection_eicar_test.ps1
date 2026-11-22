@@ -22,7 +22,7 @@ $log = "C:\C2H6O\data\service.log"
 if (Test-Path $log) {
     Write-Host "--- service.log tail ---"
     Get-Content -LiteralPath $log -Tail 40
-    $blocked = Select-String -LiteralPath $log -Pattern "analyzing|blocked|local_signature|dangerous" -SimpleMatch
+    $blocked = Select-String -LiteralPath $log -Pattern 'analyzing|blocked|local_signature|dangerous'
     if (-not $blocked) { Write-Host "WARN: no block/signature line found"; exit 1 }
 } else {
     Write-Host "WARN: service.log not found"; exit 1
