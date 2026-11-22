@@ -65,22 +65,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "driver build failed: $LASTEXITCODE" }
           Copy-Item 'driver\C2H6O.inf' 'driver\build\x64\Release\C2H6O.inf' -Force
 
-      - name: Create test signing certificate and sign driver
+      - name: Load signing certificate and sign driver
         shell: pwsh
+        env:
+          C2H6O_SIGNING_PFX_BASE64: ${{ secrets.C2H6O_SIGNING_PFX_BASE64 }}
+          C2H6O_SIGNING_CER_BASE64: ${{ secrets.C2H6O_SIGNING_CER_BASE64 }}
+          C2H6O_SIGNING_PFX_PASSWORD: ${{ secrets.C2H6O_SIGNING_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=C2H6O Test' `
-            -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
-            -NotAfter (Get-Date).AddYears(3)
-          $pwd = ConvertTo-SecureString -String 'c2h6o' -AsPlainText -Force
-          Export-PfxCertificate -Cert $cert -FilePath 'cert.pfx' -Password $pwd | Out-Null
-          Export-Certificate -Cert $cert -FilePath 'C2H6O-test.cer' | Out-Null
+          if (-not $env:C2H6O_SIGNING_PFX_BASE64) { throw 'missing C2H6O_SIGNING_PFX_BASE64 secret' }
+          if (-not $env:C2H6O_SIGNING_CER_BASE64) { throw 'missing C2H6O_SIGNING_CER_BASE64 secret' }
+          [IO.File]::WriteAllBytes('cert.pfx', [Convert]::FromBase64String($env:C2H6O_SIGNING_PFX_BASE64))
+          [IO.File]::WriteAllBytes('C2H6O-test.cer', [Convert]::FromBase64String($env:C2H6O_SIGNING_CER_BASE64))
 
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
           if (-not $signtool) { throw 'signtool not found' }
-          & $signtool.FullName sign /f 'cert.pfx' /p 'c2h6o' /fd SHA256 /a /v 'driver\build\x64\Release\C2H6O.sys'
-          if ($LASTEXITCODE -ne 0) { throw "signtool failed: $LASTEXITCODE" }
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'driver\build\x64\Release\C2H6O.sys'
+          if ($LASTEXITCODE -ne 0) { throw "driver signtool failed: $LASTEXITCODE" }
 
       - name: Publish service and GUI
         shell: pwsh
@@ -160,6 +162,18 @@ jobs:
           & $iscc /Qp 'installer\c2h6o.iss'
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
           Get-ChildItem 'dist\installer' | Format-List FullName,Length
+
+      - name: Sign installer
+        shell: pwsh
+        env:
+          C2H6O_SIGNING_PFX_PASSWORD: ${{ secrets.C2H6O_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool not found' }
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.2.2.exe'
+          if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
 
       - name: Package installer sources for local compile
         shell: pwsh
