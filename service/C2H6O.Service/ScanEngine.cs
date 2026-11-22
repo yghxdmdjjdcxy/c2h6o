@@ -472,7 +472,16 @@ uwIDAQAB
                 byte[] signature = Convert.FromBase64String(File.ReadAllText(sig).Trim());
                 using var rsa = RSA.Create();
                 rsa.ImportFromPem(PublicKeyPem);
-                if (!rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+                bool verified = rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                if (!verified)
+                {
+                    // Git/Windows can check out CRLF; the pack is signed over LF bytes.
+                    string normalizedText = Encoding.UTF8.GetString(data).Replace("\r\n", "\n");
+                    byte[] normalized = Encoding.UTF8.GetBytes(normalizedText);
+                    verified = rsa.VerifyData(normalized, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                    if (verified) data = normalized;
+                }
+                if (!verified)
                 {
                     DriverClient.Log($"signature pack rejected (bad signature): {json}");
                     continue;
