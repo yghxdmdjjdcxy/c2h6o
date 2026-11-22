@@ -24,6 +24,7 @@ public sealed class PendingItem
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "unsigned";
     public string DefenderResult { get; set; } = "not_scanned";
+    public string ScanEngine { get; set; } = "";
     public string Status { get; set; } = "analyzing";
     public string Verdict { get; set; } = "unknown";
     public int Score { get; set; }
@@ -52,6 +53,7 @@ public sealed class QuarantineItem
     public List<string> Reasons { get; set; } = new();
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public string DefenderResult { get; set; } = "not_scanned";
+    public ScanVerdict ScanVerdict { get; set; } = ScanVerdict.Unknown;
     public DateTime? ScannedAt { get; set; }
 }
 
@@ -81,13 +83,17 @@ public sealed class StateDto
     public bool DriverConnected { get; set; }
     public bool AutoSandbox { get; set; }
     public bool PreScanWithDefender { get; set; }
+    public bool DefenderAvailable { get; set; }
+    public bool FallbackEngineActive { get; set; }
+    public string SignatureVersion { get; set; } = "";
+    public string DefenderStatus { get; set; } = "";
     public int PromptTimeoutSeconds { get; set; }
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<PendingItem> Pending { get; set; } = new();
     public List<QuarantineItem> Quarantine { get; set; } = new();
     public List<RecentEvent> Recent { get; set; } = new();
     public Stats Stats { get; set; } = new();
-    public string Version { get; set; } = "0.2.1";
+    public string Version { get; set; } = "0.2.2";
 }
 
 public sealed class PipeRequest

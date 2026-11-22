@@ -1,4 +1,4 @@
-C2H6O 0.2.1 — build & install notes
+C2H6O 0.2.2 — build & install notes
 
 1. Requirements
    - Windows 10 x64 22H2 or later
@@ -18,10 +18,10 @@ C2H6O 0.2.1 — build & install notes
    - Run:
        "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
      or double-click build-installer.bat
-   - Output: dist\installer\C2H6O-Setup-0.2.1.exe
+   - Output: dist\installer\C2H6O-Setup-0.2.2.exe
 
 3. Install
-   - Run C2H6O-Setup-0.2.1.exe as administrator.
+   - Run C2H6O-Setup-0.2.2.exe as administrator.
    - The installer installs the test certificate (optional task), loads the
      minifilter via FltMgr, registers the policy task, and starts the GUI.
    - Default mode is audit. Switch to block in Settings only after confirming

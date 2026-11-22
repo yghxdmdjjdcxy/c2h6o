@@ -149,7 +149,7 @@
                             <TextBlock x:Name="DriverStatusText" Text="未连接" FontSize="13" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="VersionText" Text="v0.2.1" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="2,10,0,0"/>
+                    <TextBlock x:Name="VersionText" Text="v0.2.2" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="2,10,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -320,6 +320,7 @@
                                 <TextBlock Text="自动沙箱" Style="{StaticResource SectionTitle}"/>
                                 <CheckBox x:Name="AutoSandboxCheck" Content="未知文件自动投递 Sandboxie-Plus" Foreground="{StaticResource InkBrush}"/>
                                 <CheckBox x:Name="PreScanCheck" Content="入沙前先调用 Windows Defender 查杀" Foreground="{StaticResource InkBrush}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="EngineStatusText" Text="查杀引擎状态加载中…" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                                 <TextBlock Text="沙箱盒：C2H6O_Analysis（每次运行后自动清理）" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>

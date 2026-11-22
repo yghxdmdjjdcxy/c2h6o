@@ -9,6 +9,7 @@ public sealed class PendingDto
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "";
     public string DefenderResult { get; set; } = "";
+    public string ScanEngine { get; set; } = "";
     public string Status { get; set; } = "";
     public string Verdict { get; set; } = "";
     public int Score { get; set; }
@@ -60,6 +61,10 @@ public sealed class StateDto
     public bool DriverConnected { get; set; }
     public bool AutoSandbox { get; set; }
     public bool PreScanWithDefender { get; set; }
+    public bool DefenderAvailable { get; set; }
+    public bool FallbackEngineActive { get; set; }
+    public string SignatureVersion { get; set; } = "";
+    public string DefenderStatus { get; set; } = "";
     public int PromptTimeoutSeconds { get; set; } = 30;
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<PendingDto> Pending { get; set; } = new();

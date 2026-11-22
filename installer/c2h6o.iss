@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.2.2"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -51,6 +51,7 @@ Name: "installcert"; Description: "安装 C2H6O 测试证书（仅测试环境�
 Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O-test.cer"; DestDir: "{app}\driver"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "stage\signatures\*"; DestDir: "{app}\signatures"; Flags: ignoreversion
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
@@ -77,6 +78,7 @@ Type: filesandordirs; Name: "{app}\service"
 Type: filesandordirs; Name: "{app}\gui"
 Type: filesandordirs; Name: "{app}\driver"
 Type: filesandordirs; Name: "{app}\scripts"
+Type: filesandordirs; Name: "{app}\signatures"
 Type: dirifempty; Name: "{app}"
 
 [Code]

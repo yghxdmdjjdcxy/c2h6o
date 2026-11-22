@@ -33,23 +33,23 @@ jobs:
           if (-not (Test-Path $vswhere)) { throw "vswhere not found" }
           $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
           $include = Join-Path $kits 'Include'
-          $needSdk = -not (Test-Path (Join-Path $include '10.0.26100.0\um\windows.h'))
+          $needSdk = -not (Test-Path (Join-Path $include '10.0.2.200.0\um\windows.h'))
           if ($needSdk) {
-            Write-Host 'Installing Windows SDK 10.0.26100 ...'
+            Write-Host 'Installing Windows SDK 10.0.2.200 ...'
             $sdkSetup = Join-Path $env:TEMP 'winsdksetup.exe'
             Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2338977' -OutFile $sdkSetup -UseBasicParsing
             $p = Start-Process -FilePath $sdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsSoftwareDevelopmentKit' -Wait -PassThru
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "SDK installer exit code $($p.ExitCode)" }
           }
-          $needWdk = -not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))
+          $needWdk = -not (Test-Path (Join-Path $include '10.0.2.200.0\km\fltKernel.h'))
           if ($needWdk) {
-            Write-Host 'Installing WDK 10.0.26100 ...'
+            Write-Host 'Installing WDK 10.0.2.200 ...'
             $wdkSetup = Join-Path $env:TEMP 'wdksetup.exe'
             Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2335869' -OutFile $wdkSetup -UseBasicParsing
             $p = Start-Process -FilePath $wdkSetup -ArgumentList '/quiet','/norestart','/features','OptionId.WindowsDriverKitComplete' -Wait -PassThru
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "WDK installer exit code $($p.ExitCode)" }
           }
-          if (-not (Test-Path (Join-Path $include '10.0.26100.0\km\fltKernel.h'))) {
+          if (-not (Test-Path (Join-Path $include '10.0.2.200.0\km\fltKernel.h'))) {
             throw 'WDK 26100 fltKernel.h still missing after installation'
           }
           Write-Host 'SDK/WDK ready.'
@@ -61,7 +61,7 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
           if (-not $msbuild) { throw 'MSBuild not found' }
-          & $msbuild 'driver\C2H6O.vcxproj' /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /v:minimal
+          & $msbuild 'driver\C2H6O.vcxproj' /m /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.2.200.0 /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "driver build failed: $LASTEXITCODE" }
           Copy-Item 'driver\C2H6O.inf' 'driver\build\x64\Release\C2H6O.inf' -Force
 
@@ -89,10 +89,13 @@ jobs:
           New-Item -ItemType Directory -Path 'installer\stage\driver' -Force | Out-Null
           New-Item -ItemType Directory -Path 'installer\stage\service' -Force | Out-Null
           New-Item -ItemType Directory -Path 'installer\stage\gui' -Force | Out-Null
+          New-Item -ItemType Directory -Path 'installer\stage\signatures' -Force | Out-Null
 
           Copy-Item 'driver\build\x64\Release\C2H6O.sys' 'installer\stage\driver\C2H6O.sys' -Force
           Copy-Item 'driver\build\x64\Release\C2H6O.inf' 'installer\stage\driver\C2H6O.inf' -Force
           Copy-Item 'C2H6O-test.cer' 'installer\stage\driver\C2H6O-test.cer' -Force
+          Copy-Item 'signatures\c2h6o-signatures.json' 'installer\stage\signatures\c2h6o-signatures.json' -Force
+          Copy-Item 'signatures\c2h6o-signatures.sig' 'installer\stage\signatures\c2h6o-signatures.sig' -Force
 
           dotnet publish 'service\C2H6O.Service\C2H6O.Service.csproj' -c Release -r win-x64 --self-contained true `
             -p:EnableWindowsTargeting=true -o 'installer\stage\service'
@@ -114,6 +117,10 @@ jobs:
           $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
           $sample = Join-Path $env:TEMP 'c2h6o-eicar-scanprobe.exe'
           Set-Content -LiteralPath $sample -Value $eicar -Encoding Ascii
+
+          New-Item -ItemType Directory -Path 'tests\ScanProbe\bin\Release\net8.0-windows\signatures' -Force | Out-Null
+          Copy-Item 'signatures\c2h6o-signatures.json' 'tests\ScanProbe\bin\Release\net8.0-windows\signatures\' -Force
+          Copy-Item 'signatures\c2h6o-signatures.sig' 'tests\ScanProbe\bin\Release\net8.0-windows\signatures\' -Force
 
           & 'tests\ScanProbe\bin\Release\net8.0-windows\ScanProbe.exe' $sample
           if ($LASTEXITCODE -ne 0) { throw "ScanProbe failed: $LASTEXITCODE" }
@@ -158,7 +165,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.2.1.zip'
+          $zip = 'dist\c2h6o-installer-src-0.2.2.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -168,5 +175,5 @@ jobs:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
-            dist/c2h6o-installer-src-0.2.1.zip
+            dist/c2h6o-installer-src-0.2.2.zip
           if-no-files-found: error

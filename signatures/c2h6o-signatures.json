@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "generated": "2026-11-22T10:00:00+08:00",
+  "hashes": [
+    {
+      "name": "EICAR test file",
+      "score": 100,
+      "sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "verdict": "malicious"
+    },
+    {
+      "name": "EICAR test file (newline)",
+      "score": 100,
+      "sha256": "131f95c51cc819465fa1797f6ccacf9d494aaaff46fa3eac73ae63ffbdfd8267",
+      "verdict": "malicious"
+    }
+  ],
+  "patterns": [
+    {
+      "ascii": "EICAR-STANDARD-ANTIVIRUS-TEST-FILE",
+      "maxBytes": 8192,
+      "name": "EICAR test string",
+      "score": 100,
+      "verdict": "malicious"
+    },
+    {
+      "ascii": "-EncodedCommand",
+      "maxBytes": 1048576,
+      "name": "PowerShell encoded command",
+      "score": 25,
+      "verdict": "suspicious"
+    },
+    {
+      "ascii": "DownloadString",
+      "maxBytes": 1048576,
+      "name": "PowerShell download string",
+      "score": 30,
+      "verdict": "suspicious"
+    },
+    {
+      "ascii": "Invoke-Expression",
+      "maxBytes": 1048576,
+      "name": "PowerShell invoke expression",
+      "score": 20,
+      "verdict": "suspicious"
+    }
+  ],
+  "pe": {
+    "entryOutsideSectionScore": 20,
+    "highEntropyScore": 20,
+    "maliciousThreshold": 70,
+    "overlayScore": 15,
+    "rwxSectionScore": 30,
+    "suspiciousThreshold": 30
+  },
+  "version": "2026.11.22.1"
+}

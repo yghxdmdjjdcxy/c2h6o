@@ -135,23 +135,23 @@ public sealed class PolicyEngine : IDisposable
                 return;
             }
 
-            // Defender is the first opinion, before any code is allowed to run in
-            // Sandboxie. This catches known malware even when its behavior score
-            // would otherwise be too low to quarantine.
-            if (cfg.PreScanWithDefender)
+            // Defender is the first opinion; the built-in engine runs even when
+            // Defender is disabled/removed, and both feed the same verdict model.
+            var scan = ScanEngine.ScanFile(dosPath, hash, cfg.PreScanWithDefender);
+            item.DefenderResult = scan.Summary;
+            item.ScanEngine = scan.SignatureVersion;
+            DriverClient.Log($"pre-scan {dosPath}: {scan.Summary}");
+            if (scan.Verdict == ScanVerdict.Malicious)
             {
-                item.DefenderResult = DefenderScan(dosPath);
-                DriverClient.Log($"defender pre-scan {dosPath}: {item.DefenderResult}");
-                if (IsThreatResult(item.DefenderResult))
-                {
-                    item.Status = "dangerous";
-                    item.Verdict = "dangerous";
-                    item.CanDecide = false;
-                    item.Reasons.Add("Defender detected a threat: " + item.DefenderResult);
-                    Dangerous(item, item.DefenderResult);
-                    return;
-                }
+                item.Status = "dangerous";
+                item.Verdict = "dangerous";
+                item.CanDecide = false;
+                item.Reasons.Add("scan engine detected a threat: " + scan.Summary);
+                Dangerous(item, scan.Summary);
+                return;
             }
+            if (scan.Verdict == ScanVerdict.Suspicious)
+                item.Reasons.Add("scan engine suspicious: " + scan.Summary);
 
             if (!cfg.AutoSandbox)
             {
@@ -277,13 +277,15 @@ public sealed class PolicyEngine : IDisposable
                 c.DenyHashes.Add(item.Sha256);
         });
         var q = Quarantine(item, "behavior score >= 40 or denylist");
-        q.DefenderResult = defenderResult ?? DefenderScan(q.QuarantinePath);
+        var report = ScanEngine.ScanFile(q.QuarantinePath);
+        q.DefenderResult = report.Summary;
+        q.ScanVerdict = report.Verdict;
         q.ScannedAt = DateTime.Now;
         item.DefenderResult = q.DefenderResult;
 
-        // "消毒": when Defender confirms a threat, the quarantined payload is
-        // removed rather than kept indefinitely. Metadata and hashes remain.
-        if (IsThreatResult(q.DefenderResult) && File.Exists(q.QuarantinePath))
+        // "消毒": only a confirmed malicious verdict removes the payload.
+        // Metadata and hashes remain even after the file is gone.
+        if (report.Verdict == ScanVerdict.Malicious && File.Exists(q.QuarantinePath))
         {
             try
             {
@@ -349,65 +351,11 @@ public sealed class PolicyEngine : IDisposable
         return q;
     }
 
-    private static string? BuiltInSignatureScan(string path)
-    {
-        try
-        {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            byte[] head = new byte[2048];
-            int read = fs.Read(head, 0, head.Length);
-            string text = Encoding.ASCII.GetString(head, 0, read);
-            if (text.Contains("EICAR-STANDARD-ANTIVIRUS-TEST-FILE", StringComparison.OrdinalIgnoreCase))
-                return "local_signature: EICAR test string";
-        }
-        catch { }
-        return null;
-    }
+    private static string? BuiltInSignatureScan(string path) => ScanEngine.BuiltInSignatureScan(path);
 
-    private static string DefenderScan(string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return "file_missing";
-            string? local = BuiltInSignatureScan(path);
-            if (local != null) return local;
-            string? mp = FindMpCmdRun();
-            if (mp == null) return "defender_not_found";
-            using var p = Process.Start(new ProcessStartInfo
-            {
-                FileName = mp,
-                Arguments = $"-Scan -ScanType 3 -File \"{path}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
-            if (p == null) return "defender_start_failed";
-            if (!p.WaitForExit(120000))
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return "defender_timeout";
-            }
-            string output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-            return p.ExitCode == 0 ? "clean" : $"threat_or_error exit={p.ExitCode} {Trim(output, 1200)}";
-        }
-        catch (Exception ex)
-        {
-            return "defender_error: " + ex.Message;
-        }
-    }
+    private static string DefenderScan(string path) => ScanEngine.DefenderScan(path);
 
-    private static bool IsThreatResult(string result)
-    {
-        if (string.IsNullOrWhiteSpace(result)) return false;
-        string lower = result.ToLowerInvariant();
-        return lower == "threat" ||
-               lower.Contains("exit=2") ||
-               lower.Contains("found threat") ||
-               lower.Contains("malware") ||
-               lower.Contains("eicar") ||
-               lower.Contains("local_signature");
-    }
+    private static bool IsThreatResult(string result) => ScanEngine.IsThreatText(result);
 
     private static bool IsAllowedScanPath(string path)
     {
@@ -432,8 +380,10 @@ public sealed class PolicyEngine : IDisposable
             DriverClient.Log("quarantine scan started");
             foreach (var q in _quarantine.Values)
             {
-                if (!File.Exists(q.QuarantinePath)) { q.DefenderResult = "file_missing"; continue; }
-                q.DefenderResult = DefenderScan(q.QuarantinePath);
+                if (!File.Exists(q.QuarantinePath)) { q.DefenderResult = "file_missing"; q.ScanVerdict = ScanVerdict.Unknown; continue; }
+                var report = ScanEngine.ScanFile(q.QuarantinePath);
+                q.DefenderResult = report.Summary;
+                q.ScanVerdict = report.Verdict;
                 q.ScannedAt = DateTime.Now;
                 DriverClient.Log($"quarantine scan {q.FileName}: {q.DefenderResult}");
             }
@@ -448,7 +398,7 @@ public sealed class PolicyEngine : IDisposable
             DriverClient.Log("quarantine clean started");
             foreach (var q in _quarantine.Values)
             {
-                if (!IsThreatResult(q.DefenderResult)) continue;
+                if (q.ScanVerdict != ScanVerdict.Malicious && !ScanEngine.IsThreatText(q.DefenderResult)) continue;
                 if (!File.Exists(q.QuarantinePath)) { q.DefenderResult = "removed"; continue; }
                 try
                 {
@@ -501,20 +451,30 @@ public sealed class PolicyEngine : IDisposable
                         ProcessName = "manual scan"
                     };
                     _pending[item.Id] = item;
-                    item.DefenderResult = DefenderScan(file);
-                    item.Reasons.Add("manual Defender scan");
-                    if (IsThreatResult(item.DefenderResult))
+                    var report = ScanEngine.ScanFile(file, hash, true);
+                    item.DefenderResult = report.Summary;
+                    item.ScanEngine = report.SignatureVersion;
+                    item.Reasons.Add("manual scan: " + report.Summary);
+                    if (report.Verdict == ScanVerdict.Malicious)
                     {
                         item.Status = "dangerous";
                         item.Verdict = "dangerous";
-                        item.Reasons.Add("Defender detected a threat");
-                        Dangerous(item, item.DefenderResult);
+                        Dangerous(item, report.Summary);
                     }
-                    else
+                    else if (report.Verdict == ScanVerdict.Suspicious)
+                    {
+                        item.Status = "scan_suspicious";
+                        item.Verdict = "suspicious";
+                    }
+                    else if (report.Verdict == ScanVerdict.Clean)
                     {
                         item.Status = "scan_clean";
                         item.Verdict = "clean";
-                        item.Reasons.Add("Defender returned clean");
+                    }
+                    else
+                    {
+                        item.Status = "scan_unknown";
+                        item.Verdict = "unknown";
                     }
                 }
                 DriverClient.Log($"manual scan finished: {path}");
@@ -662,6 +622,10 @@ public sealed class PolicyEngine : IDisposable
             DriverConnected = _driver.Connected,
             AutoSandbox = cfg.AutoSandbox,
             PreScanWithDefender = cfg.PreScanWithDefender,
+            DefenderAvailable = ScanEngine.DefenderAvailable,
+            FallbackEngineActive = true,
+            SignatureVersion = ScanEngine.SignatureVersion,
+            DefenderStatus = ScanEngine.DefenderStatus,
             PromptTimeoutSeconds = cfg.PromptTimeoutSeconds,
             SandboxBox = cfg.SandboxBox,
             Pending = pending,

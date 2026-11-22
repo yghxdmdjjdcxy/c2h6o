@@ -69,6 +69,10 @@ public partial class MainWindow : Window
         CardQuarantine.Text = s.Stats.QuarantineCount.ToString();
         CardSandboxRuns.Text = s.Stats.SandboxRuns.ToString();
 
+        string engine = s.DefenderAvailable ? "Windows Defender 可用" : "Windows Defender 不可用";
+        EngineStatusText.Text = $"{engine} · 内置引擎 {s.SignatureVersion}";
+        EngineStatusText.Foreground = (Brush)FindResource(s.DefenderAvailable ? "AccentBrush" : "WarnBrush");
+
         RecentList.ItemsSource = s.Recent;
         PendingList.ItemsSource = s.Pending;
         EmptyPending.Visibility = s.Pending.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
