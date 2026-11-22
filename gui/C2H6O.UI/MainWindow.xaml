@@ -173,7 +173,7 @@
                     <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,10,0">
                         <TextBlock x:Name="TopStatusText" Text="audit 模式" FontSize="12" Foreground="{StaticResource WarnBrush}"/>
                     </Border>
-                    <Button Style="{StaticResource GhostButton}" Click="ScanAll_Click" Content="全盘查杀" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource GhostButton}" Click="ScanAll_Click" Content="快速查杀" Margin="0,0,6,0"/>
                     <Button Style="{StaticResource GhostButton}" Click="Clean_Click" Content="一键消毒" Margin="0,0,6,0"/>
                     <Button Style="{StaticResource GhostButton}" Click="Refresh_Click" Content="刷新"/>
                 </StackPanel>

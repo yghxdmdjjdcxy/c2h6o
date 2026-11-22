@@ -1,9 +1,34 @@
-# C2H6O 离线事件分析器 + 观察型 Minifilter MVP
+# C2H6O 自动沙箱防护 MVP
 
-> **定位**：输入是驱动采集的实时事件（`\C2H6OEventPort`）或外部 JSONL / v1/v2 二进制回放；输出是评分、阶段映射、攻击链判定与 `--explain` 文本。
-> **不是 AV、不是 EDR，不做阻断/消毒/回滚。**
+> **定位**：Windows 文件执行门禁 + 自动沙箱 + 行为判定 + Defender 查杀/隔离/消毒。
+> 未知可执行文件在真实系统被拦下，原程序不启动；样本送 Sandboxie-Plus 隔离运行并采集行为，按危险 / 未知 / 安全三态处理。
 >
-> **状态**：用户态分析引擎 + 一个**只观察、不阻断**的 Windows Minifilter MVP。驱动已接线 `FltRegisterFilter` / `FltStartFiltering` / `FltCreateCommunicationPort`，采集 create / write / setinfo 事件并通过通信端口上报；Windows 侧构建与加载步骤见 `driver/build-windows.md`。Linux 容器仍不构建内核驱动，`.sys` 由 Windows CI 或测试机产出。
+> **状态**：驱动、策略服务、WPF 控制台和 Inno Setup 7 安装包均已实现；`dotnet build` 通过，Windows CI 产出安装包。当前驱动覆盖 `Desktop / Downloads / Temp / Windows\Temp` 下的 `.exe/.scr/.com/.pif` 执行门禁；脚本、DLL、注册表、网络、进程级覆盖仍未实现。
+
+## 防护流程
+
+```text
+未知 .exe 启动
+  → 驱动 PreCreate 拒绝 FILE_EXECUTE（返回 STATUS_ACCESS_DENIED）
+  → 服务收到 blocked 事件，计算 SHA-256
+  → Windows Defender 预查杀（可在设置里关闭；EICAR 有内置签名兜底）
+  → 未命中 → Sandboxie-Plus 隔离运行 /silent /wait
+  → 对比沙箱文件变更并评分
+  → 危险：移入隔离区，调用 MpCmdRun 复扫，确认威胁后删除（消毒）
+  → 未知：GUI 弹窗四选一（阻止 / 仅本次 / 始终允许 / 继续观察）
+  → 安全：下发路径 allow，关闭沙箱并重新启动样本，继续监控写/改名
+```
+
+## 快速使用
+
+1. 安装 Sandboxie-Plus（安装包会检测 `Start.exe`）。
+2. 运行 `C2H6O-Setup-0.2.0.exe`，勾选安装测试证书，完成安装。
+3. 打开 `C2H6O 防护中心`，在“设置”切到 `block` 模式，保存。
+4. 把 EICAR 测试文件放到 Downloads 并双击；预期被拦下、Defender/内置签名判危险、进入隔离区并被清除。
+5. 在“隔离区”可执行“重新查杀 / 彻底清除”，在主界面可执行“快速查杀 / 一键消毒”。
+
+> 详细构建、安装和已知限制见 `installer/README-build.txt` 与 `docs/`。旧版离线分析引擎仍在 `engine/`、`ui/`，不属于本轮防护链路。
+
 
 ## 为什么这样分层
 
@@ -88,9 +113,11 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 | C++20 | 可用（`concepts` / `ranges` 实测通过），但**不作基线** |
 | 产物校验 | `PE32+ executable (console) x86-64`，`-static` 后仅依赖 `KERNEL32.dll` + `msvcrt.dll` |
 
-## 明确不做的事
+## 当前限制
 
-- 不安装 VirtualBox / QEMU / clang（clang 的 `-target x86_64-pc-windows-msvc` 缺 WDK 头，
-  只是把必然失败换个编译器再失败一次，无信息价值）
-- 不写 `signtool` 调用、不写 `bcdedit /set testsigning`、不写任何驱动签名绕过
-- 不实现真实的文件 I/O 拦截逻辑（`driver/` 只有契约与骨架，实现留给 Windows 侧评审）
+- 驱动执行门禁只覆盖 `\Users\` 下的 Desktop / Downloads / Temp / `AppData\Local\Temp` 以及 `\Windows\Temp` 的 `.exe/.scr/.com/.pif`；`\C2H6O\`、`\Sandbox\` 排除。
+- 脚本（`.ps1/.bat` 等）、DLL 加载、注册表、网络、进程级覆盖尚未实现。
+- 驱动在策略服务断开时 fail-open，避免服务崩溃锁死整机。
+- 签名状态仍是 `unchecked`，没有 WinVerifyTrust；“安全”主要来自 allowlist / 已知安全缓存。
+- 策略服务是计划任务启动的 `WinExe`，不是 `ServiceBase` Windows 服务；Sandboxie 需要交互桌面。
+- 不实现任何驱动签名绕过；测试签名仅用于本地验证。
