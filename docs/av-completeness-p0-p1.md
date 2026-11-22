@@ -165,6 +165,6 @@ P0 的目標不是功能多，而是**狀態可信、常駐可靠、掃描覆蓋
 - 策略服務改為 SCM Windows Service `C2H6OAgent`，安裝包改為 `install-policy-service.ps1`，卸載同步改為服務卸載。
 - 服務在 LocalSystem 下啟動，Sandboxie 改用 `CreateProcessAsUser` 在當前控制台用戶會話中啟動；無活動用戶時沙箱標記不可用，不冒充成功。
 - 控制管道加 ACL，讓 SYSTEM 服務與普通登入用戶的 GUI 能互通。
-- 新 CI：`44999193028`，commit `a6900ec`，構建、rollback 測試、EICAR、安裝包全部通過。
+- 新 CI：`44999606184`，commit `b76ed2a`，構建、rollback 測試、EICAR、安裝包全部通過。
 
 下一步：等 VM 恢復後裝新包，驗證服務 `C2H6OAgent` 開機自啟、GUI 連管道、Sandboxie 在用戶會話中啟動；再做全盤掃描。
