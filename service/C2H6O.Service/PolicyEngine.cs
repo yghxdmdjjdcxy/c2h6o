@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace C2H6O.Service;
@@ -134,6 +135,24 @@ public sealed class PolicyEngine : IDisposable
                 return;
             }
 
+            // Defender is the first opinion, before any code is allowed to run in
+            // Sandboxie. This catches known malware even when its behavior score
+            // would otherwise be too low to quarantine.
+            if (cfg.PreScanWithDefender)
+            {
+                item.DefenderResult = DefenderScan(dosPath);
+                DriverClient.Log($"defender pre-scan {dosPath}: {item.DefenderResult}");
+                if (IsThreatResult(item.DefenderResult))
+                {
+                    item.Status = "dangerous";
+                    item.Verdict = "dangerous";
+                    item.CanDecide = false;
+                    item.Reasons.Add("Defender detected a threat: " + item.DefenderResult);
+                    Dangerous(item, item.DefenderResult);
+                    return;
+                }
+            }
+
             if (!cfg.AutoSandbox)
             {
                 item.Status = "unknown";
@@ -249,7 +268,7 @@ public sealed class PolicyEngine : IDisposable
         }
     }
 
-    private void Dangerous(PendingItem item)
+    private void Dangerous(PendingItem item, string? defenderResult = null)
     {
         _driver.SendControl(C2H6OProtocol.ControlDenyPath, item.NtPath);
         _configStore.Update(c =>
@@ -258,7 +277,24 @@ public sealed class PolicyEngine : IDisposable
                 c.DenyHashes.Add(item.Sha256);
         });
         var q = Quarantine(item, "behavior score >= 40 or denylist");
-        q.DefenderResult = DefenderScan(q.QuarantinePath);
+        q.DefenderResult = defenderResult ?? DefenderScan(q.QuarantinePath);
+        q.ScannedAt = DateTime.Now;
+        item.DefenderResult = q.DefenderResult;
+
+        // "消毒": when Defender confirms a threat, the quarantined payload is
+        // removed rather than kept indefinitely. Metadata and hashes remain.
+        if (IsThreatResult(q.DefenderResult) && File.Exists(q.QuarantinePath))
+        {
+            try
+            {
+                File.Delete(q.QuarantinePath);
+                q.DefenderResult += " (removed)";
+            }
+            catch (Exception ex)
+            {
+                DriverClient.Log($"disinfect delete failed {q.QuarantinePath}: {ex.Message}");
+            }
+        }
         DriverClient.Log($"dangerous {item.Path} score={item.Score} defender={q.DefenderResult}");
     }
 
@@ -313,10 +349,27 @@ public sealed class PolicyEngine : IDisposable
         return q;
     }
 
+    private static string? BuiltInSignatureScan(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] head = new byte[2048];
+            int read = fs.Read(head, 0, head.Length);
+            string text = Encoding.ASCII.GetString(head, 0, read);
+            if (text.Contains("EICAR-STANDARD-ANTIVIRUS-TEST-FILE", StringComparison.OrdinalIgnoreCase))
+                return "local_signature: EICAR test string";
+        }
+        catch { }
+        return null;
+    }
+
     private static string DefenderScan(string path)
     {
         try
         {
+            string? local = BuiltInSignatureScan(path);
+            if (local != null) return local;
             string? mp = FindMpCmdRun();
             if (mp == null) return "defender_not_found";
             using var p = Process.Start(new ProcessStartInfo
@@ -341,6 +394,128 @@ public sealed class PolicyEngine : IDisposable
         {
             return "defender_error: " + ex.Message;
         }
+    }
+
+    private static bool IsThreatResult(string result)
+    {
+        if (string.IsNullOrWhiteSpace(result)) return false;
+        string lower = result.ToLowerInvariant();
+        return lower.StartsWith("threat") ||
+               lower.Contains("exit=2") ||
+               lower.Contains("found threat") ||
+               lower.Contains("malware");
+    }
+
+    public void ScanQuarantine()
+    {
+        _ = Task.Run(() =>
+        {
+            DriverClient.Log("quarantine scan started");
+            foreach (var q in _quarantine.Values)
+            {
+                if (!File.Exists(q.QuarantinePath)) { q.DefenderResult = "file_missing"; continue; }
+                q.DefenderResult = DefenderScan(q.QuarantinePath);
+                q.ScannedAt = DateTime.Now;
+                DriverClient.Log($"quarantine scan {q.FileName}: {q.DefenderResult}");
+            }
+            DriverClient.Log("quarantine scan finished");
+        });
+    }
+
+    public void CleanQuarantine()
+    {
+        _ = Task.Run(() =>
+        {
+            DriverClient.Log("quarantine clean started");
+            foreach (var q in _quarantine.Values)
+            {
+                if (!IsThreatResult(q.DefenderResult)) continue;
+                if (!File.Exists(q.QuarantinePath)) { q.DefenderResult = "removed"; continue; }
+                try
+                {
+                    File.Delete(q.QuarantinePath);
+                    q.DefenderResult += " (removed)";
+                    DriverClient.Log($"quarantine removed {q.QuarantinePath}");
+                }
+                catch (Exception ex)
+                {
+                    DriverClient.Log($"quarantine remove failed {q.QuarantinePath}: {ex.Message}");
+                }
+            }
+            DriverClient.Log("quarantine clean finished");
+        });
+    }
+
+    public void ScanPath(string path)
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var files = new List<string>();
+                if (Directory.Exists(path))
+                {
+                    foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Take(2000))
+                    {
+                        string ext = Path.GetExtension(f).ToLowerInvariant();
+                        if (ext is ".exe" or ".dll" or ".scr" or ".com" or ".pif" or ".bat" or ".ps1" or ".vbs" or ".js")
+                            files.Add(f);
+                    }
+                }
+                else if (File.Exists(path)) files.Add(path);
+                else { DriverClient.Log($"scan path not found: {path}"); return; }
+
+                DriverClient.Log($"manual scan started: {path}, files={files.Count}");
+                foreach (var file in files)
+                {
+                    string hash = ComputeSha256(file);
+                    var item = new PendingItem
+                    {
+                        Id = Guid.NewGuid().ToString("N")[..12],
+                        FileName = Path.GetFileName(file),
+                        Path = file,
+                        NtPath = PathMapper.ToNtPath(file),
+                        Sha256 = hash,
+                        Status = "scanning",
+                        Verdict = "unknown",
+                        CreatedAt = DateTime.Now,
+                        ProcessName = "manual scan"
+                    };
+                    _pending[item.Id] = item;
+                    item.DefenderResult = DefenderScan(file);
+                    item.Reasons.Add("manual Defender scan");
+                    if (IsThreatResult(item.DefenderResult))
+                    {
+                        item.Status = "dangerous";
+                        item.Verdict = "dangerous";
+                        item.Reasons.Add("Defender detected a threat");
+                        Dangerous(item, item.DefenderResult);
+                    }
+                    else
+                    {
+                        item.Status = "scan_clean";
+                        item.Verdict = "clean";
+                        item.Reasons.Add("Defender returned clean");
+                    }
+                }
+                DriverClient.Log($"manual scan finished: {path}");
+            }
+            catch (Exception ex)
+            {
+                DriverClient.Log($"manual scan failed: {ex}");
+            }
+        });
+    }
+
+    public void ScanDefaults()
+    {
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        string temp = Path.GetTempPath();
+        ScanPath(desktop);
+        ScanPath(downloads);
+        ScanPath(temp);
+        ScanPath(@"C:\Windows\Temp");
     }
 
     private static string? FindMpCmdRun()
@@ -467,6 +642,7 @@ public sealed class PolicyEngine : IDisposable
             Mode = cfg.Mode,
             DriverConnected = _driver.Connected,
             AutoSandbox = cfg.AutoSandbox,
+            PreScanWithDefender = cfg.PreScanWithDefender,
             PromptTimeoutSeconds = cfg.PromptTimeoutSeconds,
             SandboxBox = cfg.SandboxBox,
             Pending = pending,
@@ -506,6 +682,20 @@ public sealed class PolicyEngine : IDisposable
                 case "clear_history":
                     while (_recent.TryDequeue(out _)) { }
                     return new PipeResponse { State = GetState() };
+                case "scan_quarantine":
+                    ScanQuarantine();
+                    return new PipeResponse { Message = "quarantine scan started" };
+                case "clean_quarantine":
+                    CleanQuarantine();
+                    return new PipeResponse { Message = "quarantine clean started" };
+                case "scan_path":
+                    if (string.IsNullOrWhiteSpace(req.Path))
+                        return new PipeResponse { Ok = false, Error = "path is required" };
+                    ScanPath(req.Path);
+                    return new PipeResponse { Message = "scan started: " + req.Path };
+                case "scan_defaults":
+                    ScanDefaults();
+                    return new PipeResponse { Message = "default scan started" };
                 default:
                     return new PipeResponse { Ok = false, Error = "unknown command" };
             }
@@ -523,6 +713,9 @@ public sealed class PolicyEngine : IDisposable
         {
             case "auto_sandbox":
                 _configStore.Update(c => c.AutoSandbox = req.Value == "true");
+                break;
+            case "prescan_defender":
+                _configStore.Update(c => c.PreScanWithDefender = req.Value == "true");
                 break;
             case "prompt_timeout":
                 if (!int.TryParse(req.Value, out int sec))

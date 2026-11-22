@@ -8,6 +8,7 @@ public sealed class PendingDto
     public string NtPath { get; set; } = "";
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "";
+    public string DefenderResult { get; set; } = "";
     public string Status { get; set; } = "";
     public string Verdict { get; set; } = "";
     public int Score { get; set; }
@@ -58,6 +59,7 @@ public sealed class StateDto
     public string Mode { get; set; } = "audit";
     public bool DriverConnected { get; set; }
     public bool AutoSandbox { get; set; }
+    public bool PreScanWithDefender { get; set; }
     public int PromptTimeoutSeconds { get; set; } = 30;
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<PendingDto> Pending { get; set; } = new();
@@ -75,6 +77,7 @@ public sealed class PipeRequest
     public string? Decision { get; set; }
     public string? Setting { get; set; }
     public string? Value { get; set; }
+    public string? Path { get; set; }
 }
 
 public sealed class PipeResponse

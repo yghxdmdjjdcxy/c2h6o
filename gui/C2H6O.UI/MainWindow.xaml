@@ -173,6 +173,8 @@
                     <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,10,0">
                         <TextBlock x:Name="TopStatusText" Text="audit 模式" FontSize="12" Foreground="{StaticResource WarnBrush}"/>
                     </Border>
+                    <Button Style="{StaticResource GhostButton}" Click="ScanAll_Click" Content="全盘查杀" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource GhostButton}" Click="Clean_Click" Content="一键消毒" Margin="0,0,6,0"/>
                     <Button Style="{StaticResource GhostButton}" Click="Refresh_Click" Content="刷新"/>
                 </StackPanel>
             </Grid>
@@ -279,7 +281,12 @@
                 <Grid x:Name="QuarantinePanel" Visibility="Collapsed">
                     <Border Style="{StaticResource Card}" Margin="0">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="隔离区" Style="{StaticResource SectionTitle}"/>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="隔离区" Style="{StaticResource SectionTitle}" Margin="0,6,16,0"/>
+                                <Button Style="{StaticResource GhostButton}" Click="ScanQuarantine_Click" Content="重新查杀" Margin="0,0,6,0"/>
+                                <Button Style="{StaticResource GhostButton}" Click="CleanQuarantine_Click" Content="彻底清除" Margin="0,0,6,0"/>
+                                <Button Style="{StaticResource GhostButton}" Click="SelectFileScan_Click" Content="扫描单个文件"/>
+                            </StackPanel>
                             <ListView x:Name="QuarantineList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource InkBrush}">
                                 <ListView.View>
                                     <GridView>
@@ -312,6 +319,7 @@
                             <StackPanel>
                                 <TextBlock Text="自动沙箱" Style="{StaticResource SectionTitle}"/>
                                 <CheckBox x:Name="AutoSandboxCheck" Content="未知文件自动投递 Sandboxie-Plus" Foreground="{StaticResource InkBrush}"/>
+                                <CheckBox x:Name="PreScanCheck" Content="入沙前先调用 Windows Defender 查杀" Foreground="{StaticResource InkBrush}" Margin="0,8,0,0"/>
                                 <TextBlock Text="沙箱盒：C2H6O_Analysis（每次运行后自动清理）" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>

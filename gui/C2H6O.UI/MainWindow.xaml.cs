@@ -133,6 +133,56 @@ public partial class MainWindow : Window
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
 
+    private async void ScanAll_Click(object sender, RoutedEventArgs e)
+    {
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_defaults" });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "查杀启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        else
+            MessageBox.Show(this, "已开始查杀 Desktop / Downloads / Temp 下的可执行文件。", "C2H6O",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void Clean_Click(object sender, RoutedEventArgs e)
+    {
+        var result = MessageBox.Show(this, "将删除 Defender 已确认的隔离样本，是否继续？", "一键消毒",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes) return;
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "clean_quarantine" });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "消毒启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void ScanQuarantine_Click(object sender, RoutedEventArgs e)
+    {
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_quarantine" });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void CleanQuarantine_Click(object sender, RoutedEventArgs e)
+    {
+        var result = MessageBox.Show(this, "彻底删除隔离区中 Defender 判定为威胁的样本？", "彻底清除",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes) return;
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "clean_quarantine" });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "清除启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void SelectFileScan_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "选择要查杀的文件",
+            Filter = "可执行文件|*.exe;*.dll;*.scr;*.com;*.pif;*.bat;*.ps1;*.vbs;*.js|所有文件|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_path", Path = dialog.FileName });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
     private async void Block_Click(object sender, RoutedEventArgs e) => await Decide(sender, "block");
     private async void AllowOnce_Click(object sender, RoutedEventArgs e) => await Decide(sender, "allow_once");
     private async void AllowAlways_Click(object sender, RoutedEventArgs e) => await Decide(sender, "allow_always");
@@ -172,6 +222,12 @@ public partial class MainWindow : Window
             Setting = "auto_sandbox",
             Value = AutoSandboxCheck.IsChecked == true ? "true" : "false"
         });
+        var preScanResp = await _pipe.SendAsync(new PipeRequest
+        {
+            Cmd = "set_setting",
+            Setting = "prescan_defender",
+            Value = PreScanCheck.IsChecked == true ? "true" : "false"
+        });
         int timeout;
         if (!int.TryParse(TimeoutBox.Text, out timeout)) timeout = 30;
         var timeoutResp = await _pipe.SendAsync(new PipeRequest
@@ -181,9 +237,9 @@ public partial class MainWindow : Window
             Value = timeout.ToString()
         });
 
-        if (autoResp?.Ok == false || timeoutResp?.Ok == false)
+        if (autoResp?.Ok == false || preScanResp?.Ok == false || timeoutResp?.Ok == false)
         {
-            SettingsStatus.Text = autoResp?.Error ?? timeoutResp?.Error ?? "设置失败";
+            SettingsStatus.Text = autoResp?.Error ?? preScanResp?.Error ?? timeoutResp?.Error ?? "设置失败";
             SettingsStatus.Foreground = (Brush)FindResource("BadBrush");
         }
         else
@@ -205,6 +261,7 @@ public partial class MainWindow : Window
             }
         }
         AutoSandboxCheck.IsChecked = s.AutoSandbox;
+        PreScanCheck.IsChecked = s.PreScanWithDefender;
         TimeoutBox.Text = s.PromptTimeoutSeconds.ToString();
     }
 }

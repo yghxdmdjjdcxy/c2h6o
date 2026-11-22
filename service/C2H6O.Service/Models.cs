@@ -8,6 +8,7 @@ public sealed class ServiceConfig
     public bool AutoSandbox { get; set; } = true;
     public int PromptTimeoutSeconds { get; set; } = 30;
     public int SandboxTimeoutSeconds { get; set; } = 60;
+    public bool PreScanWithDefender { get; set; } = true;
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
@@ -22,6 +23,7 @@ public sealed class PendingItem
     public string NtPath { get; set; } = "";
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "unsigned";
+    public string DefenderResult { get; set; } = "not_scanned";
     public string Status { get; set; } = "analyzing";
     public string Verdict { get; set; } = "unknown";
     public int Score { get; set; }
@@ -50,6 +52,7 @@ public sealed class QuarantineItem
     public List<string> Reasons { get; set; } = new();
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public string DefenderResult { get; set; } = "not_scanned";
+    public DateTime? ScannedAt { get; set; }
 }
 
 public sealed class RecentEvent
@@ -77,6 +80,7 @@ public sealed class StateDto
     public string Mode { get; set; } = "audit";
     public bool DriverConnected { get; set; }
     public bool AutoSandbox { get; set; }
+    public bool PreScanWithDefender { get; set; }
     public int PromptTimeoutSeconds { get; set; }
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<PendingItem> Pending { get; set; } = new();
@@ -94,7 +98,7 @@ public sealed class PipeRequest
     public string? Decision { get; set; }
     public string? Setting { get; set; }
     public string? Value { get; set; }
-}
+    public string? Path { get; set; }}
 
 public sealed class PipeResponse
 {

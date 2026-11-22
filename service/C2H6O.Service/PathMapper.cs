@@ -45,6 +45,24 @@ public static class PathMapper
         return p;
     }
 
+    public static string ToNtPath(string dosPath)
+    {
+        if (string.IsNullOrWhiteSpace(dosPath)) return dosPath;
+        string p = dosPath;
+        if (p.StartsWith(@"\\?\", StringComparison.Ordinal))
+            p = p.Substring(4);
+        if (p.Length >= 2 && char.IsLetter(p[0]) && p[1] == ':')
+        {
+            string drive = p.Substring(0, 2);
+            foreach (var kv in DeviceToDrive)
+            {
+                if (string.Equals(kv.Value, drive, StringComparison.OrdinalIgnoreCase))
+                    return kv.Key + p.Substring(2);
+            }
+        }
+        return p;
+    }
+
     public static string ToSandboxDisplayPath(string sandboxPath, string boxRoot)
     {
         string normalized = sandboxPath;
