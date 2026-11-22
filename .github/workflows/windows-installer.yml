@@ -143,7 +143,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.2.0.zip'
+          $zip = 'dist\c2h6o-installer-src-0.2.1.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -153,5 +153,5 @@ jobs:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
-            dist/c2h6o-installer-src-0.2.0.zip
+            dist/c2h6o-installer-src-0.2.1.zip
           if-no-files-found: error

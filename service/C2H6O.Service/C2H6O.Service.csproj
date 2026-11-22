@@ -7,6 +7,6 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>C2H6O.Service</AssemblyName>
     <RootNamespace>C2H6O.Service</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
   </PropertyGroup>
 </Project>
