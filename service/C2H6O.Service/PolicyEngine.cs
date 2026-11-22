@@ -19,6 +19,7 @@ public sealed class PolicyEngine : IDisposable
     private readonly Stats _stats = new();
     private NamedPipeServer? _pipe;
     private bool _disposed;
+    private bool? _lastDriverConnected;
     private long _totalEvents;
     private long _blockedEvents;
     private long _sandboxRuns;
