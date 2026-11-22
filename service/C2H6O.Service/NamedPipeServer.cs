@@ -42,7 +42,8 @@ public sealed class NamedPipeServer : IDisposable
 
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
                 DriverClient.Log("control pipe client accepted");
-                _ = Task.Run(() => HandleClientAsync(pipe, ct), ct);
+                var client = pipe;
+                _ = Task.Run(() => HandleClientAsync(client, ct), ct);
                 pipe = null; // ownership moved to the handler
             }
             catch (OperationCanceledException)
