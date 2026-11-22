@@ -616,10 +616,16 @@ public sealed class PolicyEngine : IDisposable
         var recent = _recent.Reverse().Take(50).ToList();
         _stats.PendingCount = pending.Count(x => x.CanDecide);
         _stats.QuarantineCount = quarantine.Count;
+        var driverConnected = _driver.Connected;
+        if (_lastDriverConnected != driverConnected)
+        {
+            _lastDriverConnected = driverConnected;
+            DriverClient.Log($"state driverConnected={driverConnected}");
+        }
         return new StateDto
         {
             Mode = cfg.Mode,
-            DriverConnected = _driver.Connected,
+            DriverConnected = driverConnected,
             AutoSandbox = cfg.AutoSandbox,
             PreScanWithDefender = cfg.PreScanWithDefender,
             DefenderAvailable = ScanEngine.DefenderAvailable,

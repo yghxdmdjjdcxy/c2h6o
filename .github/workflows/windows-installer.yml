@@ -109,6 +109,13 @@ jobs:
 
           Get-ChildItem 'installer\stage' -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
 
+      - name: Rollback guard unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project 'tests\rollback-guard\RollbackGuardTests.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw "rollback guard tests failed: $LASTEXITCODE" }
+
       - name: ScanProbe EICAR and threat-classification test
         shell: pwsh
         run: |

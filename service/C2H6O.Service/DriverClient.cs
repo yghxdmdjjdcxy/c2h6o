@@ -12,7 +12,7 @@ public sealed class DriverClient : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _receiveTask;
     private long _requestId;
-    private bool _connected;
+    private volatile bool _connected;
 
     public event Action<C2H6OEventNative>? EventReceived;
     public event Action<bool>? ConnectionChanged;
