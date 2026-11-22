@@ -104,6 +104,21 @@ jobs:
 
           Get-ChildItem 'installer\stage' -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
 
+      - name: ScanProbe EICAR and threat-classification test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build 'tests\ScanProbe\ScanProbe.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw "ScanProbe build failed: $LASTEXITCODE" }
+
+          $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          $sample = Join-Path $env:TEMP 'c2h6o-eicar-scanprobe.exe'
+          Set-Content -LiteralPath $sample -Value $eicar -Encoding Ascii
+
+          & 'tests\ScanProbe\bin\Release\net8.0-windows\ScanProbe.exe' $sample
+          if ($LASTEXITCODE -ne 0) { throw "ScanProbe failed: $LASTEXITCODE" }
+          Remove-Item -LiteralPath $sample -Force -ErrorAction SilentlyContinue
+
       - name: Install Inno Setup 7
         shell: pwsh
         run: |
