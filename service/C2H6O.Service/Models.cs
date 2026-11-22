@@ -87,7 +87,7 @@ public sealed class StateDto
     public List<QuarantineItem> Quarantine { get; set; } = new();
     public List<RecentEvent> Recent { get; set; } = new();
     public Stats Stats { get; set; } = new();
-    public string Version { get; set; } = "0.2.0";
+    public string Version { get; set; } = "0.2.1";
 }
 
 public sealed class PipeRequest

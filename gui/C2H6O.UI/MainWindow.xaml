@@ -149,7 +149,7 @@
                             <TextBlock x:Name="DriverStatusText" Text="未连接" FontSize="13" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="VersionText" Text="v0.2.0" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="2,10,0,0"/>
+                    <TextBlock x:Name="VersionText" Text="v0.2.1" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="2,10,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
