@@ -368,6 +368,7 @@ public sealed class PolicyEngine : IDisposable
     {
         try
         {
+            if (!File.Exists(path)) return "file_missing";
             string? local = BuiltInSignatureScan(path);
             if (local != null) return local;
             string? mp = FindMpCmdRun();
@@ -400,10 +401,12 @@ public sealed class PolicyEngine : IDisposable
     {
         if (string.IsNullOrWhiteSpace(result)) return false;
         string lower = result.ToLowerInvariant();
-        return lower.StartsWith("threat") ||
+        return lower == "threat" ||
                lower.Contains("exit=2") ||
                lower.Contains("found threat") ||
-               lower.Contains("malware");
+               lower.Contains("malware") ||
+               lower.Contains("eicar") ||
+               lower.Contains("local_signature");
     }
 
     private static bool IsAllowedScanPath(string path)
