@@ -406,6 +406,22 @@ public sealed class PolicyEngine : IDisposable
                lower.Contains("malware");
     }
 
+    private static bool IsAllowedScanPath(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string[] roots = { profile, @"C:\Windows\Temp", QuarantineDir };
+            return roots.Any(root => full.StartsWith(root.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(full.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void ScanQuarantine()
     {
         _ = Task.Run(() =>
@@ -691,6 +707,8 @@ public sealed class PolicyEngine : IDisposable
                 case "scan_path":
                     if (string.IsNullOrWhiteSpace(req.Path))
                         return new PipeResponse { Ok = false, Error = "path is required" };
+                    if (!IsAllowedScanPath(req.Path))
+                        return new PipeResponse { Ok = false, Error = "path is outside the allowed scan roots" };
                     ScanPath(req.Path);
                     return new PipeResponse { Message = "scan started: " + req.Path };
                 case "scan_defaults":
