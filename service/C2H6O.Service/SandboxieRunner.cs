@@ -74,10 +74,34 @@ public sealed class SandboxieRunner
 
         if (InteractiveProcessRunner.ServiceMode)
         {
-            var result = InteractiveProcessRunner.Run(sbieIni, $"set {_boxName} Enabled y", 5000, CancellationToken.None);
-            message = result.Error.Length == 0 ? "" : result.Error;
-            if (!result.Ok) message += $" (exit={result.ExitCode}, timedOut={result.TimedOut})";
-            return result.Ok;
+            // SbieIni edits the machine-wide Sandboxie configuration. Run it as
+            // the service account (SYSTEM) so it can write the config; the
+            // sandbox process itself is still launched as the console user.
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = sbieIni,
+                    Arguments = $"set {_boxName} Enabled y",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                });
+                p?.WaitForExit(5000);
+                message = (p?.StandardOutput.ReadToEnd() ?? "") + (p?.StandardError.ReadToEnd() ?? "");
+                if (p != null && p.ExitCode != 0)
+                {
+                    message += $" (exit={p.ExitCode})";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return false;
+            }
         }
 
         try

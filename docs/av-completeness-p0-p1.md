@@ -19,7 +19,7 @@
 | 類別 | 缺口 | 目前狀態 | 風險 |
 |---|---|---|---|
 | 狀態鏈路 | GUI 仍顯示「驅動未連接」，服務日誌卻有 `driver event port connected` | 已加 `volatile` 與狀態變化日誌，待重新構建驗證 | 用戶無法信任防護是否真的生效 |
-| 服務形態 | 策略服務是計劃任務啟動的 WinExe，不是 Windows Service | 未做 | 不能開機自啟、不能接受 SCM 管理、容易被用戶誤關 |
+| 服務形態 | 已改為 SCM 管理的 Windows Service `C2H6OAgent`，Sandboxie 用當前控制台用戶令牌啟動 | 已實作，待實機驗證 | 需驗證服務帳戶、管道 ACL、重啟自啟 |
 | 實時掃描 | 只掃白名單路徑（用戶目錄、Temp、隔離區），不是全盤 | 未做 | 系統目錄、Program Files、移動介質、網路盤都是盲區 |
 | 執行前阻斷 | 目前偏向「事件後決策」，沒有可靠的 create-section / image-load 前攔截 | 部分 | 惡意程式可能已執行才被處理 |
 | AMSI/腳本 | 無 AMSI provider，無 PowerShell/JS/VBS 腳本內容掃描 | 未做 | 無檔案落地的腳本攻擊可繞過 |
@@ -39,10 +39,12 @@ P0 的目標不是功能多，而是**狀態可信、常駐可靠、掃描覆蓋
 ### P0-1 狀態鏈路與服務化
 
 - 修復 `DriverConnected` 狀態：`DriverClient._connected` 已改為 `volatile`，並在 `GetState` 首次變化時寫日誌。
-- 把策略服務改成真正的 Windows Service：
-  - `ServiceBase` 派生，`OnStart` 啟動 `PolicyEngine`，`OnStop` 優雅停止。
-  - 由 SCM 管理，失敗自動重啟，不再依賴計劃任務和互動式登錄。
+- 策略服務已改為真正的 Windows Service：
+  - `PolicyServiceHost` 派生 `ServiceBase`，`OnStart` 啟動 `PolicyEngine`，`OnStop` 優雅停止。
+  - 服務名 `C2H6OAgent`，LocalSystem，開機自啟，SCM 失敗自動重啟。
   - GUI 只連控制管道，不再負責啟動服務。
+  - 服務啟動時嘗試 `fltmc load C2H6O`，讓 demand-start 驅動在重啟後重新掛上。
+  - 控制管道加顯式 ACL：SYSTEM/Administrators 完全控制，Authenticated Users 讀寫。
 - 服務健康狀態上報：`driverConnected`、`lastEventAt`、`signatureVersion`、`defenderAvailable`、`uptime`。
 - 驗收：重啟 VM 後，不登錄 GUI，服務自動起來；GUI 打開即顯示「驅動已連接」；殺掉服務後 SCM 能拉起。
 
@@ -160,5 +162,9 @@ P0 的目標不是功能多，而是**狀態可信、常駐可靠、掃描覆蓋
 - `GetState` 增加 `driverConnected` 狀態變化日誌，便於確認 GUI 與服務是否一致。
 - 新增 `RollbackGuard` 純邏輯與單元測試，先鎖死「回滾不是通用回應」的產品原則。
 - CI 增加 rollback guard 測試步驟。
+- 策略服務改為 SCM Windows Service `C2H6OAgent`，安裝包改為 `install-policy-service.ps1`，卸載同步改為服務卸載。
+- 服務在 LocalSystem 下啟動，Sandboxie 改用 `CreateProcessAsUser` 在當前控制台用戶會話中啟動；無活動用戶時沙箱標記不可用，不冒充成功。
+- 控制管道加 ACL，讓 SYSTEM 服務與普通登入用戶的 GUI 能互通。
+- 新 CI：`44999193028`，commit `a6900ec`，構建、rollback 測試、EICAR、安裝包全部通過。
 
-下一步：先跑 CI 驗證 `volatile` 與 rollback guard 編譯/測試，再決定 Windows Service 化的最小改造。
+下一步：等 VM 恢復後裝新包，驗證服務 `C2H6OAgent` 開機自啟、GUI 連管道、Sandboxie 在用戶會話中啟動；再做全盤掃描。
