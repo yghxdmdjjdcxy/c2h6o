@@ -129,5 +129,5 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 - 脚本（`.ps1/.bat` 等）、DLL 加载、注册表、网络、进程级覆盖尚未实现。
 - 驱动在策略服务断开时 fail-open，避免服务崩溃锁死整机。
 - 签名状态仍是 `unchecked`，没有 WinVerifyTrust；“安全”主要来自 allowlist / 已知安全缓存。
-- 策略服务是计划任务启动的 `WinExe`，不是 `ServiceBase` Windows 服务；Sandboxie 需要交互桌面。
+- 策略服务已改为 SCM 管理的 Windows Service `C2H6OAgent`（LocalSystem）；Sandboxie 由服务使用当前控制台用户令牌在用户会话中启动。
 - 不实现任何驱动签名绕过；测试签名仅用于本地验证。

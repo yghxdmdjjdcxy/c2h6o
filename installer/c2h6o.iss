@@ -66,11 +66,11 @@ Name: "{userstartup}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; Wo
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-cert.ps1"" -CerPath ""{app}\driver\C2H6O-test.cer"""; StatusMsg: "安装测试证书..."; Flags: runhidden waituntilterminated; Tasks: installcert
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-driver.ps1"" -AppDir ""{app}"""; StatusMsg: "安装 C2H6O 驱动..."; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-policy-task.ps1"" -AppDir ""{app}"""; StatusMsg: "启动策略服务..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-policy-service.ps1"" -AppDir ""{app}"""; StatusMsg: "注册并启动策略服务..."; Flags: runhidden waituntilterminated
 Filename: "{app}\gui\C2H6O.UI.exe"; Description: "启动 C2H6O 防护中心"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-policy-task.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OStopPolicy"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-policy-service.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OStopPolicy"; Flags: runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-driver.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OUnloadDriver"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
@@ -102,14 +102,22 @@ var
   ResultCode: Integer;
   ScriptPath: String;
 begin
-  { 安装/升级前先停 GUI 与策略任务，避免文件被占用。 }
+  { 安装/升级前先停 GUI、旧计划任务和已有 Windows 服务，避免文件被占用。 }
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM C2H6O.UI.exe /F', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { 旧版本可能仍是计划任务。 }
   ScriptPath := ExpandConstant('{app}\scripts\uninstall-policy-task.ps1');
   if FileExists(ScriptPath) then
     Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
          '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -AppDir "' +
          ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  { 新版本是 SCM 服务；升级时先停再删，稍后由 install-policy-service.ps1 重建。 }
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop C2H6OAgent', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\sc.exe'), 'delete C2H6OAgent', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

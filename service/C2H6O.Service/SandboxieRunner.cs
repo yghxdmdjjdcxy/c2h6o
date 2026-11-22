@@ -51,8 +51,16 @@ public sealed class SandboxieRunner
         return File.Exists(candidate) ? candidate : null;
     }
 
-    private static string BoxRoot(string boxName) =>
-        Path.Combine(@"C:\Sandbox", Environment.UserName, boxName);
+    private static string? BoxRoot(string boxName)
+    {
+        string? profile = InteractiveProcessRunner.ServiceMode
+            ? InteractiveProcessRunner.GetActiveUserProfile()
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(profile)) return null;
+        string user = Path.GetFileName(profile.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(user)) return null;
+        return Path.Combine(@"C:\Sandbox", user, boxName);
+    }
 
     public bool EnsureBox(out string message)
     {
@@ -62,6 +70,14 @@ public sealed class SandboxieRunner
         {
             message = "SbieIni.exe not found";
             return false;
+        }
+
+        if (InteractiveProcessRunner.ServiceMode)
+        {
+            var result = InteractiveProcessRunner.Run(sbieIni, $"set {_boxName} Enabled y", 5000, CancellationToken.None);
+            message = result.Error.Length == 0 ? "" : result.Error;
+            if (!result.Ok) message += $" (exit={result.ExitCode}, timedOut={result.TimedOut})";
+            return result.Ok;
         }
 
         try
@@ -109,45 +125,64 @@ public sealed class SandboxieRunner
             return result;
         }
 
-        string boxRoot = BoxRoot(_boxName);
+        string? boxRoot = BoxRoot(_boxName);
+        if (boxRoot == null)
+        {
+            result.Available = false;
+            result.Output = "no active console user session for Sandboxie";
+            return result;
+        }
         var before = Snapshot(boxRoot);
 
         try
         {
-            var psi = new ProcessStartInfo
+            if (InteractiveProcessRunner.ServiceMode)
             {
-                FileName = startExe,
-                Arguments = $"/box:{_boxName} /silent /wait \"{samplePath}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            var output = new StringBuilder();
-            using var p = new Process { StartInfo = psi };
-            p.OutputDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
-            p.Start();
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-
-            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-            while (!p.WaitForExit(500))
+                var ir = InteractiveProcessRunner.Run(
+                    startExe,
+                    $"/box:{_boxName} /silent /wait \"{samplePath}\"",
+                    checked(timeoutSeconds * 1000), ct);
+                result.ExitCode = ir.ExitCode;
+                result.TimedOut = ir.TimedOut;
+                result.Output = ir.Error;
+            }
+            else
             {
-                if (ct.IsCancellationRequested || DateTime.UtcNow >= deadline)
+                var psi = new ProcessStartInfo
                 {
-                    result.TimedOut = !ct.IsCancellationRequested;
-                    try { p.Kill(entireProcessTree: true); } catch { }
-                    TerminateBox(startExe, _boxName);
-                    break;
+                    FileName = startExe,
+                    Arguments = $"/box:{_boxName} /silent /wait \"{samplePath}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                var output = new StringBuilder();
+                using var p = new Process { StartInfo = psi };
+                p.OutputDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+                p.ErrorDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+                p.Start();
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+
+                var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+                while (!p.WaitForExit(500))
+                {
+                    if (ct.IsCancellationRequested || DateTime.UtcNow >= deadline)
+                    {
+                        result.TimedOut = !ct.IsCancellationRequested;
+                        try { p.Kill(entireProcessTree: true); } catch { }
+                        TerminateBox(startExe, _boxName);
+                        break;
+                    }
                 }
+                if (!p.HasExited)
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                }
+                result.ExitCode = p.HasExited ? p.ExitCode : -1;
+                result.Output = output.ToString();
             }
-            if (!p.HasExited)
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-            }
-            result.ExitCode = p.HasExited ? p.ExitCode : -1;
-            result.Output = output.ToString();
         }
         catch (Exception ex)
         {
@@ -216,6 +251,11 @@ public sealed class SandboxieRunner
     {
         try
         {
+            if (InteractiveProcessRunner.ServiceMode)
+            {
+                InteractiveProcessRunner.Run(startExe, $"/box:{boxName} /terminate", 3000, CancellationToken.None);
+                return;
+            }
             using var p = Process.Start(new ProcessStartInfo
             {
                 FileName = startExe,
@@ -232,6 +272,11 @@ public sealed class SandboxieRunner
     {
         try
         {
+            if (InteractiveProcessRunner.ServiceMode)
+            {
+                InteractiveProcessRunner.Run(startExe, $"/box:{_boxName} delete_sandbox_silent", 5000, CancellationToken.None);
+                return;
+            }
             using var p = Process.Start(new ProcessStartInfo
             {
                 FileName = startExe,
