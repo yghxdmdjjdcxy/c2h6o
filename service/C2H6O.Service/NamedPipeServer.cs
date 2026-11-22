@@ -1,6 +1,4 @@
 using System.IO.Pipes;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Text.Json;
 
 namespace C2H6O.Service;
@@ -28,21 +26,6 @@ public sealed class NamedPipeServer : IDisposable
         _task = Task.Run(() => LoopAsync(_cts.Token));
     }
 
-    private static PipeSecurity CreatePipeSecurity()
-    {
-        var security = new PipeSecurity();
-        security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
-            PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow));
-        return security;
-    }
-
     private async Task LoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -50,17 +33,12 @@ public sealed class NamedPipeServer : IDisposable
             NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = NamedPipeServerStreamAcl.Create(
+                pipe = new NamedPipeServerStream(
                     "C2H6OControl",
                     PipeDirection.InOut,
                     10,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous,
-                    0,
-                    0,
-                    CreatePipeSecurity(),
-                    HandleInheritability.None,
-                    PipeAccessRights.ReadWrite);
+                    PipeOptions.Asynchronous);
 
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
                 DriverClient.Log("control pipe client accepted");
