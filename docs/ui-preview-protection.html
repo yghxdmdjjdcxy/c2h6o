@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #E9EDF3; display: flex; justify-content: center; padding: 24px; font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  .win { width: 1180px; height: 780px; background: #F4F6FA; border-radius: 10px; overflow: hidden;
+         box-shadow: 0 18px 48px rgba(20,30,50,.22); display: flex; flex-direction: column; color: #1B2130; font-size: 13px; }
+  .titlebar { height: 44px; background: #fff; border-bottom: 1px solid #E6EAF0; display: flex; align-items: center; padding-left: 16px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8792A6; }
+  .brand svg { width: 18px; height: 18px; }
+  .tb-right { margin-left: auto; display: flex; align-items: center; }
+  .pill { background: #EAF1FE; color: #2F6BEA; font-size: 11px; padding: 3px 9px; border-radius: 10px; margin-right: 10px; }
+  .winbtn { width: 46px; height: 32px; display: flex; align-items: center; justify-content: center; color: #8792A6; font-size: 11px; }
+  .body { display: flex; flex: 1; min-height: 0; }
+  .rail { width: 72px; background: #fff; border-right: 1px solid #E6EAF0; display: flex; flex-direction: column; align-items: center; padding: 10px 0 12px; flex: none; }
+  .nav { width: 46px; height: 46px; margin: 5px 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #AAB3C2; }
+  .nav.active { background: #EAF1FE; color: #2F6BEA; }
+  .nav svg { width: 19px; height: 19px; }
+  .spacer { flex: 1; }
+  .content { flex: 1; padding: 18px 22px; display: flex; flex-direction: column; min-width: 0; }
+  .card { background: #fff; border: 1px solid #E6EAF0; border-radius: 12px; }
+  h2 { font-size: 20px; font-weight: 600; }
+  .sub { color: #8792A6; font-size: 12px; margin-top: 5px; }
+  .hdr { margin-bottom: 14px; }
+  .list { padding: 6px; }
+  .mod { display: flex; align-items: center; padding: 12px 14px; gap: 12px; }
+  .ico { width: 34px; height: 34px; border-radius: 17px; background: #EAF1FE; color: #2F6BEA; display: flex; align-items: center; justify-content: center; flex: none; }
+  .ico.gray { background: #F7F9FC; color: #8792A6; }
+  .ico svg { width: 16px; height: 16px; }
+  .txt { flex: 1; }
+  .txt b { display: block; font-size: 13px; font-weight: 600; }
+  .txt span { display: block; font-size: 12px; color: #8792A6; margin-top: 3px; }
+  .sep { height: 1px; background: #F0F3F8; margin: 8px 14px; }
+  .tog { width: 46px; height: 26px; border-radius: 13px; background: #2F6BEA; position: relative; flex: none; }
+  .tog i { position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; border-radius: 10px; background: #fff; }
+  .tog.off { background: #DCE1EA; }
+  .tog.off i { right: auto; left: 3px; }
+  .chip { background: #EAF1FE; color: #2F6BEA; font-size: 11px; padding: 4px 10px; border-radius: 10px; }
+  .note { color: #8792A6; font-size: 12px; margin: 10px 0 0 4px; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <div class="brand">
+      <svg viewBox="0 0 96 96"><path d="M48,8 L84,22 V44 C84,66 68,80 48,88 C28,80 12,66 12,44 V22 Z" fill="#2F6BEA"/><path d="M32,44 L44,56 L64,32" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/></svg>
+      <span>C2H6O Security</span>
+    </div>
+    <div class="tb-right"><span class="pill">block 模式</span><div class="winbtn">—</div><div class="winbtn">▢</div><div class="winbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></div>
+      <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></div>
+      <div class="nav active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+      <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
+      <div class="spacer"></div>
+      <div class="nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+    </div>
+
+    <div class="content">
+      <div class="hdr">
+        <h2>防护</h2>
+        <div class="sub">开关改的是策略服务的实际配置，切换即生效</div>
+      </div>
+
+      <div class="card list">
+        <div class="mod">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <div class="txt"><b>执行门禁</b><span>未知可执行文件在启动前被拦下，等待裁决；关闭后只记录不拦截</span></div>
+          <div class="tog"><i></i></div>
+        </div>
+        <div class="sep"></div>
+        <div class="mod">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
+          <div class="txt"><b>自动沙箱</b><span>未知文件投递 Sandboxie-Plus 运行，行为结束后自动清理</span></div>
+          <div class="tog"><i></i></div>
+        </div>
+        <div class="sep"></div>
+        <div class="mod">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></div>
+          <div class="txt"><b>Defender 预扫</b><span>入沙前先调用 Windows Defender 查一次</span></div>
+          <div class="tog off"><i></i></div>
+        </div>
+        <div class="sep"></div>
+        <div class="mod">
+          <div class="ico gray"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <div class="txt"><b>驱动防护</b><span>由策略服务在开机时加载 minifilter，GUI 只读状态</span></div>
+          <div class="chip">已连接</div>
+        </div>
+      </div>
+      <div class="note">策略服务断开时驱动会 fail-open；这段状态来自服务侧的实时字段。</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

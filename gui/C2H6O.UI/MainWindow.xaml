@@ -35,6 +35,30 @@
             </Setter>
         </Style>
 
+        <Style x:Key="VNav" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bg" CornerRadius="10" Background="Transparent" Padding="10,8">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="{StaticResource Panel2Brush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="CaptionBtn" TargetType="Button">
             <Setter Property="Width" Value="44"/>
             <Setter Property="Height" Value="32"/>
@@ -89,6 +113,10 @@
                             </Border>
                             <TextBlock Text="{Binding MlText}" FontSize="11" Foreground="{StaticResource AccentBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding RuleText}" FontSize="11" Foreground="{StaticResource WarnBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <Border Background="{StaticResource Panel2Brush}" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding TierText}" FontSize="10.5" Foreground="{StaticResource DimBrush}"/>
+                            </Border>
+                            <TextBlock Text="{Binding TrustText}" FontSize="10.5" Foreground="{StaticResource FaintBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Text="{Binding Path}" Style="{StaticResource MonoText}" Margin="0,5,0,0"/>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -151,7 +179,6 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="44"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -172,35 +199,90 @@
                 </StackPanel>
             </Grid>
 
-            <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,1,0,1" Padding="0,8">
-                <StackPanel Orientation="Horizontal" Margin="20,0,0,0">
-                    <ToggleButton x:Name="NavHome" Style="{StaticResource NavPill}" Tag="home" Click="Nav_Click" IsChecked="True">
-                        <TextBlock Text="首页"/>
-                    </ToggleButton>
-                    <ToggleButton x:Name="NavScan" Style="{StaticResource NavPill}" Tag="scan" Click="Nav_Click" Margin="2,0,0,0">
-                        <TextBlock Text="扫描"/>
-                    </ToggleButton>
-                    <ToggleButton x:Name="NavVerdict" Style="{StaticResource NavPill}" Tag="verdict" Click="Nav_Click" Margin="2,0,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="判定"/>
-                            <Border Background="{StaticResource WarnSoftBrush}" CornerRadius="7" Padding="6,0" Margin="6,0,0,0">
-                                <TextBlock x:Name="NavVerdictCount" Text="0" FontSize="10.5" Foreground="{StaticResource WarnBrush}"/>
-                            </Border>
-                        </StackPanel>
-                    </ToggleButton>
-                    <ToggleButton x:Name="NavQuarantine" Style="{StaticResource NavPill}" Tag="quarantine" Click="Nav_Click" Margin="2,0,0,0">
-                        <TextBlock Text="隔离区"/>
-                    </ToggleButton>
-                    <ToggleButton x:Name="NavPolicy" Style="{StaticResource NavPill}" Tag="policy" Click="Nav_Click" Margin="2,0,0,0">
-                        <TextBlock Text="策略"/>
-                    </ToggleButton>
-                    <ToggleButton x:Name="NavTools" Style="{StaticResource NavPill}" Tag="tools" Click="Nav_Click" Margin="2,0,0,0">
-                        <TextBlock Text="工具"/>
-                    </ToggleButton>
-                </StackPanel>
-            </Border>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="184"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-            <Grid Grid.Row="2" Margin="26,20,26,20">
+                <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,1,1,0">
+                    <DockPanel Margin="12,14,12,12">
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <Border Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="驱动" Style="{StaticResource MicroLabel}" FontSize="10.5"/>
+                                        <TextBlock x:Name="RailDriverText" Text="未知" FontSize="10.5" HorizontalAlignment="Right" Foreground="{StaticResource DimBrush}"/>
+                                    </Grid>
+                                    <Grid Margin="0,3,0,0">
+                                        <TextBlock Text="策略服务" Style="{StaticResource MicroLabel}" FontSize="10.5"/>
+                                        <TextBlock x:Name="RailServiceText" Text="离线" FontSize="10.5" HorizontalAlignment="Right" Foreground="{StaticResource DimBrush}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="RailVersionText" Text="v0.2.2" Style="{StaticResource MicroLabel}" FontSize="10.5" Margin="2,0,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel>
+                            <TextBlock Text="防护" Style="{StaticResource MicroLabel}" FontSize="10.5" Margin="10,0,0,6"/>
+                            <ToggleButton x:Name="NavHome" Style="{StaticResource VNav}" Tag="home" Click="Nav_Click" IsChecked="True" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M3,11 L12,3 L21,11 M5,9.5 V21 H19 V9.5"/>
+                                    <TextBlock Text="首页" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="NavScan" Style="{StaticResource VNav}" Tag="scan" Click="Nav_Click" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M10.5,4.2 A6.3,6.3 0 1 1 10.5,16.8 A6.3,6.3 0 1 1 10.5,4.2 M15.2,15.2 L20.8,20.8"/>
+                                    <TextBlock Text="扫描" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="NavVerdict" Style="{StaticResource VNav}" Tag="verdict" Click="Nav_Click" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M12,3 A9,9 0 1 1 11.9,3 M8,12 L11,15 L16,9"/>
+                                    <TextBlock Text="判定" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                    <Border Background="{StaticResource WarnSoftBrush}" CornerRadius="7" Padding="6,0" Margin="0,0,0,0" HorizontalAlignment="Right">
+                                        <TextBlock x:Name="NavVerdictCount" Text="0" FontSize="10.5" Foreground="{StaticResource WarnBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="NavQuarantine" Style="{StaticResource VNav}" Tag="quarantine" Click="Nav_Click" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M4,7.5 H20 M5.5,7.5 L7,21 H17 L18.5,7.5 M9.5,11.5 V17 M14.5,11.5 V17"/>
+                                    <TextBlock Text="隔离区" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+
+                            <TextBlock Text="管理" Style="{StaticResource MicroLabel}" FontSize="10.5" Margin="10,20,0,6"/>
+                            <ToggleButton x:Name="NavPolicy" Style="{StaticResource VNav}" Tag="policy" Click="Nav_Click" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M4,7 H20 M4,17 H20 M9,4.5 V9.5 M15,14.5 V19.5"/>
+                                    <TextBlock Text="策略" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="NavTools" Style="{StaticResource VNav}" Tag="tools" Click="Nav_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M4,4 H10 V10 H4 Z M14,4 H20 V10 H14 Z M4,14 H10 V20 H4 Z M14,14 H20 V20 H14 Z"/>
+                                    <TextBlock Text="工具" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Column="1" Margin="24,20,26,20">
                 <Grid x:Name="PageHome">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
@@ -356,9 +438,13 @@
                                         <TextBlock x:Name="ScanRuleText" Text="0" FontSize="14" FontWeight="SemiBold"/>
                                         <TextBlock Text="规则命中" Style="{StaticResource Caption}" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
-                                    <StackPanel>
+                                    <StackPanel Margin="0,0,30,0">
                                         <TextBlock x:Name="ScanMlText" Text="0" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
                                         <TextBlock Text="模型标记" Style="{StaticResource Caption}" FontSize="11" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock x:Name="ScanCacheText" Text="0" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource DimBrush}"/>
+                                        <TextBlock Text="缓存跳过" Style="{StaticResource Caption}" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
@@ -474,6 +560,16 @@
                                             <TextBlock x:Name="MlCaption" Text="基线模型参与打分" Style="{StaticResource Caption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                         <ToggleButton Grid.Column="1" x:Name="MlToggle" Style="{StaticResource ToggleSwitch}" Tag="ml" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="16,14,16,14">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="已知良好缓存" FontSize="13.5" FontWeight="SemiBold"/>
+                                            <TextBlock Text="已证明无害的哈希直接放行，不再拦、不再问" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" x:Name="CacheChip" Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="CacheChipText" Text="0 个" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+                                        </Border>
                                     </Grid>
                                     <Grid Margin="16,14,16,14">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -610,6 +706,7 @@
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
+                </Grid>
                 </Grid>
             </Grid>
         </Grid>

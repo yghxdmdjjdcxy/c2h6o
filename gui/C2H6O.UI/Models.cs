@@ -22,8 +22,21 @@ public sealed class PendingDto
     public string? Decision { get; set; }
     public int MlScore { get; set; }
     public List<string> RuleHits { get; set; } = new();
+    public int Confidence { get; set; }
+    public string Tier { get; set; } = "unknown";
+    public string TrustLabel { get; set; } = "";
+    public string Publisher { get; set; } = "";
 
     public string MlText => MlScore > 0 ? $"ML {MlScore}" : "ML —";
+    public string TierText => Tier switch
+    {
+        "block" => $"高置信阻断 {Confidence}",
+        "sandbox" => $"沙箱复核 {Confidence}",
+        "observe" => $"仅记录 {Confidence}",
+        "clean" => "放行",
+        _ => ""
+    };
+    public string TrustText => string.IsNullOrEmpty(TrustLabel) ? "" : TrustLabel;
     public string RuleText => RuleHits.Count == 0 ? "" : $"规则 {RuleHits.Count}";
     public bool HasRules => RuleHits.Count > 0;
 }
@@ -91,6 +104,7 @@ public sealed class StateDto
     public bool RuleEngineEnabled { get; set; } = true;
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
+    public int GoodCacheCount { get; set; }
     public string Version { get; set; } = "";
 }
 
@@ -129,6 +143,7 @@ public sealed class ScanDto
     public int MlFlagged { get; set; }
     public int RuleHitFiles { get; set; }
     public int Failed { get; set; }
+    public int CacheSkipped { get; set; }
     public int Percent { get; set; }
     public double ElapsedSeconds { get; set; }
     public string StartedText { get; set; } = "";

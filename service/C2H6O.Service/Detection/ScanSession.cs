@@ -29,6 +29,7 @@ public sealed class ScanStateDto
     public int MlFlagged { get; set; }
     public int RuleHitFiles { get; set; }
     public int Failed { get; set; }
+    public int CacheSkipped { get; set; }
     public int Percent => Total <= 0 ? 0 : Math.Min(100, (int)Math.Round(Index * 100.0 / Total));
     public double ElapsedSeconds { get; set; }
     public string StartedText { get; set; } = "";
@@ -56,6 +57,7 @@ public sealed class ScanSession
     private int _mlFlagged;
     private int _ruleHitFiles;
     private int _failed;
+    private int _cacheSkipped;
     private DateTime? _started;
     private DateTime? _finished;
     private readonly List<ScanFinding> _findings = new();
@@ -75,7 +77,7 @@ public sealed class ScanSession
             _current = "";
             _index = 0;
             _total = total;
-            _clean = _suspicious = _malicious = _mlFlagged = _ruleHitFiles = _failed = 0;
+            _clean = _suspicious = _malicious = _mlFlagged = _ruleHitFiles = _failed = _cacheSkipped = 0;
             _started = DateTime.Now;
             _finished = null;
             _findings.Clear();
@@ -89,6 +91,11 @@ public sealed class ScanSession
             _total = total;
             _phase = phase;
         }
+    }
+
+    public void NoteCacheHit()
+    {
+        lock (_gate) _cacheSkipped++;
     }
 
     public void Step(string path)
@@ -171,6 +178,7 @@ public sealed class ScanSession
                 MlFlagged = _mlFlagged,
                 RuleHitFiles = _ruleHitFiles,
                 Failed = _failed,
+                CacheSkipped = _cacheSkipped,
                 ElapsedSeconds = Math.Max(0, (end - started).TotalSeconds),
                 StartedText = _started?.ToString("HH:mm:ss") ?? "",
                 FinishedText = _finished?.ToString("HH:mm:ss") ?? "",

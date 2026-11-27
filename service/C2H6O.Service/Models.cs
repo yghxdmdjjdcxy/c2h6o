@@ -37,6 +37,10 @@ public sealed class PendingItem
     public string SandboxOutput { get; set; } = "";
     public int MlScore { get; set; }
     public List<string> RuleHits { get; set; } = new();
+    public int Confidence { get; set; }
+    public string Tier { get; set; } = "unknown";
+    public string TrustLabel { get; set; } = "";
+    public string Publisher { get; set; } = "";
     public bool SandboxAvailable { get; set; }
     public bool CanDecide { get; set; }
     public string? Decision { get; set; }
@@ -106,6 +110,7 @@ public sealed class StateDto
     public bool RuleEngineEnabled { get; set; } = true;
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
+    public int GoodCacheCount { get; set; }
     public string Version { get; set; } = "0.2.2";
 }
 

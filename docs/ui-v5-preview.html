@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#E7EBF2;font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;padding:18px;display:flex;flex-direction:column;gap:20px;align-items:center;color:#1B2130}
+  .win{width:1180px;height:760px;background:#F4F6FA;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 16px 44px rgba(20,30,50,.2);font-size:13px}
+  .title{height:44px;background:#fff;display:flex;align-items:center;padding:0 16px;flex:none}
+  .brand{display:flex;align-items:center;gap:8px}
+  .brand b{font-size:13px;font-weight:600}
+  .brand span{font-size:11px;color:#8792A6}
+  .tr{margin-left:auto;display:flex;align-items:center}
+  .pill{font-size:11px;padding:3px 10px;border-radius:10px;margin-right:10px}
+  .pill.warn{background:#FDF4E2;color:#C98A16}.pill.acc{background:#EAF1FE;color:#2F6BEA}
+  .wbtn{width:42px;height:30px;display:flex;align-items:center;justify-content:center;color:#8792A6;font-size:11px}
+  .body{flex:1;display:flex;min-height:0}
+  .nav{width:184px;background:#fff;border-right:1px solid #F0F3F8;border-top:1px solid #F0F3F8;padding:14px 12px 12px;display:flex;flex-direction:column;flex:none}
+  .sect{font-family:Consolas;font-size:10.5px;color:#AAB3C2;margin:0 0 6px 10px}
+  .item{display:flex;align-items:center;height:38px;border-radius:10px;padding:0 10px;color:#8792A6;gap:11px;font-size:13px;margin-bottom:2px}
+  .item.on{background:#EAF1FE;color:#2F6BEA}
+  .item svg{width:17px;height:17px}
+  .item .badge{margin-left:auto;background:#FDF4E2;color:#C98A16;font-size:10.5px;padding:0 6px;border-radius:7px;line-height:16px}
+  .navbottom{margin-top:auto}
+  .statusbox{background:#F7F9FC;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+  .srow{display:flex;justify-content:space-between;font-size:10.5px;font-family:Consolas;color:#8792A6;margin:2px 0}
+  .srow .on{color:#2F6BEA}.srow .off{color:#D6453D}
+  .ver{font-family:Consolas;font-size:10.5px;color:#AAB3C2;margin-left:2px}
+  .main{flex:1;padding:20px 26px;display:flex;flex-direction:column;min-height:0}
+  .card{background:#fff;border-radius:16px;border:1px solid #F0F3F8}
+  .hero{display:flex;align-items:center;padding:26px 28px;margin-bottom:14px}
+  .shield{width:92px;height:92px;flex:none;margin-right:24px}
+  .hero h1{font-size:22px;font-weight:600}
+  .hero p{font-size:12px;color:#8792A6;margin-top:8px;line-height:1.6;max-width:560px}
+  .chips{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .chip{background:#F7F9FC;border-radius:9px;padding:4px 10px;font-size:11px;color:#2F6BEA}
+  .chip.gray{color:#8792A6}
+  .nums{display:flex;gap:26px;text-align:right;margin-left:auto}
+  .nums b{display:block;font-size:20px;font-weight:600}
+  .nums span{font-size:12px;color:#8792A6}
+  .nums .bad b{color:#D6453D}.nums .warn b{color:#C98A16}
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  .act{display:flex;align-items:center;padding:14px 18px;background:#fff;border:1px solid #F0F3F8;border-radius:14px}
+  .act .ic{width:20px;height:20px;margin-right:12px}
+  .act b{display:block;font-size:13.5px;font-weight:600}
+  .act span{display:block;font-size:12px;color:#8792A6;margin-top:4px}
+  .act .arrow{margin-left:auto;color:#AAB3C2;font-size:11px}
+  .logcard{flex:1;padding:18px 22px;display:flex;flex-direction:column;min-height:0}
+  .loghead{display:flex;align-items:center;margin-bottom:10px}
+  .loghead b{font-size:14px;font-weight:600}
+  .loghead span{font-size:11px;color:#8792A6;margin-left:10px}
+  .loghead .refresh{margin-left:auto;font-size:11px;border:1px solid #E6EAF0;border-radius:6px;padding:4px 10px}
+  table{border-collapse:collapse;width:100%}
+  th{font-family:Consolas;font-size:11px;color:#8792A6;text-align:left;font-weight:400;padding:0 0 7px}
+  td{border-top:1px solid #F0F3F8;padding:7px 0;font-size:12px}
+  td.mono{font-family:Consolas;font-size:11.5px;color:#8792A6}
+  .tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:5px}
+  .tag.red{background:#FDECEA;color:#D6453D}.tag.amber{background:#FDF4E2;color:#C98A16}
+  .tag.blue{background:#EAF1FE;color:#2F6BEA}.tag.gray{background:#F1F4F9;color:#8792A6}
+  /* scan */
+  .shead{display:flex;align-items:flex-end;margin-bottom:14px}
+  .shead h1{font-size:20px;font-weight:600}
+  .shead p{font-size:12px;color:#8792A6;margin-top:5px}
+  .shead .btns{margin-left:auto;display:flex;gap:8px}
+  .btn{font-size:12.5px;padding:8px 15px;border-radius:6px;border:1px solid #E6EAF0}
+  .btn.pri{background:#2F6BEA;color:#fff;border-color:#2F6BEA;font-weight:600}
+  .scanbox{display:flex;align-items:center;padding:24px 26px;margin-bottom:14px}
+  .ring{width:148px;height:148px;position:relative;flex:none;display:flex;align-items:center;justify-content:center}
+  .ring svg{position:absolute;inset:0}
+  .ring .pct{font-size:28px;font-weight:600;text-align:center}
+  .ring .lbl{font-size:11px;color:#8792A6;margin-top:2px;text-align:center}
+  .scaninfo{margin-left:30px;flex:1}
+  .scaninfo .file{font-size:15px;font-weight:600}
+  .scaninfo .path{font-size:12px;color:#8792A6;margin-top:6px}
+  .counters{display:flex;gap:26px;margin-top:18px}
+  .counters b{display:block;font-size:14px;font-weight:600}
+  .counters span{display:block;font-size:11px;color:#8792A6;margin-top:2px}
+  .elapsed{text-align:right;font-family:Consolas;font-size:11.5px;color:#8792A6}
+  .hitcard{flex:1;padding:16px 22px;display:flex;flex-direction:column;min-height:0}
+  .hitrow{display:grid;grid-template-columns:58px 84px 1fr 46px;align-items:center;border-top:1px solid #F0F3F8;padding:9px 0}
+  .hitrow .t{font-family:Consolas;font-size:11.5px;color:#8792A6}
+  .hitrow .f b{display:block;font-size:12.5px;font-weight:600}
+  .hitrow .f span{display:block;font-family:Consolas;font-size:11px;color:#8792A6;margin-top:3px}
+  .hitrow .s{text-align:right;font-family:Consolas;font-size:11.5px;color:#8792A6}
+  /* policy */
+  .prow{display:flex;align-items:center;padding:14px 16px}
+  .prow .t b{display:block;font-size:13.5px;font-weight:600}
+  .prow .t span{display:block;font-size:12px;color:#8792A6;margin-top:4px}
+  .tog{width:44px;height:25px;border-radius:13px;background:#2F6BEA;position:relative;flex:none}
+  .tog i{position:absolute;right:3px;top:3px;width:19px;height:19px;border-radius:10px;background:#fff}
+  .tog.off{background:#DCE1EA}.tog.off i{left:3px;right:auto}
+  .tog.dis{background:#E7ECF3}.tog.dis i{left:3px;right:auto;background:#F6F8FB}
+  .planhead{font-family:Consolas;font-size:10.5px;color:#AAB3C2;margin:4px 0 8px 4px}
+  /* diagram */
+  .diagram{width:1180px;background:#fff;border-radius:16px;padding:30px 34px;box-shadow:0 16px 40px rgba(20,30,50,.15)}
+  .diagram h2{font-size:19px;font-weight:600;margin-bottom:6px}
+  .diagram .sub{font-size:12.5px;color:#8792A6;margin-bottom:24px}
+  .flow{display:flex;align-items:stretch;gap:16px}
+  .col{flex:1;display:flex;flex-direction:column;gap:10px}
+  .colhead{font-family:Consolas;font-size:10.5px;color:#AAB3C2;margin-bottom:2px}
+  .sig{border:1px solid #E6EAF0;border-radius:12px;padding:12px 14px;background:#F7F9FC}
+  .sig b{display:block;font-size:12.5px;font-weight:600}
+  .sig span{display:block;font-size:11.5px;color:#8792A6;margin-top:3px}
+  .arrowcol{display:flex;align-items:center;color:#AAB3C2;font-size:20px;padding:0 2px}
+  .fuse{border:1px solid #CFE0FD;background:#F3F8FF;border-radius:14px;padding:16px 14px;display:flex;flex-direction:column;justify-content:center;text-align:center}
+  .fuse b{font-size:13.5px}
+  .fuse span{font-size:11.5px;color:#8792A6;margin-top:6px;line-height:1.5}
+  .tier{border-radius:12px;padding:10px 12px;border:1px solid #E6EAF0;background:#F7F9FC}
+  .tier b{display:block;font-size:12.5px}
+  .tier span{display:block;font-size:11px;color:#8792A6;margin-top:3px}
+  .tier.green{border-color:#CDEBDD;background:#F2FBF7}
+  .tier.blue{border-color:#CFE0FD;background:#F3F8FF}
+  .tier.amber{border-color:#F4E3BD;background:#FEF9EE}
+  .tier.red{border-color:#F6D3CF;background:#FEF3F1}
+  .note{margin-top:22px;font-size:12px;color:#8792A6;line-height:1.8}
+</style>
+</head>
+<body>
+
+<div class="win" id="home">
+  <div class="title">
+    <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12,2.6 L20.8,7.6 V16.4 L12,21.4 L3.2,16.4 V7.6 Z M12,7.2 L16.6,9.8 V14.2 L12,16.8 L7.4,14.2 V9.8 Z" fill="none" stroke="#2F6BEA" stroke-width="1.5"/></svg><b>C2H6O</b><span>执行门禁</span></div>
+    <div class="tr"><span class="pill acc">block 模式</span><div class="wbtn">—</div><div class="wbtn">▢</div><div class="wbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="nav">
+      <div class="sect">防护</div>
+      <div class="item on"><svg viewBox="0 0 24 24" fill="none" stroke="#2F6BEA" stroke-width="1.5"><path d="M3,11 L12,3 L21,11 M5,9.5 V21 H19 V9.5"/></svg>首页</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.2,15.2 L20.8,20.8"/></svg>扫描</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8,12 L11,15 L16,9"/></svg>判定<span class="badge">2</span></div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M4,7.5 H20 M5.5,7.5 L7,21 H17 L18.5,7.5 M9.5,11.5 V17 M14.5,11.5 V17"/></svg>隔离区</div>
+      <div class="sect" style="margin-top:20px">管理</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M4,7 H20 M4,17 H20 M9,4.5 V9.5 M15,14.5 V19.5"/></svg>策略</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg>工具</div>
+      <div class="navbottom">
+        <div class="statusbox"><div class="srow"><span>驱动</span><span class="on">已连接</span></div><div class="srow"><span>策略服务</span><span class="on">在线</span></div></div>
+        <div class="ver">v0.2.2</div>
+      </div>
+    </div>
+    <div class="main">
+      <div class="card hero">
+        <svg class="shield" viewBox="0 0 24 24"><path d="M12,2.4 L20.4,6.6 V12 C20.4,16.9 16.6,20.4 12,22 C7.4,20.4 3.6,16.9 3.6,12 V6.6 Z" fill="#2F6BEA"/><path d="M8.4,12.6 L11.1,15.3 L16,9.9" fill="none" stroke="#fff" stroke-width="2.6"/></svg>
+        <div style="flex:1">
+          <h1>此设备已受保护</h1>
+          <p>执行门禁已开启。未知程序启动前会被拦下；只有高置信结果才直接阻断，其余先进沙箱或只记录。</p>
+          <div class="chips"><span class="chip">驱动 已连接</span><span class="chip">服务 在线</span><span class="chip gray">缓存 142 个</span><span class="ver">v0.2.2</span></div>
+        </div>
+        <div class="nums">
+          <div><b>1,284</b><span>事件</span></div>
+          <div class="bad"><b>37</b><span>已阻断</span></div>
+          <div class="warn"><b>2</b><span>待裁决</span></div>
+        </div>
+      </div>
+      <div class="actions">
+        <div class="act"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#2F6BEA" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.2,15.2 L20.8,20.8"/></svg><div><b>快速查杀</b><span>桌面 / 下载 / 临时目录</span></div><div class="arrow">›</div></div>
+        <div class="act"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#2F6BEA" stroke-width="1.6"><path d="M6,3.5 H14 L19,8.5 V20.5 H6 Z"/><path d="M14,3.5 V8.5 H19 M9,13 H16 M9,16.5 H16"/></svg><div><b>导出日志</b><span>把当前事件存成文本</span></div><div class="arrow">›</div></div>
+      </div>
+      <div class="card logcard">
+        <div class="loghead"><b>实时事件</b><span>最近 50 条</span><div class="refresh">重新读取</div></div>
+        <table>
+          <tr><th>21:04:12</th><th>FileCreate</th><th>主体</th><th>路径</th></tr>
+          <tr><td class="mono">21:04:12</td><td class="mono">FileCreate</td><td>chrome.exe <span class="tag blue">放行</span></td><td class="mono">C:\Users\ADMIN\Downloads\setup.exe</td></tr>
+          <tr><td class="mono">21:04:09</td><td class="mono">ProcessCreate</td><td>invoice.exe <span class="tag red">BLOCK</span></td><td class="mono">C:\Users\ADMIN\Desktop\invoice.exe</td></tr>
+          <tr><td class="mono">21:04:02</td><td class="mono">ImageLoad</td><td>svchost.exe <span class="tag gray">仅记录</span></td><td class="mono">C:\Windows\System32\ole32.dll</td></tr>
+          <tr><td class="mono">21:03:58</td><td class="mono">RegistrySet</td><td>regedit.exe</td><td class="mono">\Registry\Machine\...\Run</td></tr>
+          <tr><td class="mono">21:03:41</td><td class="mono">SectionMap</td><td>explorer.exe</td><td class="mono">\Device\HarddiskVolume2\...</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="win" id="scan">
+  <div class="title">
+    <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12,2.6 L20.8,7.6 V16.4 L12,21.4 L3.2,16.4 V7.6 Z M12,7.2 L16.6,9.8 V14.2 L12,16.8 L7.4,14.2 V9.8 Z" fill="none" stroke="#2F6BEA" stroke-width="1.5"/></svg><b>C2H6O</b><span>执行门禁</span></div>
+    <div class="tr"><span class="pill acc">block 模式</span><div class="wbtn">—</div><div class="wbtn">▢</div><div class="wbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="nav">
+      <div class="sect">防护</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M3,11 L12,3 L21,11 M5,9.5 V21 H19 V9.5"/></svg>首页</div>
+      <div class="item on"><svg viewBox="0 0 24 24" fill="none" stroke="#2F6BEA" stroke-width="1.5"><circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.2,15.2 L20.8,20.8"/></svg>扫描</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8,12 L11,15 L16,9"/></svg>判定<span class="badge">2</span></div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M4,7.5 H20 M5.5,7.5 L7,21 H17 L18.5,7.5 M9.5,11.5 V17 M14.5,11.5 V17"/></svg>隔离区</div>
+      <div class="sect" style="margin-top:20px">管理</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M4,7 H20 M4,17 H20 M9,4.5 V9.5 M15,14.5 V19.5"/></svg>策略</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg>工具</div>
+      <div class="navbottom">
+        <div class="statusbox"><div class="srow"><span>驱动</span><span class="on">已连接</span></div><div class="srow"><span>策略服务</span><span class="on">在线</span></div></div>
+        <div class="ver">v0.2.2</div>
+      </div>
+    </div>
+    <div class="main">
+      <div class="shead"><div><h1>扫描</h1><p>正在扫描</p></div><div class="btns"><div class="btn">扫描单个文件</div><div class="btn pri">快速查杀</div></div></div>
+      <div class="card scanbox">
+        <div class="ring">
+          <svg viewBox="0 0 148 148"><circle cx="74" cy="74" r="66" fill="none" stroke="#F7F9FC" stroke-width="8"/><circle cx="74" cy="74" r="66" fill="none" stroke="#2F6BEA" stroke-width="8" stroke-dasharray="145.5 414.7" transform="rotate(-90 74 74)"/></svg>
+          <div><div class="pct">35%</div><div class="lbl">进度</div></div>
+        </div>
+        <div class="scaninfo">
+          <div class="file">invoice_2026.exe</div>
+          <div class="path">C:\Users\ADMIN\Downloads\invoice_2026.exe</div>
+          <div class="counters">
+            <div><b>652 / 1,860</b><span>已扫描</span></div>
+            <div><b style="color:#D6453D">3</b><span>恶意</span></div>
+            <div><b style="color:#C98A16">11</b><span>可疑</span></div>
+            <div><b>7</b><span>规则命中</span></div>
+            <div><b style="color:#2F6BEA">14</b><span>模型标记</span></div>
+            <div><b style="color:#8792A6">96</b><span>缓存跳过</span></div>
+          </div>
+        </div>
+        <div class="elapsed">18s<br><span style="font-family:'Segoe UI';color:#8792A6">用时</span></div>
+      </div>
+      <div class="card hitcard">
+        <div class="loghead"><b>本次命中</b><span>最近 12 条命中</span></div>
+        <div class="hitrow"><div class="t">21:06:04</div><div><span class="tag red">高置信 94</span></div><div class="f"><b>invoice.exe</b><span>规则 Ps_Download_Cradle + 模型 81 · 无签名 → 直接阻断</span></div><div class="s">95</div></div>
+        <div class="hitrow"><div class="t">21:06:01</div><div><span class="tag amber">沙箱 60</span></div><div class="f"><b>setup_signed.exe</b><span>规则 Injection_Api_Trio · 已签名 Tencent → 先沙箱复核</span></div><div class="s">55</div></div>
+        <div class="hitrow"><div class="t">21:05:58</div><div><span class="tag blue">仅记录 30</span></div><div class="f"><b>tool.exe</b><span>仅 PE 结构异常，无规则证据 → 记录不打断</span></div><div class="s">30</div></div>
+        <div class="hitrow"><div class="t">21:05:51</div><div><span class="tag gray">放行</span></div><div class="f"><b>vcredist_x64.exe</b><span>可信发布者 Microsoft · 无高置信命中</span></div><div class="s">0</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="win" id="policy">
+  <div class="title">
+    <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12,2.6 L20.8,7.6 V16.4 L12,21.4 L3.2,16.4 V7.6 Z M12,7.2 L16.6,9.8 V14.2 L12,16.8 L7.4,14.2 V9.8 Z" fill="none" stroke="#2F6BEA" stroke-width="1.5"/></svg><b>C2H6O</b><span>执行门禁</span></div>
+    <div class="tr"><span class="pill acc">block 模式</span><div class="wbtn">—</div><div class="wbtn">▢</div><div class="wbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="nav">
+      <div class="sect">防护</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M3,11 L12,3 L21,11 M5,9.5 V21 H19 V9.5"/></svg>首页</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.2,15.2 L20.8,20.8"/></svg>扫描</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8,12 L11,15 L16,9"/></svg>判定<span class="badge">2</span></div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><path d="M4,7.5 H20 M5.5,7.5 L7,21 H17 L18.5,7.5 M9.5,11.5 V17 M14.5,11.5 V17"/></svg>隔离区</div>
+      <div class="sect" style="margin-top:20px">管理</div>
+      <div class="item on"><svg viewBox="0 0 24 24" fill="none" stroke="#2F6BEA" stroke-width="1.5"><path d="M4,7 H20 M4,17 H20 M9,4.5 V9.5 M15,14.5 V19.5"/></svg>策略</div>
+      <div class="item"><svg viewBox="0 0 24 24" fill="none" stroke="#8792A6" stroke-width="1.5"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg>工具</div>
+      <div class="navbottom">
+        <div class="statusbox"><div class="srow"><span>驱动</span><span class="on">已连接</span></div><div class="srow"><span>策略服务</span><span class="on">在线</span></div></div>
+        <div class="ver">v0.2.2</div>
+      </div>
+    </div>
+    <div class="main">
+      <div style="margin-bottom:14px"><h1 style="font-size:20px;font-weight:600">策略</h1><p style="font-size:12px;color:#8792A6;margin-top:5px">开关直接写回策略服务，切换即生效</p></div>
+      <div class="card" style="padding:4px 10px;margin-bottom:14px">
+        <div class="prow"><div style="flex:1"><b>执行门禁</b><span>未知可执行文件在启动前被拦下；关闭后只记录不拦截</span></div><div class="tog"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b>自动沙箱</b><span>未知文件投递 Sandboxie-Plus，运行结束自动清理</span></div><div class="tog"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b>Defender 预扫</b><span>入沙前先调用 Windows Defender 查一次</span></div><div class="tog off"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b>机器学习判定</b><span>logistic-baseline-v1 · 10 维特征 · 阈值 65</span></div><div class="tog"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b>已知良好缓存</b><span>已证明无害的哈希直接放行，不再拦、不再问</span></div><div style="background:#EAF1FE;color:#2F6BEA;border-radius:10px;padding:3px 10px;font-size:11px">142 个</div></div>
+        <div class="prow"><div style="flex:1"><b>规则引擎</b><span>YARA 子集 · 2026.11.27.1449 · 命中即投票</span></div><div style="background:#EAF1FE;color:#2F6BEA;border-radius:10px;padding:3px 10px;font-size:11px">6 条</div></div>
+        <div class="prow"><div style="flex:1"><b>驱动防护</b><span>由策略服务开机加载 minifilter，界面只读</span></div><div style="background:#EAF1FE;color:#2F6BEA;border-radius:10px;padding:3px 10px;font-size:11px">已连接</div></div>
+      </div>
+      <div class="planhead">规划中</div>
+      <div class="card" style="padding:4px 10px;background:#F7F9FC">
+        <div class="prow"><div style="flex:1"><b style="color:#8792A6">行为检测与蜜罐</b><span>进程/注册表行为打分 + 本地蜜罐诱捕</span></div><span class="tag gray">规划中</span><div class="tog dis" style="margin-left:10px"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b style="color:#8792A6">备份库与回滚</b><span>感染前快照 + 默认 Prompt 的回滚框架</span></div><span class="tag gray">规划中</span><div class="tog dis" style="margin-left:10px"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b style="color:#8792A6">自我保护 / WSC / ELAM</b><span>注册安全中心、早启动反恶意与自身防护</span></div><span class="tag gray">规划中</span><div class="tog dis" style="margin-left:10px"><i></i></div></div>
+        <div class="prow"><div style="flex:1"><b style="color:#8792A6">签名库在线更新</b><span>HTTPS 签名包 + 验签 + 版本单调 + 坏包回退</span></div><span class="tag gray">规划中</span><div class="tog dis" style="margin-left:10px"><i></i></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="diagram" id="diagram">
+  <h2>检测与误伤控制：一次判定里发生了什么</h2>
+  <div class="sub">五个信号各自投票，融合层决定动作；违规成本最低的动作优先。</div>
+  <div class="flow">
+    <div class="col">
+      <div class="colhead">信号</div>
+      <div class="sig"><b>规则引擎</b><span>6 条 YARA 子集规则，high 95 / medium 55</span></div>
+      <div class="sig"><b>逻辑回归模型</b><span>10 维静态特征，输出 0–100</span></div>
+      <div class="sig"><b>PE 结构</b><span>RWX 节、熵、加壳、overlay</span></div>
+      <div class="sig"><b>发布者签名</b><span>证书解析 + 可信厂商白名单</span></div>
+      <div class="sig"><b>良好缓存</b><span>按 SHA-256 记住已证明无害的文件</span></div>
+    </div>
+    <div class="arrowcol">→</div>
+    <div class="col" style="flex:1.1">
+      <div class="colhead">融合</div>
+      <div class="fuse" style="height:100%">
+        <b>RiskFusion</b>
+        <span>高分 + 多信号一致 = 高置信<br>单一模型分永远不够阻断<br>可信签名 / 缓存命中直接降级</span>
+      </div>
+    </div>
+    <div class="arrowcol">→</div>
+    <div class="col">
+      <div class="colhead">动作</div>
+      <div class="tier green"><b>放行</b><span>缓存命中，或可信签名且无高置信命中</span></div>
+      <div class="tier blue"><b>仅记录</b><span>低置信度结构异常，不打断用户</span></div>
+      <div class="tier amber"><b>沙箱复核</b><span>有疑点但证据不足，先跑再判</span></div>
+      <div class="tier red"><b>直接阻断</b><span>高危规则 + 模型/无签名，置信 ≥86</span></div>
+      <div class="tier" style="border-style:dashed"><b>audit 模式</b><span>阻断一律降级为记录，不做任何隔离</span></div>
+    </div>
+  </div>
+  <div class="note">拦截与否只由“置信”决定，不由单个引擎的 verdict 决定；这也是这次把旧逻辑从 “Malicious 即隔离” 改成融合判定的原因。</div>
+</div>
+
+</body>
+</html>

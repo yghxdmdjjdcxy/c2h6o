@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #E9EDF3; font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; padding: 20px; display: flex; flex-direction: column; gap: 24px; align-items: center; }
+  .win { width: 1200px; height: 800px; background: #F4F6FA; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;
+         box-shadow: 0 16px 42px rgba(20,30,50,.20); color: #1B2130; font-size: 13px; }
+  .titlebar { height: 44px; background: #fff; border-bottom: 1px solid #E6EAF0; display: flex; align-items: center; padding-left: 16px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .mol { width: 20px; height: 20px; }
+  .brand b { font-size: 14px; font-weight: 700; }
+  .brand span { font-size: 11px; color: #8792A6; margin-left: 3px; }
+  .tb-right { margin-left: auto; display: flex; align-items: center; }
+  .pill { font-size: 11px; padding: 3px 9px; border-radius: 9px; margin-right: 10px; }
+  .pill.warn { background: #FDF4E2; color: #C98A16; }
+  .pill.acc { background: #EAF1FE; color: #2F6BEA; }
+  .winbtn { width: 44px; height: 32px; display: flex; align-items: center; justify-content: center; color: #8792A6; font-size: 11px; }
+  .body { display: flex; flex: 1; min-height: 0; }
+  .rail { width: 236px; background: #fff; border-right: 1px solid #E6EAF0; display: flex; flex-direction: column; padding: 14px 10px 12px; flex: none; }
+  .micro { font-family: Consolas, monospace; font-size: 11px; color: #8792A6; }
+  .step { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; position: relative; }
+  .step.sel { background: #EAF1FE; }
+  .step.sel::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; background: #2F6BEA; border-radius: 2px; }
+  .num { width: 20px; height: 20px; border-radius: 10px; background: #EAF1FE; color: #2F6BEA; font-size: 11px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .num.plain { background: transparent; color: #AAB3C2; }
+  .step .t { flex: 1; }
+  .step .t b { display: block; font-size: 13px; font-weight: 600; }
+  .step .t span { display: block; font-size: 11px; color: #8792A6; margin-top: 2px; }
+  .step .c { font-family: Consolas, monospace; font-size: 11.5px; color: #8792A6; }
+  .conn { width: 1px; height: 12px; background: #E6EAF0; margin-left: 22px; }
+  .rail .grow { flex: 1; }
+  .statusbox { background: #F7F9FC; border-radius: 8px; padding: 8px 10px; }
+  .srow { display: flex; justify-content: space-between; font-size: 11px; margin: 2px 0; }
+  .srow .k { font-family: Consolas, monospace; color: #8792A6; }
+  .srow .v.on { color: #2F6BEA; }
+  .srow .v.off { color: #D6453D; }
+  .content { flex: 1; padding: 18px 22px; display: flex; flex-direction: column; min-width: 0; }
+  .card { background: #fff; border: 1px solid #E6EAF0; border-radius: 10px; }
+  .hdr { display: flex; align-items: flex-end; margin-bottom: 14px; }
+  .hdr .txt { flex: 1; }
+  .hdr h2 { font-size: 20px; font-weight: 600; }
+  .hdr p { font-size: 12px; color: #8792A6; margin-top: 5px; }
+  .btn { font-size: 12.5px; padding: 8px 15px; border-radius: 6px; border: 1px solid #E6EAF0; color: #1B2130; margin-left: 8px; }
+  .btn.primary { background: #2F6BEA; color: #fff; border-color: #2F6BEA; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .stat { padding: 12px 16px; }
+  .stat b { font-size: 20px; font-weight: 600; }
+  .stat span { display: block; font-size: 12px; color: #8792A6; margin-top: 3px; }
+  .table { flex: 1; display: flex; flex-direction: column; padding: 14px 18px; min-height: 0; }
+  .thead, .trow { display: grid; grid-template-columns: 72px 112px 1fr 84px; padding: 7px 0; }
+  .thead { border-bottom: 1px solid #F0F3F8; }
+  .trow { border-bottom: 1px solid #F0F3F8; align-items: center; }
+  .mono { font-family: Consolas, monospace; font-size: 11.5px; color: #8792A6; }
+  .trow .sub { font-size: 12px; color: #1B2130; }
+  .mod { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+  .ico { width: 34px; height: 34px; border-radius: 8px; background: transparent; color: #2F6BEA; display: flex; align-items: center; justify-content: center; font-family: Consolas, monospace; font-size: 15px; }
+  .ico.ghost { color: #AAB3C2; }
+  .mod .t { flex: 1; }
+  .mod .t b { display: block; font-size: 13px; font-weight: 600; }
+  .mod .t span { display: block; font-size: 12px; color: #8792A6; margin-top: 3px; }
+  .sep { height: 1px; background: #F0F3F8; margin: 8px 14px; }
+  .tog { width: 44px; height: 25px; border-radius: 12.5px; background: #2F6BEA; position: relative; }
+  .tog i { position: absolute; right: 3px; top: 3px; width: 19px; height: 19px; border-radius: 9.5px; background: #fff; }
+  .tog.off { background: #DCE1EA; } .tog.off i { left: 3px; right: auto; }
+  .tog.dis { background: #E7ECF3; opacity: .8; } .tog.dis i { left: 3px; right: auto; background: #F6F8FB; }
+  .chip { background: #EEF1F6; color: #AAB3C2; font-size: 11px; padding: 2px 7px; border-radius: 5px; }
+  .planhead { font-family: Consolas, monospace; font-size: 11px; color: #8792A6; margin: 0 0 8px 4px; }
+</style>
+</head>
+<body>
+
+<!-- 窗口 A：拦截 -->
+<div class="win">
+  <div class="titlebar">
+    <div class="brand">
+      <svg class="mol" viewBox="0 0 24 24">
+        <path d="M12,2 L21,7.5 V16.5 L12,22 L3,16.5 V7.5 Z" stroke="#2F6BEA" stroke-width="1.6" fill="none"/>
+        <path d="M12,7 L17,9.8 V14.2 L12,17 L7,14.2 V9.8 Z" fill="#2F6BEA"/>
+      </svg>
+      <b>C2H6O</b><span>执行门禁工作台</span>
+    </div>
+    <div class="tb-right"><span class="pill warn">audit 模式</span><div class="winbtn">—</div><div class="winbtn">▢</div><div class="winbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="micro" style="margin:0 0 6px 8px">流水线</div>
+      <div class="step sel">
+        <div class="num">1</div>
+        <div class="t"><b>拦截</b><span>驱动事件与阻断</span></div>
+        <div class="c">1,284</div>
+      </div>
+      <div class="conn"></div>
+      <div class="step">
+        <div class="num">2</div>
+        <div class="t"><b>沙箱</b><span>Sandboxie 投递</span></div>
+        <div class="c">12</div>
+      </div>
+      <div class="conn"></div>
+      <div class="step">
+        <div class="num">3</div>
+        <div class="t"><b>判定</b><span>人工裁决与观察</span></div>
+        <div class="c">2</div>
+      </div>
+      <div class="micro" style="margin:18px 0 6px 8px">其他</div>
+      <div class="step">
+        <div class="num plain">⌸</div>
+        <div class="t"><b>隔离区</b></div>
+        <div class="c">5</div>
+      </div>
+      <div class="step">
+        <div class="num plain">⚙</div>
+        <div class="t"><b>策略</b></div>
+      </div>
+      <div class="step">
+        <div class="num plain">▦</div>
+        <div class="t"><b>工具</b></div>
+      </div>
+      <div class="grow"></div>
+      <div class="statusbox">
+        <div class="srow"><span class="k">驱动</span><span class="v on">已连接</span></div>
+        <div class="srow"><span class="k">策略服务</span><span class="v on">在线</span></div>
+      </div>
+      <div class="micro" style="margin:8px 0 0 4px">v0.2.2</div>
+    </div>
+    <div class="content">
+      <div class="hdr">
+        <div class="txt"><h2>拦截</h2><p>事件端口在线 · audit 模式 · 已阻断 37</p></div>
+        <div><span class="btn">扫描文件</span><span class="btn primary">快速查杀</span></div>
+      </div>
+      <div class="stats">
+        <div class="card stat"><b>1,284</b><span>事件总数</span></div>
+        <div class="card stat"><b style="color:#D6453D">37</b><span>已阻断</span></div>
+        <div class="card stat"><b style="color:#C98A16">2</b><span>待裁决</span></div>
+      </div>
+      <div class="card table">
+        <div class="thead">
+          <div class="micro">时间</div><div class="micro">类型</div><div class="micro" style="padding-left:8px">主体 / 路径</div><div class="micro">结果</div>
+        </div>
+        <div class="trow"><div class="mono">21:04:12</div><div class="mono">FileCreate</div><div><div class="sub">chrome.exe</div><div class="mono">C:\Users\ADMIN\Downloads\setup.exe</div></div><div class="mono">INFO</div></div>
+        <div class="trow"><div class="mono">21:04:09</div><div class="mono">ProcessCreate</div><div><div class="sub">unknown.exe</div><div class="mono">C:\Users\ADMIN\Desktop\invoice.exe</div></div><div class="mono">BLOCK</div></div>
+        <div class="trow"><div class="mono">21:04:02</div><div class="mono">ImageLoad</div><div><div class="sub">svchost.exe</div><div class="mono">C:\Windows\System32\ole32.dll</div></div><div class="mono">INFO</div></div>
+        <div class="trow"><div class="mono">21:03:58</div><div class="mono">RegistrySet</div><div><div class="sub">regedit.exe</div><div class="mono">\Registry\Machine\...\Run</div></div><div class="mono">INFO</div></div>
+        <div class="trow"><div class="mono">21:03:41</div><div class="mono">SectionMap</div><div><div class="sub">explorer.exe</div><div class="mono">\Device\HarddiskVolume2\...</div></div><div class="mono">INFO</div></div>
+        <div class="trow"><div class="mono">21:03:30</div><div class="mono">FileCreate</div><div><div class="sub">sandbox.exe</div><div class="mono">C:\C2H6O\data\sandbox\run-01.log</div></div><div class="mono">INFO</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 窗口 B：策略 -->
+<div class="win">
+  <div class="titlebar">
+    <div class="brand">
+      <svg class="mol" viewBox="0 0 24 24">
+        <path d="M12,2 L21,7.5 V16.5 L12,22 L3,16.5 V7.5 Z" stroke="#2F6BEA" stroke-width="1.6" fill="none"/>
+        <path d="M12,7 L17,9.8 V14.2 L12,17 L7,14.2 V9.8 Z" fill="#2F6BEA"/>
+      </svg>
+      <b>C2H6O</b><span>执行门禁工作台</span>
+    </div>
+    <div class="tb-right"><span class="pill acc">block 模式</span><div class="winbtn">—</div><div class="winbtn">▢</div><div class="winbtn">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="micro" style="margin:0 0 6px 8px">流水线</div>
+      <div class="step"><div class="num">1</div><div class="t"><b>拦截</b><span>驱动事件与阻断</span></div><div class="c">1,284</div></div>
+      <div class="conn"></div>
+      <div class="step"><div class="num">2</div><div class="t"><b>沙箱</b><span>Sandboxie 投递</span></div><div class="c">12</div></div>
+      <div class="conn"></div>
+      <div class="step"><div class="num">3</div><div class="t"><b>判定</b><span>人工裁决与观察</span></div><div class="c">2</div></div>
+      <div class="micro" style="margin:18px 0 6px 8px">其他</div>
+      <div class="step"><div class="num plain">⌸</div><div class="t"><b>隔离区</b></div><div class="c">5</div></div>
+      <div class="step sel"><div class="num plain" style="color:#2F6BEA">⚙</div><div class="t"><b>策略</b></div></div>
+      <div class="step"><div class="num plain">▦</div><div class="t"><b>工具</b></div></div>
+      <div class="grow"></div>
+      <div class="statusbox">
+        <div class="srow"><span class="k">驱动</span><span class="v on">已连接</span></div>
+        <div class="srow"><span class="k">策略服务</span><span class="v on">在线</span></div>
+      </div>
+      <div class="micro" style="margin:8px 0 0 4px">v0.2.2</div>
+    </div>
+    <div class="content">
+      <div class="hdr"><div class="txt"><h2>策略</h2><p>开关写回策略服务的实际配置，切换即生效</p></div></div>
+      <div class="card" style="padding:6px;margin-bottom:14px">
+        <div class="mod"><div class="ico">⛨</div><div class="t"><b>执行门禁</b><span>未知可执行文件在启动前被拦下；关闭后只记录不拦截</span></div><div class="tog"><i></i></div></div>
+        <div class="sep"></div>
+        <div class="mod"><div class="ico">▦</div><div class="t"><b>自动沙箱</b><span>未知文件投递 Sandboxie-Plus，运行结束自动清理</span></div><div class="tog"><i></i></div></div>
+        <div class="sep"></div>
+        <div class="mod"><div class="ico">⌕</div><div class="t"><b>Defender 预扫</b><span>入沙前先调用 Windows Defender 查一次</span></div><div class="tog off"><i></i></div></div>
+        <div class="sep"></div>
+        <div class="mod"><div class="ico ghost">⛨</div><div class="t"><b>驱动防护</b><span>由策略服务开机加载 minifilter，界面只读状态</span></div><span class="chip" style="background:#EAF1FE;color:#2F6BEA">已连接</span></div>
+      </div>
+
+      <div class="card" style="padding:14px 18px;margin-bottom:14px">
+        <b style="font-size:13px">裁决等待时间</b>
+        <div style="font-size:12px;color:#8792A6;margin:5px 0 10px">弹窗等待人工选择的时间，超时按阻止处理</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:72px;padding:6px 8px;border:1px solid #E6EAF0;background:#F7F9FC;border-radius:4px;font-size:12px">30</div>
+          <span style="font-size:12px;color:#8792A6">秒</span>
+          <span class="btn primary" style="margin-left:8px">保存</span>
+        </div>
+      </div>
+
+      <div class="planhead">规划中 · 以下模块尚未实现，先占位</div>
+      <div class="card" style="padding:6px;background:#F7F9FC">
+        <div class="mod"><div class="ico ghost">⚠</div><div class="t"><b style="color:#8792A6">行为检测与蜜罐</b><span>进程/注册表行为打分 + 本地蜜罐诱捕</span></div><span class="chip" style="margin-right:8px">规划中</span><div class="tog dis"><i></i></div></div>
+        <div class="sep" style="background:#E6EAF0"></div>
+        <div class="mod"><div class="ico ghost">⧉</div><div class="t"><b style="color:#8792A6">备份库与回滚</b><span>感染前快照 + 默认 Prompt 的回滚框架</span></div><span class="chip" style="margin-right:8px">规划中</span><div class="tog dis"><i></i></div></div>
+        <div class="sep" style="background:#E6EAF0"></div>
+        <div class="mod"><div class="ico ghost">▣</div><div class="t"><b style="color:#8792A6">自我保护 / WSC / ELAM</b><span>注册安全中心、早启动反恶意与自身防护</span></div><span class="chip" style="margin-right:8px">规划中</span><div class="tog dis"><i></i></div></div>
+        <div class="sep" style="background:#E6EAF0"></div>
+        <div class="mod"><div class="ico ghost">⇩</div><div class="t"><b style="color:#8792A6">签名库在线更新</b><span>HTTPS 签名包 + 验签 + 版本单调 + 坏包回退</span></div><span class="chip" style="margin-right:8px">规划中</span><div class="tog dis"><i></i></div></div>
+        <div class="sep" style="background:#E6EAF0"></div>
+        <div class="mod"><div class="ico ghost">◫</div><div class="t"><b style="color:#8792A6">遥测与兼容矩阵</b><span>误报上报、性能采样与装机兼容性统计</span></div><span class="chip" style="margin-right:8px">规划中</span><div class="tog dis"><i></i></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

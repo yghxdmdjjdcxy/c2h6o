@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#DFE4EC;font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;padding:24px;display:flex;flex-direction:column;gap:28px;align-items:center}
+  .win{width:1120px;height:700px;background:#fff;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 18px 46px rgba(18,28,48,.22);color:#171C26}
+  .tb{height:44px;border-bottom:1px solid #EDF0F5;display:flex;align-items:center;padding:0 16px;flex:none}
+  .mark{width:18px;height:18px}
+  .bn{font-size:13px;font-weight:700;margin-left:8px;letter-spacing:.2px}
+  .div{width:1px;height:14px;background:#E4E8EF;margin:0 10px}
+  .sub{font-size:11px;color:#9AA3B2}
+  .right{margin-left:auto;display:flex;align-items:center}
+  .pill{font-size:10.5px;padding:2px 8px;border-radius:8px;background:#FDF3E1;color:#C08A1C;margin-right:8px}
+  .wb{width:42px;height:30px;display:flex;align-items:center;justify-content:center;color:#A6AEBC;font-size:11px}
+  .body{flex:1;display:flex;min-height:0}
+
+  /* ==== A: icon rail ==== */
+  .rail{width:72px;background:#F8FAFD;border-right:1px solid #EDF0F5;display:flex;flex-direction:column;align-items:center;padding:14px 0 12px;gap:6px;flex:none}
+  .ri{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#A2AAB8}
+  .ri.sel{background:#EAF1FE;color:#2F6BEA}
+  .ri svg{width:19px;height:19px}
+  .rail .sp{flex:1}
+  .content{flex:1;padding:26px 32px 0;display:flex;flex-direction:column;min-width:0}
+  h1{font-size:21px;font-weight:600;letter-spacing:.2px}
+  .cap{font-size:12.5px;color:#98A1B0;margin-top:5px}
+  .hero{display:flex;align-items:center;gap:34px;margin-top:26px}
+  .ring{width:164px;height:164px;position:relative;flex:none}
+  .ring .val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .ring .val b{font-size:30px;font-weight:600;color:#2F6BEA}
+  .ring .val span{font-size:11px;color:#98A1B0;margin-top:2px}
+  .metas{display:flex;flex-direction:column;gap:16px}
+  .meta b{font-size:24px;font-weight:600;margin-right:8px}
+  .meta span{font-size:12px;color:#98A1B0}
+  .meta small{display:block;font-size:11.5px;color:#98A1B0;margin-top:3px;font-family:Consolas,monospace;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acts{position:absolute;top:26px;right:32px;display:flex;gap:8px}
+  .btn{font-size:12px;padding:7px 14px;border-radius:6px;border:1px solid #E3E8F0;color:#171C26}
+  .btn.pri{background:#2F6BEA;border-color:#2F6BEA;color:#fff;font-weight:600}
+  .listbox{margin-top:26px;border:1px solid #E9EDF3;border-radius:10px;flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .lh{font-family:Consolas,monospace;font-size:11px;color:#A2AAB8;padding:11px 18px;border-bottom:1px solid #F1F4F9}
+  .row{display:grid;grid-template-columns:56px 148px 1fr 62px;gap:10px;padding:9px 18px;border-bottom:1px solid #F5F7FB;align-items:center}
+  .t{font-family:Consolas,monospace;font-size:12px;color:#8C94A3}
+  .lv{font-size:10.5px;padding:2px 6px;border-radius:4px;text-align:center}
+  .lv.bad{background:#FDECEB;color:#C93F38}
+  .lv.warn{background:#FDF3E1;color:#C08A1C}
+  .nm{font-size:12.5px}
+  .pt{font-family:Consolas,monospace;font-size:11px;color:#98A1B0;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sc{font-family:Consolas,monospace;font-size:11.5px;color:#8C94A3;text-align:right}
+  .foot{height:28px;display:flex;align-items:center;gap:14px;font-size:10.5px;color:#B0B7C4;font-family:Consolas,monospace}
+
+  /* ==== B: top tabs ==== */
+  .tabs{display:flex;gap:26px;padding:0 32px;border-bottom:1px solid #EDF0F5;flex:none;height:48px;align-items:center}
+  .tab{font-size:12.5px;color:#98A1B0;padding:14px 0 12px;position:relative}
+  .tab.on{color:#171C26;font-weight:600}
+  .tab.on::after{content:"";position:absolute;left:-4px;right:-4px;bottom:0;height:2px;background:#2F6BEA;border-radius:1px}
+  .band{margin-top:22px;background:#F4F8FF;border-radius:12px;padding:18px 22px;display:flex;align-items:center;gap:26px}
+  .band .pct{font-size:34px;font-weight:600;color:#2F6BEA;line-height:1}
+  .band .pctxt{font-size:11px;color:#8FA0BD;margin-top:6px}
+  .band .trackwrap{flex:1}
+  .band .track{height:6px;background:#DCE6F8;border-radius:3px;overflow:hidden}
+  .band .fill{height:6px;width:22%;background:#2F6BEA;border-radius:3px}
+  .band .runline{display:flex;justify-content:space-between;font-size:11.5px;color:#7E8CA3;margin-top:9px}
+  .cnt{display:flex;gap:26px}
+  .cnt div{text-align:left}
+  .cnt b{display:block;font-size:17px;font-weight:600}
+  .cnt span{font-size:10.5px;color:#98A1B0}
+</style>
+</head>
+<body>
+
+<!-- A -->
+<div class="win">
+  <div class="tb">
+    <svg class="mark" viewBox="0 0 24 24"><path d="M12,2 L21,7.5 V16.5 L12,22 L3,16.5 V7.5 Z" stroke="#2F6BEA" stroke-width="1.7" fill="none"/><path d="M12,7.4 L16.6,10 V14 L12,16.6 L7.4,14 V10 Z" fill="#2F6BEA"/></svg>
+    <span class="bn">C2H6O</span><span class="div"></span><span class="sub">执行门禁</span>
+    <div class="right"><span class="pill">audit 模式</span><div class="wb">—</div><div class="wb">▢</div><div class="wb">✕</div></div>
+  </div>
+  <div class="body">
+    <div class="rail">
+      <div class="ri sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l7 3v6c0 4.2-2.8 7.4-7 9-4.2-1.6-7-4.8-7-9V6z"/><path d="M8.6 11.6l2.4 2.4 4.4-4.6"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L21 21"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7.5h16M4 12h16M4 16.5h10"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8"/></svg></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></svg></div>
+      <div class="sp"></div>
+      <div class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.6v2.2M12 18.2v2.2M3.6 12h2.2M18.2 12h2.2"/></svg></div>
+    </div>
+    <div class="content">
+      <h1>查杀</h1>
+      <div class="cap">正在扫描 412 个文件中的第 412 个 · 18 秒</div>
+      <div class="acts"><span class="btn">扫描文件</span><span class="btn pri">快速查杀</span></div>
+      <div class="hero">
+        <div class="ring">
+          <svg viewBox="0 0 164 164" width="164" height="164">
+            <circle cx="82" cy="82" r="74" fill="none" stroke="#EEF1F6" stroke-width="9"/>
+            <path d="M82 8 A74 74 0 0 1 155.2 103" fill="none" stroke="#2F6BEA" stroke-width="9" stroke-linecap="round"/>
+
+          </svg>
+          <div class="val"><b>22%</b><span>412 / 1,860</span></div>
+        </div>
+        <div class="metas">
+          <div class="meta"><b style="color:#C93F38">3</b><span>恶意</span><small>invoice_2026.exe · HEUR:Trojan.Downloader</small></div>
+          <div class="meta"><b style="color:#C08A1C">11</b><span>可疑</span><small>setup_patch.exe · 规则命中 2 条</small></div>
+          <div class="meta"><b style="color:#2F6BEA">18</b><span>规则 / 模型标记</span><small>模型 logistic-baseline-v1 · 阈值 65</small></div>
+        </div>
+      </div>
+      <div class="listbox">
+        <div class="lh">命中 · 最近 3 条 ↑</div>
+        <div class="row"><span class="t">21:04:12</span><span class="lv bad">恶意</span><div><div class="nm">invoice_2026.exe</div><div class="pt">C:\Users\ADMIN\Downloads\invoice_2026.exe</div></div><span class="sc">95</span></div>
+        <div class="row"><span class="t">21:04:09</span><span class="lv bad">恶意</span><div><div class="nm">setup_patch.exe</div><div class="pt">C:\Users\ADMIN\Desktop\setup_patch.exe</div></div><span class="sc">95</span></div>
+        <div class="row"><span class="t">21:04:02</span><span class="lv warn">可疑</span><div><div class="nm">helper.dll</div><div class="pt">C:\Users\ADMIN\AppData\Local\Temp\helper.dll</div></div><span class="sc">68</span></div>
+        <div class="row"><span class="t">21:03:58</span><span class="lv warn">可疑</span><div><div class="nm">crack.exe</div><div class="pt">C:\Users\ADMIN\Downloads\crack.exe</div></div><span class="sc">61</span></div>
+      </div>
+      <div class="foot"><span>引擎 2026.11.27</span><span>规则 6</span><span>模型 logistic-baseline-v1</span><span>驱动 已连接</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- B -->
+<div class="win">
+  <div class="tb">
+    <svg class="mark" viewBox="0 0 24 24"><path d="M12,2 L21,7.5 V16.5 L12,22 L3,16.5 V7.5 Z" stroke="#2F6BEA" stroke-width="1.7" fill="none"/><path d="M12,7.4 L16.6,10 V14 L12,16.6 L7.4,14 V10 Z" fill="#2F6BEA"/></svg>
+    <span class="bn">C2H6O</span><span class="div"></span><span class="sub">执行门禁</span>
+    <div class="right"><span class="pill">audit 模式</span><div class="wb">—</div><div class="wb">▢</div><div class="wb">✕</div></div>
+  </div>
+  <div class="tabs">
+    <div class="tab on">查杀</div><div class="tab">拦截</div><div class="tab">沙箱</div><div class="tab">判定</div><div class="tab">隔离区</div><div class="tab">策略</div><div class="tab">工具</div>
+  </div>
+  <div class="content" style="padding-top:0">
+    <div class="band">
+      <div>
+        <div class="pct">22%</div>
+        <div class="pctxt">正在查杀</div>
+      </div>
+      <div class="trackwrap">
+        <div class="track"><div class="fill"></div></div>
+        <div class="runline"><span>invoice_2026.exe · C:\Users\ADMIN\Downloads</span><span>412 / 1,860 · 18s</span></div>
+      </div>
+      <div class="cnt">
+        <div><b style="color:#C93F38">3</b><span>恶意</span></div>
+        <div><b style="color:#C08A1C">11</b><span>可疑</span></div>
+        <div><b>18</b><span>标记</span></div>
+      </div>
+    </div>
+    <div class="acts" style="position:static;margin-top:18px;justify-content:flex-end"><span class="btn">扫描文件</span><span class="btn pri">快速查杀</span></div>
+    <div class="listbox" style="margin-top:16px">
+      <div class="lh">命中 · 按时间倒序</div>
+      <div class="row"><span class="t">21:04:12</span><span class="lv bad">恶意</span><div><div class="nm">invoice_2026.exe</div><div class="pt">C:\Users\ADMIN\Downloads\invoice_2026.exe</div></div><span class="sc">95</span></div>
+      <div class="row"><span class="t">21:04:09</span><span class="lv bad">恶意</span><div><div class="nm">setup_patch.exe</div><div class="pt">C:\Users\ADMIN\Desktop\setup_patch.exe</div></div><span class="sc">95</span></div>
+      <div class="row"><span class="t">21:04:02</span><span class="lv warn">可疑</span><div><div class="nm">helper.dll</div><div class="pt">C:\Users\ADMIN\AppData\Local\Temp\helper.dll</div></div><span class="sc">68</span></div>
+      <div class="row"><span class="t">21:03:58</span><span class="lv warn">可疑</span><div><div class="nm">crack.exe</div><div class="pt">C:\Users\ADMIN\Downloads\crack.exe</div></div><span class="sc">61</span></div>
+    </div>
+    <div class="foot"><span>引擎 2026.11.27</span><span>规则 6</span><span>模型 logistic-baseline-v1</span><span>驱动 已连接</span></div>
+  </div>
+</div>
+
+</body>
+</html>

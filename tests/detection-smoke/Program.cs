@@ -1,4 +1,5 @@
 using System.Text;
+using C2H6O.Service;
 using C2H6O.Service.Detection;
 
 namespace C2H6O.Service
@@ -54,6 +55,34 @@ internal static class Smoke
 
         var packedMl = MlModel.Score(packed);
         Check("packed ml reports features", packedMl.FeatureCount == 10 && packedMl.ModelVersion.Length > 0, $"score={packedMl.Score} {packedMl.Features}");
+
+        // Fusion: a single model score must never block, a trusted publisher must
+        // never be blocked for structure alone.
+        var trustedClean = new FileTrust { Status = "trusted", Trusted = true, Publisher = "Microsoft" };
+        var plain = new FileTrust { Status = "unsigned" };
+        var mlOnly = new ScanReport { MlScore = 78, Score = 78 };
+        mlOnly.Results.Add(new ScanProviderResult { Provider = "ml", Verdict = ScanVerdict.Suspicious, Score = 78 });
+        var d1 = RiskFusion.Evaluate(mlOnly, plain, false, "", "block");
+        Check("model alone does not block", d1.Tier != RiskTier.Block, d1.Tier + "/" + d1.Confidence);
+
+        var highRule = new ScanReport { MlScore = 80, Score = 95 };
+        highRule.RuleHits.Add("C2H6O_Ps_Download_Cradle");
+        highRule.Results.Add(new ScanProviderResult { Provider = "rule", Verdict = ScanVerdict.Malicious, Score = 95 });
+        highRule.Results.Add(new ScanProviderResult { Provider = "ml", Verdict = ScanVerdict.Suspicious, Score = 80 });
+        var d2 = RiskFusion.Evaluate(highRule, plain, false, "", "block");
+        Check("high rule + model blocks", d2.Tier == RiskTier.Block && d2.Confidence >= 86, d2.Tier + "/" + d2.Confidence);
+
+        var d3 = RiskFusion.Evaluate(highRule, trustedClean, false, "", "block");
+        Check("signed vendor downgraded to sandbox", d3.Tier == RiskTier.Sandbox, d3.Tier + "/" + d3.Confidence);
+
+        var d4 = RiskFusion.Evaluate(highRule, plain, true, "user allowed always", "block");
+        Check("known-good cache wins", d4.Tier == RiskTier.Clean, d4.Tier + "/" + d4.Confidence);
+
+        var d5 = RiskFusion.Evaluate(highRule, plain, false, "", "audit");
+        Check("audit mode never blocks", d5.Tier == RiskTier.Observe, d5.Tier + "/" + d5.Confidence);
+
+        var d6 = RiskFusion.Evaluate(new ScanReport { MlScore = 20, Score = 20 }, trustedClean, false, "", "block");
+        Check("trusted signer clean", d6.Tier == RiskTier.Clean, d6.Tier + "/" + d6.Confidence);
 
         Console.WriteLine($"rule count = {YaraLite.RuleCount}, version = {YaraLite.RulesVersion}");
         Console.WriteLine(_failed == 0 ? "ALL PASS" : $"{_failed} FAILED");

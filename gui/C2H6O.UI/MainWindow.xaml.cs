@@ -62,6 +62,10 @@ public partial class MainWindow : Window
         HeroShield.Fill = Bad();
         HeroDriverText.Text = "驱动 未知";
         HeroServiceText.Text = "服务 离线";
+        RailDriverText.Text = "未知";
+        RailDriverText.Foreground = Dim();
+        RailServiceText.Text = "离线";
+        RailServiceText.Foreground = Bad();
         HeroServiceText.Foreground = Bad();
         ModePillText.Text = "服务离线";
         ModePillText.Foreground = Bad();
@@ -107,6 +111,11 @@ public partial class MainWindow : Window
         HeroDriverText.Text = s.DriverConnected ? "驱动 已连接" : "驱动 未连接";
         HeroDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
         HeroServiceText.Text = "服务 在线";
+        RailDriverText.Text = s.DriverConnected ? "已连接" : "未连接";
+        RailDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
+        RailServiceText.Text = "在线";
+        RailServiceText.Foreground = Accent();
+        RailVersionText.Text = "v" + s.Version;
         HeroServiceText.Foreground = Accent();
 
         StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
@@ -179,6 +188,7 @@ public partial class MainWindow : Window
             ScanSuspiciousText.Text = "0";
             ScanRuleText.Text = "0";
             ScanMlText.Text = "0";
+            ScanCacheText.Text = "0";
             ScanElapsedText.Text = "—";
             SetRing(0);
             ScanPercentText.Text = "0%";
@@ -196,6 +206,7 @@ public partial class MainWindow : Window
         ScanSuspiciousText.Text = scan.Suspicious.ToString();
         ScanRuleText.Text = scan.RuleHitFiles.ToString();
         ScanMlText.Text = scan.MlFlagged.ToString();
+        ScanCacheText.Text = scan.CacheSkipped.ToString();
         ScanElapsedText.Text = scan.ElapsedSeconds.ToString("F0") + "s";
 
         ScanFileText.Text = string.IsNullOrEmpty(scan.CurrentName)
@@ -224,6 +235,9 @@ public partial class MainWindow : Window
         RuleChipText.Text = s.RuleCount == 0 ? "未加载" : $"{s.RuleCount} 条";
         RuleChip.Background = s.RuleCount == 0 ? BadSoft() : AccentSoft();
         RuleChipText.Foreground = s.RuleCount == 0 ? Bad() : Accent();
+        CacheChipText.Text = $"{s.GoodCacheCount} 个";
+        CacheChip.Background = s.GoodCacheCount == 0 ? Panel2() : AccentSoft();
+        CacheChipText.Foreground = s.GoodCacheCount == 0 ? Dim() : Accent();
         RuleCaption.Text = s.RuleCount == 0
             ? @"规则目录为空，检查 C:\C2H6O\rules"
             : $"YARA 子集 · {s.RuleVersion} · 命中即计入扫描结论";

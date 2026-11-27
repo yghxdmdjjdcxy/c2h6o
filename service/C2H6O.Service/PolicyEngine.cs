@@ -147,23 +147,54 @@ public sealed class PolicyEngine : IDisposable
             item.RuleHits = scan.RuleHits;
             item.ScanEngine = scan.SignatureVersion;
             DriverClient.Log($"pre-scan {dosPath}: {scan.Summary}");
-            if (scan.Verdict == ScanVerdict.Malicious)
+
+            // Everything below is driven by one fused risk decision, not by a
+            // single engine's verdict. Rules, the model, PE structure and
+            // publisher trust all vote; only a high-confidence result blocks.
+            var trust = TrustStore.Inspect(dosPath);
+            bool cachedGood = GoodCache.TryGet(hash, out var cacheEntry);
+            var risk = RiskFusion.Evaluate(scan, trust, cachedGood, cacheEntry?.Reason ?? "", cfg.Mode);
+            item.Score = risk.Score;
+            item.Confidence = risk.Confidence;
+            item.Tier = risk.TierText;
+            item.TrustLabel = risk.TrustLabel;
+            item.Publisher = risk.Publisher;
+            item.Reasons.AddRange(risk.Reasons);
+            item.Reasons.AddRange(risk.Guards);
+            DriverClient.Log($"risk {dosPath} tier={risk.TierText} conf={risk.Confidence} trust={risk.TrustLabel}");
+
+            if (risk.Tier == RiskTier.Clean)
+            {
+                if (!cachedGood)
+                    GoodCache.MarkGood(hash, dosPath, risk.Guards.FirstOrDefault() ?? "scan clean");
+                Safe(item, persist: false);
+                return;
+            }
+
+            if (risk.Tier == RiskTier.Block)
             {
                 item.Status = "dangerous";
                 item.Verdict = "dangerous";
                 item.CanDecide = false;
-                item.Reasons.Add("scan engine detected a threat: " + scan.Summary);
                 Dangerous(item, scan.Summary);
                 return;
             }
-            if (scan.Verdict == ScanVerdict.Suspicious)
-                item.Reasons.Add("scan engine suspicious: " + scan.Summary);
 
+            if (risk.Tier == RiskTier.Observe)
+            {
+                item.Status = "observe";
+                item.Verdict = "unknown";
+                item.CanDecide = false;
+                item.Reasons.Add("fused confidence too low to interrupt the user");
+                return;
+            }
+
+            // Sandbox tier still needs the box; without it we ask instead of guess.
             if (!cfg.AutoSandbox)
             {
                 item.Status = "unknown";
                 item.Verdict = "unknown";
-                item.Reasons.Add("auto sandbox disabled");
+                item.Reasons.Add("auto sandbox disabled, waiting for a decision");
                 item.CanDecide = true;
                 await WaitForDecisionAsync(item, cfg.PromptTimeoutSeconds);
                 return;
@@ -198,8 +229,9 @@ public sealed class PolicyEngine : IDisposable
                 return;
             }
 
-            if (score.Score < 10 && IsTrustedSignature(item.Signature))
+            if (score.Score < 10)
             {
+                GoodCache.MarkGood(item.Sha256, item.Path, "sandbox produced no malicious changes");
                 Safe(item, persist: false);
                 return;
             }
@@ -256,6 +288,7 @@ public sealed class PolicyEngine : IDisposable
                         c.AllowPaths.Add(item.NtPath);
                 });
                 _driver.SendControl(C2H6OProtocol.ControlAllowPath, item.NtPath, ttlSeconds: 0);
+                GoodCache.MarkGood(item.Sha256, item.Path, "user allowed always");
                 StartSample(item.Path);
                 break;
             case "observe":
@@ -483,6 +516,12 @@ public sealed class PolicyEngine : IDisposable
                     try
                     {
                         string hash = ComputeSha256(file);
+                        if (GoodCache.TryGet(hash, out var known))
+                        {
+                            _scan.NoteCacheHit();
+                            _scan.Record(file, "clean", 0, 0, new List<string>(), "known-good cache: " + known.Reason);
+                            continue;
+                        }
                         report = ScanEngine.ScanFile(file, hash, true, cfg.MlEnabled, cfg.RuleEngineEnabled);
                     }
                     catch (Exception ex)
@@ -526,7 +565,14 @@ public sealed class PolicyEngine : IDisposable
             ProcessName = "manual scan",
             CanDecide = report.Verdict == ScanVerdict.Suspicious
         };
+        var trust = TrustStore.Inspect(file);
+        var risk = RiskFusion.Evaluate(report, trust, false, "", "audit");
+        item.Confidence = risk.Confidence;
+        item.Tier = risk.TierText;
+        item.TrustLabel = risk.TrustLabel;
+        item.Publisher = risk.Publisher;
         item.Reasons.Add("manual scan: " + report.Summary);
+        item.Reasons.AddRange(risk.Guards);
         _pending[item.Id] = item;
     }
 
@@ -693,6 +739,7 @@ public sealed class PolicyEngine : IDisposable
             RuleEngineEnabled = cfg.RuleEngineEnabled,
             RuleCount = YaraLite.RuleCount,
             RuleVersion = YaraLite.RulesVersion,
+            GoodCacheCount = GoodCache.Count,
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
