@@ -64,6 +64,33 @@
                 <Setter Property="HorizontalAlignment" Value="Center"/>
             </Style>
 
+
+            <!-- 图标栏按钮：选中时淡蓝圆角块 + 蓝色图标，参考 PYAS 的图标栏语义 -->
+            <Style x:Key="RailButton" TargetType="ToggleButton">
+                <Setter Property="Width" Value="40"/>
+                <Setter Property="Height" Value="40"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{StaticResource FaintBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="bg" CornerRadius="12" Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource Panel2Brush}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- 左侧步骤条：选中时淡蓝底 + 左侧竖条，未选中只用悬停底色 -->
             <Style x:Key="StepButton" TargetType="ToggleButton">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
