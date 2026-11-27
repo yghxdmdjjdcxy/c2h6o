@@ -34,7 +34,7 @@ Console.WriteLine($"scan={scanResult}");
 Console.WriteLine($"is_threat={isThreat}");
 Console.WriteLine($"error_is_threat={errorIsThreat}");
 
-var report = scanFile.Invoke(null, new object?[] { path, null, false });
+var report = scanFile.Invoke(null, new object?[] { path, null, false, true, true });
 var verdict = report!.GetType().GetProperty("Verdict")!.GetValue(report)!.ToString();
 var summary = report.GetType().GetProperty("Summary")!.GetValue(report)!.ToString();
 var sigVersion = scanEngine.GetProperty("SignatureVersion")!.GetValue(null)!.ToString();

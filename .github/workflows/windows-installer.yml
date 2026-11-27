@@ -137,6 +137,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ScanProbe failed: $LASTEXITCODE" }
           Remove-Item -LiteralPath $sample -Force -ErrorAction SilentlyContinue
 
+      - name: Detection layer smoke test
+        shell: pwsh
+        env:
+          C2H6O_RULES_DIR: ${{ github.workspace }}\rules
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project 'tests\detection-smoke\DetectionSmoke.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw "detection smoke failed: $LASTEXITCODE" }
+
       - name: Install Inno Setup 7
         shell: pwsh
         run: |
