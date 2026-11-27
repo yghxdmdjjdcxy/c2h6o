@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await RefreshAsync();
         Loaded += async (_, _) =>
         {
-            SelectNav("home");
+            SelectPage("intercept");
             await RefreshAsync();
             _timer.Start();
         };
@@ -57,67 +57,67 @@ public partial class MainWindow : Window
 
     private void ApplyOffline()
     {
-        HeroTitle.Text = "策略服务未连接";
-        HeroTitle.Foreground = Bad();
-        HeroSubtitle.Text = "C2H6OAgent 没有响应命名管道，防护处于 fail-open 状态";
-        SetShield(BadSoft(), Bad(), false);
-        PillDriverText.Text = "驱动 未知";
-        PillDriverText.Foreground = Dim();
-        PillDriver.Background = Panel2();
+        InterceptSubtitle.Text = "策略服务未连接，防护处于 fail-open 状态";
+        VerdictSubtitle.Text = "策略服务未连接";
+        QuarantineSubtitle.Text = "策略服务未连接，无法读取隔离区";
+        RailDriverText.Text = "未知";
+        RailServiceText.Text = "离线";
+        RailServiceText.Foreground = Bad();
         ModePillText.Text = "服务离线";
         ModePillText.Foreground = Bad();
         ModePill.Background = BadSoft();
         DriverChipText.Text = "未知";
         DriverChipText.Foreground = Dim();
         DriverChip.Background = Panel2();
-        ScanSubtitle.Text = "策略服务离线";
-        LogEmpty.Text = "策略服务未连接，无法读取事件。";
-        LogEmpty.Visibility = Visibility.Visible;
+        SbState.Text = "—";
+        EventEmpty.Text = "策略服务未连接，无法读取事件。";
+        EventEmpty.Visibility = Visibility.Visible;
     }
 
     private void ApplyState(StateDto s)
     {
-        bool healthy = s.DriverConnected;
-        HeroTitle.Text = healthy ? "此设备已受防护" : "防护未完全就绪";
-        HeroTitle.Foreground = healthy ? Ink() : Warn();
-        HeroSubtitle.Text = healthy
-            ? "驱动事件端口在线，未知程序会在启动前被拦下"
-            : "策略服务在线，但驱动没有连上事件端口";
-        SetShield(healthy ? AccentSoft() : WarnSoft(), healthy ? Accent() : Warn(), healthy);
-
-        PillDriverText.Text = s.DriverConnected ? "驱动 已连接" : "驱动 未连接";
-        PillDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
-        PillDriver.Background = s.DriverConnected ? AccentSoft() : BadSoft();
-        PillEngineText.Text = s.DefenderAvailable ? "Defender 可用" : "Defender 不可用";
-        PillEngineText.Foreground = s.DefenderAvailable ? Ink() : Warn();
-        PillSigText.Text = string.IsNullOrEmpty(s.SignatureVersion) ? "签名 —" : "签名 " + s.SignatureVersion;
-
         ModePillText.Text = s.Mode == "block" ? "block 模式" : "audit 模式";
         ModePillText.Foreground = s.Mode == "block" ? Accent() : Warn();
         ModePill.Background = s.Mode == "block" ? AccentSoft() : WarnSoft();
+        VersionText.Text = "v" + s.Version;
+
+        RailDriverText.Text = s.DriverConnected ? "已连接" : "未连接";
+        RailDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
+        RailServiceText.Text = "在线";
+        RailServiceText.Foreground = Accent();
+
+        CountIntercept.Text = s.Stats.TotalEvents.ToString("N0");
+        CountSandbox.Text = s.Stats.SandboxRuns.ToString();
+        CountVerdict.Text = s.Pending.Count.ToString();
+        CountQuarantine.Text = s.Quarantine.Count.ToString();
 
         StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
         StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
-        StatPending.Text = s.Stats.PendingCount.ToString();
-        StatQuarantine.Text = s.Stats.QuarantineCount.ToString();
+        StatPending.Text = s.Pending.Count.ToString();
+        InterceptSubtitle.Text = s.DriverConnected
+            ? $"事件端口在线 · {s.Mode} 模式 · 已阻断 {s.Stats.BlockedEvents:N0}"
+            : "策略服务在线，但驱动没有连上事件端口";
 
-        var lines = new List<string>();
-        foreach (var ev in s.Recent)
-        {
-            string flag = ev.Blocked ? "BLOCK" : "INFO ";
-            string path = ev.Path.Length > 64 ? "…" + ev.Path.Substring(ev.Path.Length - 63) : ev.Path;
-            lines.Add($"[{ev.Time:HH:mm:ss}] | {flag} | {ev.Kind,-12} | {ev.Subject} | {path}");
-        }
-        LogList.ItemsSource = lines;
-        LogEmpty.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EventList.ItemsSource = s.Recent;
+        EventEmpty.Visibility = s.Recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        PendingSummary.Text = s.Pending.Count == 0 ? "" : $"{s.Pending.Count} 个文件等待处理";
+        SbState.Text = s.AutoSandbox ? "开" : "关";
+        SbState.Foreground = s.AutoSandbox ? Accent() : Warn();
+        SbRuns.Text = s.Stats.SandboxRuns.ToString("N0");
+        SbBox.Text = string.IsNullOrEmpty(s.SandboxBox) ? "C2H6O_Analysis" : s.SandboxBox;
+
+        VerdictCount.Text = s.Pending.Count.ToString();
+        VerdictSubtitle.Text = s.Pending.Count == 0
+            ? "当前没有需要人工裁决的文件"
+            : $"{s.Pending.Count} 个文件等待裁决 · 超时 {s.PromptTimeoutSeconds} 秒后默认阻止";
         PendingList.ItemsSource = s.Pending;
         EmptyPending.Visibility = s.Pending.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        QuarantineSummary.Text = s.Quarantine.Count == 0 ? "" : $"{s.Quarantine.Count} 个样本";
+
+        QuarantineSubtitle.Text = s.Quarantine.Count == 0
+            ? "样本已移出原路径"
+            : $"{s.Quarantine.Count} 个样本 · 位于 C:\\C2H6O\\quarantine";
         QuarantineList.ItemsSource = s.Quarantine;
         EmptyQuarantine.Visibility = s.Quarantine.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ScanSubtitle.Text = $"{s.Pending.Count} 个待裁决 · {s.Quarantine.Count} 个已隔离 · 模式 {s.Mode}";
 
         DriverChipText.Text = s.DriverConnected ? "已连接" : "未连接";
         DriverChipText.Foreground = s.DriverConnected ? Accent() : Bad();
@@ -126,7 +126,8 @@ public partial class MainWindow : Window
         AboutText.Text =
             $"版本 {s.Version}（C2H6O.UI）\n" +
             "策略服务 C2H6OAgent（LocalSystem）· 驱动服务 C2H6O（FSFilter, Altitude 321000）\n" +
-            "控制管道 \\\\.\\pipe\\C2H6OControl · 数据目录 C:\\C2H6O";
+            "控制管道 \\\\.\\pipe\\C2H6OControl · 数据目录 C:\\C2H6O\n" +
+            $"内置引擎 {s.SignatureVersion} · Defender {(s.DefenderAvailable ? "可用" : "不可用")}";
 
         if (!_settingsLoaded)
         {
@@ -160,33 +161,22 @@ public partial class MainWindow : Window
         PreScanToggle.IsChecked = s.PreScanWithDefender;
     }
 
-    private void SetShield(Brush fill, Brush stroke, bool showCheck = true)
+    private void Step_Click(object sender, RoutedEventArgs e)
     {
-        ShieldFill.Fill = fill;
-        ShieldStroke.Stroke = stroke;
-        ShieldCheck.Stroke = stroke;
-        ShieldCheck.Visibility = showCheck ? Visibility.Visible : Visibility.Collapsed;
+        if (sender is not ToggleButton clicked || clicked.Tag is not string tag) return;
+        foreach (var step in new[] { RailIntercept, RailSandbox, RailVerdict, RailQuarantine, RailPolicy, RailTools })
+            step.IsChecked = ReferenceEquals(step, clicked);
+        SelectPage(tag);
     }
 
-    private void Nav_Click(object sender, RoutedEventArgs e)
+    private void SelectPage(string tag)
     {
-        if (sender is Button b && b.Tag is string tag) SelectNav(tag);
-    }
-
-    private void SelectNav(string tag)
-    {
-        PageHome.Visibility = tag == "home" ? Visibility.Visible : Visibility.Collapsed;
-        PageScan.Visibility = tag == "scan" ? Visibility.Visible : Visibility.Collapsed;
-        PageProtection.Visibility = tag == "protection" ? Visibility.Visible : Visibility.Collapsed;
+        PageIntercept.Visibility = tag == "intercept" ? Visibility.Visible : Visibility.Collapsed;
+        PageSandbox.Visibility = tag == "sandbox" ? Visibility.Visible : Visibility.Collapsed;
+        PageVerdict.Visibility = tag == "verdict" ? Visibility.Visible : Visibility.Collapsed;
+        PageQuarantine.Visibility = tag == "quarantine" ? Visibility.Visible : Visibility.Collapsed;
+        PagePolicy.Visibility = tag == "policy" ? Visibility.Visible : Visibility.Collapsed;
         PageTools.Visibility = tag == "tools" ? Visibility.Visible : Visibility.Collapsed;
-        PageSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
-
-        foreach (var btn in new[] { NavHome, NavScan, NavProtection, NavTools, NavSettings })
-        {
-            bool selected = (btn.Tag as string) == tag;
-            btn.Background = selected ? AccentSoft() : Brushes.Transparent;
-            btn.Foreground = selected ? Accent() : Faint();
-        }
     }
 
     private void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -229,6 +219,14 @@ public partial class MainWindow : Window
         var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "clean_quarantine" });
         if (resp?.Ok == false)
             MessageBox.Show(this, resp.Error ?? "消毒启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshAsync();
+    }
+
+    private async void Rescan_Click(object sender, RoutedEventArgs e)
+    {
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_quarantine" });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
         await RefreshAsync();
     }
 
@@ -317,7 +315,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
 
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("C2H6O Security 运行日志");
+        sb.AppendLine("C2H6O 运行日志");
         sb.AppendLine($"导出时间 {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         if (_lastState != null)
         {
@@ -373,9 +371,7 @@ public partial class MainWindow : Window
 
     private Brush Accent() => (Brush)FindResource("AccentBrush");
     private Brush AccentSoft() => (Brush)FindResource("AccentSoftBrush");
-    private Brush Ink() => (Brush)FindResource("InkBrush");
     private Brush Dim() => (Brush)FindResource("DimBrush");
-    private Brush Faint() => (Brush)FindResource("FaintBrush");
     private Brush Panel2() => (Brush)FindResource("Panel2Brush");
     private Brush Warn() => (Brush)FindResource("WarnBrush");
     private Brush WarnSoft() => (Brush)FindResource("WarnSoftBrush");

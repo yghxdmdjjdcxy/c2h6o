@@ -5,7 +5,7 @@
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <ResourceDictionary>
-            <!-- 浅色主题：白底卡片 + 单一蓝色强调，参考 PYAS 的克制配色 -->
+            <!-- 冷白底 + 单一亮蓝强调：配色借鉴 PYAS 的干净感，骨架与图形语言另做 -->
             <SolidColorBrush x:Key="BgBrush" Color="#F4F6FA"/>
             <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="Panel2Brush" Color="#F7F9FC"/>
@@ -28,7 +28,7 @@
                 <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="CornerRadius" Value="10"/>
                 <Setter Property="Padding" Value="18"/>
             </Style>
 
@@ -36,6 +36,12 @@
                 <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
+            </Style>
+
+            <Style x:Key="MicroLabel" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="FontFamily" Value="Consolas, Cascadia Mono"/>
             </Style>
 
             <Style x:Key="Caption" TargetType="TextBlock">
@@ -52,24 +58,55 @@
 
             <Style x:Key="IconGlyph" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-                <Setter Property="FontSize" Value="16"/>
+                <Setter Property="FontSize" Value="15"/>
                 <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="HorizontalAlignment" Value="Center"/>
+            </Style>
+
+            <!-- 左侧步骤条：选中时淡蓝底 + 左侧竖条，未选中只用悬停底色 -->
+            <Style x:Key="StepButton" TargetType="ToggleButton">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+                <Setter Property="Padding" Value="12,10"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8">
+                                <Grid>
+                                    <Border x:Name="bar" Width="3" HorizontalAlignment="Left" Margin="0,6"
+                                            Background="{StaticResource AccentBrush}" CornerRadius="2" Visibility="Collapsed"/>
+                                    <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource Panel2Brush}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                    <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style x:Key="PrimaryButton" TargetType="Button">
                 <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
                 <Setter Property="Foreground" Value="#FFFFFF"/>
                 <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="Padding" Value="16,9"/>
-                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Padding" Value="15,8"/>
+                <Setter Property="FontSize" Value="12.5"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8"
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="6"
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
@@ -87,73 +124,19 @@
             </Style>
 
             <Style x:Key="GhostButton" TargetType="Button">
-                <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
+                <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
                 <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="14,8"/>
-                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="FontSize" Value="12.5"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"
                                     Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="bg" Property="Background" Value="#EEF2F9"/>
-                                    <Setter TargetName="bg" Property="BorderBrush" Value="#D8DFEA"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <Style x:Key="DangerButton" TargetType="Button">
-                <Setter Property="Background" Value="{StaticResource BadSoftBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource BadBrush}"/>
-                <Setter Property="BorderBrush" Value="#F4D3CF"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Padding" Value="14,8"/>
-                <Setter Property="FontSize" Value="13"/>
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Cursor" Value="Hand"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"
-                                    Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="bg" Property="Background" Value="#FBE0DC"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <Style x:Key="NavButton" TargetType="Button">
-                <Setter Property="Width" Value="46"/>
-                <Setter Property="Height" Value="46"/>
-                <Setter Property="Margin" Value="0,5"/>
-                <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Foreground" Value="{StaticResource FaintBrush}"/>
-                <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-                <Setter Property="FontSize" Value="18"/>
-                <Setter Property="Cursor" Value="Hand"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="10">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -166,16 +149,42 @@
                 </Setter>
             </Style>
 
-            <Style x:Key="RowButton" TargetType="Button">
+            <Style x:Key="DangerButton" TargetType="Button">
                 <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                <Setter Property="Padding" Value="14,12"/>
+                <Setter Property="Foreground" Value="{StaticResource BadBrush}"/>
+                <Setter Property="BorderBrush" Value="#F0C9C5"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="14,8"/>
+                <Setter Property="FontSize" Value="12.5"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="10"
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bg" Property="Background" Value="{StaticResource BadSoftBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="RowButton" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="14,11"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="6"
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                             </Border>
@@ -190,7 +199,7 @@
             </Style>
 
             <Style x:Key="CaptionButton" TargetType="Button">
-                <Setter Property="Width" Value="46"/>
+                <Setter Property="Width" Value="44"/>
                 <Setter Property="Height" Value="32"/>
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
@@ -216,15 +225,15 @@
             </Style>
 
             <Style x:Key="ToggleSwitch" TargetType="ToggleButton">
-                <Setter Property="Width" Value="46"/>
-                <Setter Property="Height" Value="26"/>
+                <Setter Property="Width" Value="44"/>
+                <Setter Property="Height" Value="25"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ToggleButton">
                             <Grid Background="Transparent">
-                                <Border x:Name="track" CornerRadius="13" Background="#DCE1EA"/>
-                                <Border x:Name="thumb" Width="20" Height="20" CornerRadius="10" Background="#FFFFFF"
+                                <Border x:Name="track" CornerRadius="12.5" Background="#DCE1EA"/>
+                                <Border x:Name="thumb" Width="19" Height="19" CornerRadius="9.5" Background="#FFFFFF"
                                         HorizontalAlignment="Left" Margin="3,0,0,0"/>
                             </Grid>
                             <ControlTemplate.Triggers>
@@ -234,7 +243,8 @@
                                     <Setter TargetName="thumb" Property="Margin" Value="0,0,3,0"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="track" Property="Opacity" Value="0.5"/>
+                                    <Setter TargetName="track" Property="Opacity" Value="0.45"/>
+                                    <Setter TargetName="thumb" Property="Opacity" Value="0.45"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

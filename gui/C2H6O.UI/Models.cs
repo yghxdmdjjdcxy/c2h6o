@@ -33,6 +33,9 @@ public sealed class QuarantineDto
     public List<string> Reasons { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public string DefenderResult { get; set; } = "";
+
+    public string CreatedText => CreatedAt.ToString("MM-dd HH:mm");
+    public string ShaShort => Sha256.Length > 16 ? Sha256.Substring(0, 16) : Sha256;
 }
 
 public sealed class RecentDto
@@ -44,6 +47,9 @@ public sealed class RecentDto
     public uint Pid { get; set; }
     public string Subject { get; set; } = "";
     public bool Blocked { get; set; }
+
+    public string ResultLabel => Blocked ? "BLOCK" : "INFO";
+    public string TimeText => Time.ToString("HH:mm:ss");
 }
 
 public sealed class StatsDto
