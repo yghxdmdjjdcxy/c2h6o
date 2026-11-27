@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await RefreshAsync();
         Loaded += async (_, _) =>
         {
-            SelectPage("intercept");
+            SelectPage("scan");
             await RefreshAsync();
             _timer.Start();
         };
@@ -60,9 +60,7 @@ public partial class MainWindow : Window
         InterceptSubtitle.Text = "策略服务未连接，防护处于 fail-open 状态";
         VerdictSubtitle.Text = "策略服务未连接";
         QuarantineSubtitle.Text = "策略服务未连接，无法读取隔离区";
-        RailDriverText.Text = "未知";
-        RailServiceText.Text = "离线";
-        RailServiceText.Foreground = Bad();
+        RailStatusDot.Fill = Faint();
         ModePillText.Text = "服务离线";
         ModePillText.Foreground = Bad();
         ModePill.Background = BadSoft();
@@ -70,7 +68,13 @@ public partial class MainWindow : Window
         DriverChipText.Foreground = Dim();
         DriverChip.Background = Panel2();
         SbState.Text = "—";
-        ScanPanel.Visibility = Visibility.Collapsed;
+        ScanDetail.Text = "策略服务未连接，无法查杀";
+        ScanLiveText.Text = "离线";
+        ScanLiveChip.Background = BadSoft();
+        ScanLiveText.Foreground = Bad();
+        ScanEmpty.Text = "策略服务未连接，读不到扫描结果。";
+        ScanFindings.ItemsSource = null;
+        ScanEmpty.Visibility = Visibility.Visible;
         MlCaption.Text = "策略服务未连接，模型状态未知";
         RuleChipText.Text = "未知";
         EventEmpty.Text = "策略服务未连接，无法读取事件。";
@@ -84,15 +88,10 @@ public partial class MainWindow : Window
         ModePill.Background = s.Mode == "block" ? AccentSoft() : WarnSoft();
         VersionText.Text = "v" + s.Version;
 
-        RailDriverText.Text = s.DriverConnected ? "已连接" : "未连接";
-        RailDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
-        RailServiceText.Text = "在线";
-        RailServiceText.Foreground = Accent();
+        RailStatusDot.Fill = s.DriverConnected ? (Brush)FindResource("GoodBrush") : Bad();
+        RailStatusDot.ToolTip = s.DriverConnected ? "驱动已连接" : "策略服务在线，驱动未连接";
 
-        CountIntercept.Text = s.Stats.TotalEvents.ToString("N0");
-        CountSandbox.Text = s.Stats.SandboxRuns.ToString();
-        CountVerdict.Text = s.Pending.Count.ToString();
-        CountQuarantine.Text = s.Quarantine.Count.ToString();
+
 
         StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
         StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
@@ -160,32 +159,55 @@ public partial class MainWindow : Window
 
     private void ApplyScan(ScanDto scan)
     {
-        if (scan == null || !scan.HasRun)
-        {
-            ScanPanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-        ScanPanel.Visibility = Visibility.Visible;
-        ScanTitle.Text = string.IsNullOrEmpty(scan.Root) ? "查杀" : scan.Root;
+        if (scan == null) return;
         bool failed = scan.Phase.StartsWith("failed", StringComparison.OrdinalIgnoreCase);
-        ScanLiveText.Text = scan.Active ? "进行中" : failed ? "已中断" : "已完成";
+        ScanLiveText.Text = scan.Active ? "进行中" : failed ? "已中断" : scan.HasRun ? "已完成" : "待命";
         ScanLiveChip.Background = scan.Active ? AccentSoft() : failed ? BadSoft() : Panel2();
         ScanLiveText.Foreground = scan.Active ? Accent() : failed ? Bad() : Dim();
-        ScanBar.Value = scan.Percent;
-        ScanPercent.Text = scan.Percent + "%";
-        ScanIndexText.Text = scan.CountText;
+
+        ScanPercentBig.Text = scan.Percent + "%";
+        ScanIndexBig.Text = scan.CountText;
+        UpdateRing(scan.Percent);
         ScanMaliciousText.Text = scan.Malicious.ToString();
         ScanSuspiciousText.Text = scan.Suspicious.ToString();
-        ScanRuleHitText.Text = scan.RuleHitFiles.ToString();
-        ScanMlText.Text = scan.MlFlagged.ToString();
+        ScanRuleHitText.Text = (scan.RuleHitFiles + scan.MlFlagged).ToString();
+        ScanMlText.Text = "其中模型 " + scan.MlFlagged;
+        ScanMaliciousHint.Text = scan.Active ? "扫描中…" : $"已完成 {scan.FinishedText}";
+        ScanSuspiciousHint.Text = $"干净 {scan.Clean} · 失败 {scan.Failed}";
+        ScanEngineHint.Text = $"用时 {scan.ElapsedSeconds:F0}s · 规则命中文件 {scan.RuleHitFiles}";
 
-        if (scan.Active)
-            ScanDetail.Text = string.IsNullOrEmpty(scan.CurrentName)
-                ? "正在枚举文件…"
-                : scan.CurrentName + " · " + scan.CountText + " · " + scan.ElapsedSeconds.ToString("F0") + "s";
+        if (scan.HasRun)
+        {
+            ScanDetail.Text = scan.Active
+                ? $"正在查杀 · {scan.CurrentName} · {scan.CountText}"
+                : $"上次查杀 {scan.Root} · {scan.CountText}";
+            ScanListHeader.Text = $"命中 · 最近 {scan.Findings.Count} 条";
+        }
         else
-            ScanDetail.Text = (scan.Phase.StartsWith("failed") ? "中断：" + scan.Phase : $"完成 {scan.FinishedText}") +
-                              $" · 用时 {scan.ElapsedSeconds:F0}s · 干净 {scan.Clean} · 失败 {scan.Failed}";
+        {
+            ScanDetail.Text = "还没有扫描记录";
+            ScanListHeader.Text = "命中";
+        }
+
+        ScanFindings.ItemsSource = scan.Findings;
+        ScanEmpty.Visibility = scan.Findings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ScanEmpty.Text = scan.HasRun
+            ? (scan.Active ? "正在扫描，命中会实时出现在这里。" : "这次扫描没有发现可疑或恶意文件。")
+            : "还没有扫描记录。点右上角「快速查杀」扫 Desktop / Downloads / Temp。";
+    }
+
+    private void UpdateRing(int percent)
+    {
+        const double radius = 73;
+        var center = new Point(78, 78);
+        double sweep = Math.Max(0.4, Math.Min(360, percent * 3.6));
+        double radians = (sweep - 90) * Math.PI / 180;
+        var end = new Point(center.X + radius * Math.Cos(radians), center.Y + radius * Math.Sin(radians));
+        var figure = new PathFigure { StartPoint = new Point(center.X, center.Y - radius) };
+        figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, sweep > 180, SweepDirection.Clockwise, true));
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        ScanRingArc.Data = geometry;
     }
 
     private void ApplyModels(StateDto s)
@@ -215,13 +237,14 @@ public partial class MainWindow : Window
     private void Step_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton clicked || clicked.Tag is not string tag) return;
-        foreach (var step in new[] { RailIntercept, RailSandbox, RailVerdict, RailQuarantine, RailPolicy, RailTools })
+        foreach (var step in new[] { RailScan, RailIntercept, RailSandbox, RailVerdict, RailQuarantine, RailPolicy, RailTools })
             step.IsChecked = ReferenceEquals(step, clicked);
         SelectPage(tag);
     }
 
     private void SelectPage(string tag)
     {
+        PageScan.Visibility = tag == "scan" ? Visibility.Visible : Visibility.Collapsed;
         PageIntercept.Visibility = tag == "intercept" ? Visibility.Visible : Visibility.Collapsed;
         PageSandbox.Visibility = tag == "sandbox" ? Visibility.Visible : Visibility.Collapsed;
         PageVerdict.Visibility = tag == "verdict" ? Visibility.Visible : Visibility.Collapsed;
@@ -429,6 +452,7 @@ public partial class MainWindow : Window
     private Brush Accent() => (Brush)FindResource("AccentBrush");
     private Brush AccentSoft() => (Brush)FindResource("AccentSoftBrush");
     private Brush Dim() => (Brush)FindResource("DimBrush");
+    private Brush Faint() => (Brush)FindResource("FaintBrush");
     private Brush Panel2() => (Brush)FindResource("Panel2Brush");
     private Brush Warn() => (Brush)FindResource("WarnBrush");
     private Brush WarnSoft() => (Brush)FindResource("WarnSoftBrush");

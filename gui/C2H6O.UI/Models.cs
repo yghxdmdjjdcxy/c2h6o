@@ -105,6 +105,14 @@ public sealed class ScanFindingDto
     public List<string> Rules { get; set; } = new();
     public string Detail { get; set; } = "";
     public string TimeText => Time.ToString("HH:mm:ss");
+    public string VerdictLabel => Verdict switch
+    {
+        "malicious" => "恶意",
+        "suspicious" => "可疑",
+        "failed" => "失败",
+        _ => "未定"
+    };
+    public bool IsMalicious => Verdict == "malicious";
 }
 
 public sealed class ScanDto
