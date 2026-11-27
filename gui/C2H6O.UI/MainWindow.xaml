@@ -55,6 +55,8 @@
                                 <TextBlock Text="行为分 " Style="{StaticResource MonoText}" Margin="16,0,0,0"/>
                                 <TextBlock Text="{Binding Score}" Style="{StaticResource MonoText}"/>
                                 <TextBlock Text="/100" Style="{StaticResource MonoText}"/>
+                                <TextBlock Text="{Binding MlText}" Style="{StaticResource MonoText}" Margin="14,0,0,0" Foreground="{StaticResource AccentBrush}"/>
+                                <TextBlock Text="{Binding RuleText}" Style="{StaticResource MonoText}" Margin="10,0,0,0" Foreground="{StaticResource WarnBrush}"/>
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
@@ -256,7 +258,7 @@
                     <!-- 拦截 -->
                     <Grid x:Name="PageIntercept">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
@@ -272,7 +274,56 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid Grid.Row="1" Margin="0,0,0,14">
+
+                        <Border x:Name="ScanPanel" Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12" Visibility="Collapsed">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="ScanTitle" Text="查杀" FontSize="13" FontWeight="SemiBold"/>
+                                            <Border x:Name="ScanLiveChip" Background="{StaticResource AccentSoftBrush}" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="ScanLiveText" Text="进行中" FontSize="10.5" Foreground="{StaticResource AccentBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="ScanDetail" Text="正在准备…" Style="{StaticResource Caption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ScanPercent" Grid.Column="1" Text="0%" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Top"/>
+                                </Grid>
+                                <ProgressBar x:Name="ScanBar" Height="5" Margin="0,10,0,10" Minimum="0" Maximum="100" Value="0"
+                                             Background="{StaticResource Panel2Brush}" Foreground="{StaticResource AccentBrush}" BorderThickness="0"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock x:Name="ScanIndexText" Text="0 / 0" Style="{StaticResource MonoText}" Foreground="{StaticResource InkBrush}"/>
+                                        <TextBlock Text="已扫描" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock x:Name="ScanMaliciousText" Text="0" Style="{StaticResource MonoText}" Foreground="{StaticResource BadBrush}"/>
+                                        <TextBlock Text="恶意" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock x:Name="ScanSuspiciousText" Text="0" Style="{StaticResource MonoText}" Foreground="{StaticResource WarnBrush}"/>
+                                        <TextBlock Text="可疑" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3">
+                                        <TextBlock x:Name="ScanRuleHitText" Text="0" Style="{StaticResource MonoText}"/>
+                                        <TextBlock Text="规则命中" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock x:Name="ScanMlText" Text="0" Style="{StaticResource MonoText}" Foreground="{StaticResource AccentBrush}"/>
+                                        <TextBlock Text="模型标记" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Grid.Row="2" Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
@@ -296,7 +347,7 @@
                             </Border>
                         </Grid>
 
-                        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="18,14">
+                        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="18,14">
                             <DockPanel>
                                 <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
@@ -510,6 +561,34 @@
                                             <TextBlock Text="入沙前先调用 Windows Defender 查一次" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <ToggleButton Grid.Column="2" x:Name="PreScanToggle" Style="{StaticResource ToggleSwitch}" Tag="prescan" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
+
+                                    <Grid Margin="14,12,14,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE9D9;" Style="{StaticResource IconGlyph}"/>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="机器学习判定" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="MlCaption" Text="基线模型参与打分，分数越高越可疑" Style="{StaticResource Caption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="2" x:Name="MlToggle" Style="{StaticResource ToggleSwitch}" Tag="ml" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
+
+                                    <Grid Margin="14,12,14,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="&#xE8A5;" Style="{StaticResource IconGlyph}"/>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="规则引擎" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="RuleCaption" Text="YARA 子集规则，随文件扫描逐条匹配" Style="{StaticResource Caption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Border x:Name="RuleChip" Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="10,3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="RuleChipText" Text="0 条" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+                                        </Border>
                                     </Grid>
                                     <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
 

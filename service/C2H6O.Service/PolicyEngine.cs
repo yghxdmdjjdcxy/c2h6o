@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
 
@@ -17,6 +18,7 @@ public sealed class PolicyEngine : IDisposable
     private readonly HashSet<string> _activePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _activeGate = new();
     private readonly Stats _stats = new();
+    private readonly ScanSession _scan = new();
     private NamedPipeServer? _pipe;
     private bool _disposed;
     private bool? _lastDriverConnected;
@@ -28,6 +30,7 @@ public sealed class PolicyEngine : IDisposable
     {
         _configStore = configStore;
         _driver = driver;
+        YaraLite.SeedEditable();
         Directory.CreateDirectory(QuarantineDir);
     }
 
@@ -138,8 +141,10 @@ public sealed class PolicyEngine : IDisposable
 
             // Defender is the first opinion; the built-in engine runs even when
             // Defender is disabled/removed, and both feed the same verdict model.
-            var scan = ScanEngine.ScanFile(dosPath, hash, cfg.PreScanWithDefender);
+            var scan = ScanEngine.ScanFile(dosPath, hash, cfg.PreScanWithDefender, cfg.MlEnabled, cfg.RuleEngineEnabled);
             item.DefenderResult = scan.Summary;
+            item.MlScore = scan.MlScore;
+            item.RuleHits = scan.RuleHits;
             item.ScanEngine = scan.SignatureVersion;
             DriverClient.Log($"pre-scan {dosPath}: {scan.Summary}");
             if (scan.Verdict == ScanVerdict.Malicious)
@@ -416,87 +421,129 @@ public sealed class PolicyEngine : IDisposable
         });
     }
 
-    public void ScanPath(string path)
-    {
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                var files = new List<string>();
-                if (Directory.Exists(path))
-                {
-                    foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Take(2000))
-                    {
-                        string ext = Path.GetExtension(f).ToLowerInvariant();
-                        if (ext is ".exe" or ".dll" or ".scr" or ".com" or ".pif" or ".bat" or ".ps1" or ".vbs" or ".js")
-                            files.Add(f);
-                    }
-                }
-                else if (File.Exists(path)) files.Add(path);
-                else { DriverClient.Log($"scan path not found: {path}"); return; }
-
-                DriverClient.Log($"manual scan started: {path}, files={files.Count}");
-                foreach (var file in files)
-                {
-                    string hash = ComputeSha256(file);
-                    var item = new PendingItem
-                    {
-                        Id = Guid.NewGuid().ToString("N")[..12],
-                        FileName = Path.GetFileName(file),
-                        Path = file,
-                        NtPath = PathMapper.ToNtPath(file),
-                        Sha256 = hash,
-                        Status = "scanning",
-                        Verdict = "unknown",
-                        CreatedAt = DateTime.Now,
-                        ProcessName = "manual scan"
-                    };
-                    _pending[item.Id] = item;
-                    var report = ScanEngine.ScanFile(file, hash, true);
-                    item.DefenderResult = report.Summary;
-                    item.ScanEngine = report.SignatureVersion;
-                    item.Reasons.Add("manual scan: " + report.Summary);
-                    if (report.Verdict == ScanVerdict.Malicious)
-                    {
-                        item.Status = "dangerous";
-                        item.Verdict = "dangerous";
-                        Dangerous(item, report.Summary);
-                    }
-                    else if (report.Verdict == ScanVerdict.Suspicious)
-                    {
-                        item.Status = "scan_suspicious";
-                        item.Verdict = "suspicious";
-                    }
-                    else if (report.Verdict == ScanVerdict.Clean)
-                    {
-                        item.Status = "scan_clean";
-                        item.Verdict = "clean";
-                    }
-                    else
-                    {
-                        item.Status = "scan_unknown";
-                        item.Verdict = "unknown";
-                    }
-                }
-                DriverClient.Log($"manual scan finished: {path}");
-            }
-            catch (Exception ex)
-            {
-                DriverClient.Log($"manual scan failed: {ex}");
-            }
-        });
-    }
+    public void ScanPath(string path) => StartScan(path, new[] { path });
 
     public void ScanDefaults()
     {
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         string temp = Path.GetTempPath();
-        ScanPath(desktop);
-        ScanPath(downloads);
-        ScanPath(temp);
-        ScanPath(@"C:\Windows\Temp");
+        StartScan("快速查杀", new[] { desktop, downloads, temp, @"C:\Windows\Temp" });
     }
+
+    /// <summary>
+    /// One scan worker at a time. The UI reads progress through get_state, so
+    /// this loop only publishes counters and findings; it never pushes.
+    /// </summary>
+    private void StartScan(string label, IEnumerable<string> roots)
+    {
+        if (_scan.Active)
+        {
+            DriverClient.Log($"scan already running, ignoring request: {label}");
+            return;
+        }
+
+        var rootList = roots.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var cfg = _configStore.Current;
+                var files = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var root in rootList)
+                {
+                    if (File.Exists(root))
+                    {
+                        if (seen.Add(root)) files.Add(root);
+                        continue;
+                    }
+                    if (!Directory.Exists(root)) continue;
+                    try
+                    {
+                        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                        {
+                            if (files.Count >= 4000) break;
+                            if (!IsScanTarget(f)) continue;
+                            if (seen.Add(f)) files.Add(f);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        DriverClient.Log($"scan enumerate failed {root}: {ex.Message}");
+                    }
+                }
+
+                _scan.Begin(label, files.Count);
+                DriverClient.Log($"scan started: {label} files={files.Count} ml={cfg.MlEnabled} rules={cfg.RuleEngineEnabled}");
+                foreach (var file in files)
+                {
+                    _scan.Step(file);
+                    ScanReport report;
+                    try
+                    {
+                        string hash = ComputeSha256(file);
+                        report = ScanEngine.ScanFile(file, hash, true, cfg.MlEnabled, cfg.RuleEngineEnabled);
+                    }
+                    catch (Exception ex)
+                    {
+                        _scan.Record(file, "unknown", 0, 0, new List<string>(), ex.Message, failed: true);
+                        continue;
+                    }
+
+                    _scan.Record(file, VerdictName(report.Verdict), report.Score, report.MlScore, report.RuleHits, report.Summary);
+                    if (report.Verdict == ScanVerdict.Clean) continue;
+                    RegisterScanFinding(file, report);
+                }
+                _scan.Finish();
+                DriverClient.Log($"scan finished: {label} files={files.Count}");
+            }
+            catch (Exception ex)
+            {
+                _scan.Fail(ex.Message);
+                DriverClient.Log($"scan failed {label}: {ex}");
+            }
+        });
+    }
+
+    private void RegisterScanFinding(string file, ScanReport report)
+    {
+        var item = new PendingItem
+        {
+            Id = Guid.NewGuid().ToString("N")[..12],
+            FileName = Path.GetFileName(file),
+            Path = file,
+            NtPath = PathMapper.ToNtPath(file),
+            Sha256 = report.Sha256,
+            Status = "scan_" + VerdictName(report.Verdict),
+            Verdict = VerdictName(report.Verdict),
+            Score = report.Score,
+            MlScore = report.MlScore,
+            RuleHits = report.RuleHits,
+            DefenderResult = report.Summary,
+            ScanEngine = report.SignatureVersion,
+            CreatedAt = DateTime.Now,
+            ProcessName = "manual scan",
+            CanDecide = report.Verdict == ScanVerdict.Suspicious
+        };
+        item.Reasons.Add("manual scan: " + report.Summary);
+        _pending[item.Id] = item;
+    }
+
+    private static bool IsScanTarget(string file)
+    {
+        string ext = Path.GetExtension(file).ToLowerInvariant();
+        return ext is ".exe" or ".dll" or ".scr" or ".com" or ".pif" or ".bat" or ".cmd"
+            or ".ps1" or ".vbs" or ".js" or ".hta" or ".jar";
+    }
+
+    private static string VerdictName(ScanVerdict v) => v switch
+    {
+        ScanVerdict.Malicious => "malicious",
+        ScanVerdict.Suspicious => "suspicious",
+        ScanVerdict.Clean => "clean",
+        _ => "unknown"
+    };
 
     private static string? FindMpCmdRun()
     {
@@ -638,6 +685,14 @@ public sealed class PolicyEngine : IDisposable
             Pending = pending,
             Quarantine = quarantine,
             Recent = recent,
+            Scan = _scan.Snapshot(),
+            MlEnabled = cfg.MlEnabled,
+            MlModel = MlModel.ModelVersion,
+            MlFeatureCount = MlModel.FeatureCount,
+            MlWeightsFromDisk = MlModel.WeightsLoadedFromDisk,
+            RuleEngineEnabled = cfg.RuleEngineEnabled,
+            RuleCount = YaraLite.RuleCount,
+            RuleVersion = YaraLite.RulesVersion,
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
@@ -708,6 +763,12 @@ public sealed class PolicyEngine : IDisposable
                 break;
             case "prescan_defender":
                 _configStore.Update(c => c.PreScanWithDefender = req.Value == "true");
+                break;
+            case "ml_enabled":
+                _configStore.Update(c => c.MlEnabled = req.Value == "true");
+                break;
+            case "rule_engine":
+                _configStore.Update(c => c.RuleEngineEnabled = req.Value == "true");
                 break;
             case "prompt_timeout":
                 if (!int.TryParse(req.Value, out int sec))

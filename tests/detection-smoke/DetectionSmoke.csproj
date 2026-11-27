@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../service/C2H6O.Service/Detection/PeReader.cs" />
+    <Compile Include="../../service/C2H6O.Service/Detection/MlModel.cs" />
+    <Compile Include="../../service/C2H6O.Service/Detection/YaraLite.cs" />
+  </ItemGroup>
+</Project>

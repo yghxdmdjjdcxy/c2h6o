@@ -20,6 +20,12 @@ public sealed class PendingDto
     public bool SandboxAvailable { get; set; }
     public bool CanDecide { get; set; }
     public string? Decision { get; set; }
+    public int MlScore { get; set; }
+    public List<string> RuleHits { get; set; } = new();
+
+    public string MlText => MlScore > 0 ? $"ML {MlScore}" : "ML —";
+    public string RuleText => RuleHits.Count == 0 ? "" : $"规则 {RuleHits.Count}";
+    public bool HasRules => RuleHits.Count > 0;
 }
 
 public sealed class QuarantineDto
@@ -77,7 +83,54 @@ public sealed class StateDto
     public List<QuarantineDto> Quarantine { get; set; } = new();
     public List<RecentDto> Recent { get; set; } = new();
     public StatsDto Stats { get; set; } = new();
+    public ScanDto Scan { get; set; } = new();
+    public bool MlEnabled { get; set; } = true;
+    public string MlModel { get; set; } = "";
+    public int MlFeatureCount { get; set; }
+    public bool MlWeightsFromDisk { get; set; }
+    public bool RuleEngineEnabled { get; set; } = true;
+    public int RuleCount { get; set; }
+    public string RuleVersion { get; set; } = "";
     public string Version { get; set; } = "";
+}
+
+public sealed class ScanFindingDto
+{
+    public DateTime Time { get; set; }
+    public string FileName { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Verdict { get; set; } = "";
+    public int Score { get; set; }
+    public int MlScore { get; set; }
+    public List<string> Rules { get; set; } = new();
+    public string Detail { get; set; } = "";
+    public string TimeText => Time.ToString("HH:mm:ss");
+}
+
+public sealed class ScanDto
+{
+    public bool Active { get; set; }
+    public string Phase { get; set; } = "idle";
+    public string Root { get; set; } = "";
+    public string CurrentPath { get; set; } = "";
+    public int Index { get; set; }
+    public int Total { get; set; }
+    public int Clean { get; set; }
+    public int Suspicious { get; set; }
+    public int Malicious { get; set; }
+    public int MlFlagged { get; set; }
+    public int RuleHitFiles { get; set; }
+    public int Failed { get; set; }
+    public int Percent { get; set; }
+    public double ElapsedSeconds { get; set; }
+    public string StartedText { get; set; } = "";
+    public string FinishedText { get; set; } = "";
+    public List<ScanFindingDto> Findings { get; set; } = new();
+
+    public bool HasRun => Phase != "idle" || Total > 0;
+    public string CurrentName => string.IsNullOrEmpty(CurrentPath) ? "" : System.IO.Path.GetFileName(CurrentPath);
+    public string CountText => $"{Index} / {Total}";
+    public string ElapsedText => Active ? $"{ElapsedSeconds:F0}s" : $"{ElapsedSeconds:F0}s";
 }
 
 public sealed class PipeRequest

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
 
@@ -9,6 +10,8 @@ public sealed class ServiceConfig
     public int PromptTimeoutSeconds { get; set; } = 30;
     public int SandboxTimeoutSeconds { get; set; } = 60;
     public bool PreScanWithDefender { get; set; } = true;
+    public bool MlEnabled { get; set; } = true;
+    public bool RuleEngineEnabled { get; set; } = true;
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
@@ -32,6 +35,8 @@ public sealed class PendingItem
     public string ProcessName { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public string SandboxOutput { get; set; } = "";
+    public int MlScore { get; set; }
+    public List<string> RuleHits { get; set; } = new();
     public bool SandboxAvailable { get; set; }
     public bool CanDecide { get; set; }
     public string? Decision { get; set; }
@@ -93,6 +98,14 @@ public sealed class StateDto
     public List<QuarantineItem> Quarantine { get; set; } = new();
     public List<RecentEvent> Recent { get; set; } = new();
     public Stats Stats { get; set; } = new();
+    public ScanStateDto Scan { get; set; } = new();
+    public bool MlEnabled { get; set; } = true;
+    public string MlModel { get; set; } = "";
+    public int MlFeatureCount { get; set; }
+    public bool MlWeightsFromDisk { get; set; }
+    public bool RuleEngineEnabled { get; set; } = true;
+    public int RuleCount { get; set; }
+    public string RuleVersion { get; set; } = "";
     public string Version { get; set; } = "0.2.2";
 }
 

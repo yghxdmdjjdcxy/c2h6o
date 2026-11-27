@@ -52,6 +52,7 @@ Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O-test.cer"; DestDir: "{app}\driver"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\signatures\*"; DestDir: "{app}\signatures"; Flags: ignoreversion
+Source: "stage\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion

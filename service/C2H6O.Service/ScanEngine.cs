@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
 
@@ -31,6 +32,10 @@ public sealed class ScanReport
     public bool DefenderAvailable { get; set; }
     public bool FallbackActive { get; set; }
     public string SignatureVersion { get; set; } = "";
+    public string RulesVersion { get; set; } = "";
+    public string MlModel { get; set; } = "";
+    public int MlScore { get; set; }
+    public List<string> RuleHits { get; set; } = new();
     public List<ScanProviderResult> Results { get; set; } = new();
 
     public string Summary
@@ -40,6 +45,8 @@ public sealed class ScanReport
             var parts = new List<string>();
             if (!DefenderAvailable) parts.Add("defender=unavailable");
             parts.AddRange(Results.Select(r => $"{r.Provider}:{r.Verdict.ToString().ToLowerInvariant()}({r.Score}) {r.Detail}"));
+            if (MlScore > 0) parts.Add($"ml:{MlModel}={MlScore}");
+            if (RuleHits.Count > 0) parts.Add("rules=" + string.Join("+", RuleHits));
             string text = string.Join("; ", parts);
             if (text.Length > 1400) text = text[..1400];
             return text;
@@ -119,7 +126,8 @@ uwIDAQAB
         get { RefreshHealth(); return _defenderStatus; }
     }
 
-    public static ScanReport ScanFile(string path, string? knownHash = null, bool includeDefender = true)
+    public static ScanReport ScanFile(string path, string? knownHash = null, bool includeDefender = true,
+        bool includeMl = true, bool includeRules = true)
     {
         var report = new ScanReport { Path = path, Sha256 = knownHash ?? ComputeSha256(path) };
         var pack = GetPack();
@@ -152,6 +160,36 @@ uwIDAQAB
 
             var peHit = PeScan(path, pack.Pe);
             if (peHit != null) report.Results.Add(peHit);
+
+            report.RulesVersion = YaraLite.RulesVersion;
+            if (includeRules)
+            {
+                foreach (var hit in YaraLite.Match(path))
+                {
+                    report.RuleHits.Add(hit.Rule);
+                    report.Results.Add(new ScanProviderResult
+                    {
+                        Provider = "rule",
+                        Verdict = hit.Severity == "high" ? ScanVerdict.Malicious : ScanVerdict.Suspicious,
+                        Score = hit.Score,
+                        Detail = $"{hit.Rule} ({hit.Severity}) {hit.Detail}"
+                    });
+                }
+            }
+
+            if (includeMl)
+            {
+                var ml = MlModel.Score(path);
+                report.MlScore = ml.Score;
+                report.MlModel = ml.ModelVersion;
+                report.Results.Add(new ScanProviderResult
+                {
+                    Provider = "ml",
+                    Verdict = ml.Score >= 65 ? ScanVerdict.Suspicious : ScanVerdict.Clean,
+                    Score = ml.Score,
+                    Detail = $"{ml.ModelVersion} p={ml.Probability:F2} top={string.Join("+", ml.TopFeatures)} {ml.Features}"
+                });
+            }
 
             RefreshHealth();
             report.DefenderAvailable = _defenderAvailable;
@@ -205,7 +243,7 @@ uwIDAQAB
                         ? ScanVerdict.Clean
                         : ScanVerdict.Unknown;
 
-            DriverClient.Log($"local scan {path} sha256={report.Sha256} verdict={report.Verdict} score={report.Score} sig={pack.Version} defender={_defenderStatus}");
+            DriverClient.Log($"local scan {path} sha256={report.Sha256} verdict={report.Verdict} score={report.Score} ml={report.MlScore} rules={report.RuleHits.Count} sig={pack.Version} defender={_defenderStatus}");
             return report;
         }
         catch (Exception ex)

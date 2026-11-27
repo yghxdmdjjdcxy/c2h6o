@@ -70,6 +70,9 @@ public partial class MainWindow : Window
         DriverChipText.Foreground = Dim();
         DriverChip.Background = Panel2();
         SbState.Text = "—";
+        ScanPanel.Visibility = Visibility.Collapsed;
+        MlCaption.Text = "策略服务未连接，模型状态未知";
+        RuleChipText.Text = "未知";
         EventEmpty.Text = "策略服务未连接，无法读取事件。";
         EventEmpty.Visibility = Visibility.Visible;
     }
@@ -134,6 +137,8 @@ public partial class MainWindow : Window
             TimeoutBox.Text = s.PromptTimeoutSeconds.ToString();
             _settingsLoaded = true;
         }
+        ApplyScan(s.Scan);
+        ApplyModels(s);
         SyncToggles(s);
 
         if (!_promptOpen)
@@ -153,12 +158,58 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyScan(ScanDto scan)
+    {
+        if (scan == null || !scan.HasRun)
+        {
+            ScanPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ScanPanel.Visibility = Visibility.Visible;
+        ScanTitle.Text = string.IsNullOrEmpty(scan.Root) ? "查杀" : scan.Root;
+        bool failed = scan.Phase.StartsWith("failed", StringComparison.OrdinalIgnoreCase);
+        ScanLiveText.Text = scan.Active ? "进行中" : failed ? "已中断" : "已完成";
+        ScanLiveChip.Background = scan.Active ? AccentSoft() : failed ? BadSoft() : Panel2();
+        ScanLiveText.Foreground = scan.Active ? Accent() : failed ? Bad() : Dim();
+        ScanBar.Value = scan.Percent;
+        ScanPercent.Text = scan.Percent + "%";
+        ScanIndexText.Text = scan.CountText;
+        ScanMaliciousText.Text = scan.Malicious.ToString();
+        ScanSuspiciousText.Text = scan.Suspicious.ToString();
+        ScanRuleHitText.Text = scan.RuleHitFiles.ToString();
+        ScanMlText.Text = scan.MlFlagged.ToString();
+
+        if (scan.Active)
+            ScanDetail.Text = string.IsNullOrEmpty(scan.CurrentName)
+                ? "正在枚举文件…"
+                : scan.CurrentName + " · " + scan.CountText + " · " + scan.ElapsedSeconds.ToString("F0") + "s";
+        else
+            ScanDetail.Text = (scan.Phase.StartsWith("failed") ? "中断：" + scan.Phase : $"完成 {scan.FinishedText}") +
+                              $" · 用时 {scan.ElapsedSeconds:F0}s · 干净 {scan.Clean} · 失败 {scan.Failed}";
+    }
+
+    private void ApplyModels(StateDto s)
+    {
+        MlToggle.IsChecked = s.MlEnabled;
+        string source = s.MlWeightsFromDisk ? "磁盘权重" : "内置手调权重";
+        MlCaption.Text = string.IsNullOrEmpty(s.MlModel)
+            ? "基线模型，等待策略服务加载"
+            : $"{s.MlModel} · {s.MlFeatureCount} 维特征 · {source} · 阈值 65";
+        RuleChipText.Text = s.RuleCount == 0 ? "未加载" : $"{s.RuleCount} 条";
+        RuleChip.Background = s.RuleCount == 0 ? BadSoft() : AccentSoft();
+        RuleChipText.Foreground = s.RuleCount == 0 ? Bad() : Accent();
+        RuleCaption.Text = s.RuleCount == 0
+            ? @"规则目录为空，检查 C:\C2H6O\rules"
+            : $"YARA 子集 · {s.RuleVersion} · 命中即计入扫描结论";
+    }
+
     private void SyncToggles(StateDto s)
     {
         if ((DateTime.UtcNow - _lastToggleAt).TotalSeconds < 3) return;
         ModeToggle.IsChecked = s.Mode == "block";
         SandboxToggle.IsChecked = s.AutoSandbox;
         PreScanToggle.IsChecked = s.PreScanWithDefender;
+        if (MlToggle != null) MlToggle.IsChecked = s.MlEnabled;
     }
 
     private void Step_Click(object sender, RoutedEventArgs e)
@@ -241,7 +292,13 @@ public partial class MainWindow : Window
         }
         else
         {
-            string setting = tag == "sandbox" ? "auto_sandbox" : "prescan_defender";
+            string setting = tag switch
+            {
+                "sandbox" => "auto_sandbox",
+                "prescan" => "prescan_defender",
+                "ml" => "ml_enabled",
+                _ => "prescan_defender"
+            };
             resp = await _pipe.SendAsync(new PipeRequest
             {
                 Cmd = "set_setting",

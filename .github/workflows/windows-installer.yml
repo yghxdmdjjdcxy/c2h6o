@@ -92,12 +92,14 @@ jobs:
           New-Item -ItemType Directory -Path 'installer\stage\service' -Force | Out-Null
           New-Item -ItemType Directory -Path 'installer\stage\gui' -Force | Out-Null
           New-Item -ItemType Directory -Path 'installer\stage\signatures' -Force | Out-Null
+          New-Item -ItemType Directory -Path 'installer\stage\rules' -Force | Out-Null
 
           Copy-Item 'driver\build\x64\Release\C2H6O.sys' 'installer\stage\driver\C2H6O.sys' -Force
           Copy-Item 'driver\build\x64\Release\C2H6O.inf' 'installer\stage\driver\C2H6O.inf' -Force
           Copy-Item 'C2H6O-test.cer' 'installer\stage\driver\C2H6O-test.cer' -Force
           Copy-Item 'signatures\c2h6o-signatures.json' 'installer\stage\signatures\c2h6o-signatures.json' -Force
           Copy-Item 'signatures\c2h6o-signatures.sig' 'installer\stage\signatures\c2h6o-signatures.sig' -Force
+          Copy-Item 'rules\*.yar' 'installer\stage\rules' -Force
 
           dotnet publish 'service\C2H6O.Service\C2H6O.Service.csproj' -c Release -r win-x64 --self-contained true `
             -p:EnableWindowsTargeting=true -o 'installer\stage\service'
