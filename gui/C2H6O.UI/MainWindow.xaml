@@ -1,345 +1,560 @@
 <Window x:Class="C2H6O.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:C2H6O.UI"
-        Title="C2H6O 防护中心"
-        Width="1120" Height="760"
-        MinWidth="920" MinHeight="620"
+        Title="C2H6O Security"
+        Width="1180" Height="780" MinWidth="1000" MinHeight="680"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource InkBrush}"
-        FontFamily="Segoe UI, Microsoft YaHei UI"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
+        WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
-        <Style x:Key="NavButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="18,12"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Margin="8,2">
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"
-                                              Margin="{TemplateBinding Padding}"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <DataTemplate x:Key="PendingTemplate">
+            <Border BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="2,12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="SemiBold"/>
+                                <Border Background="{StaticResource WarnSoftBrush}" CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{StaticResource WarnBrush}"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Path}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBlock Text="SHA-256 " Style="{StaticResource MonoText}"/>
+                                <TextBlock Text="{Binding Sha256}" Style="{StaticResource MonoText}" MaxWidth="300"/>
+                                <TextBlock Text="行为分 " Style="{StaticResource MonoText}" Margin="16,0,0,0"/>
+                                <TextBlock Text="{Binding Score}" Style="{StaticResource MonoText}"/>
+                                <TextBlock Text="/100" Style="{StaticResource MonoText}"/>
+                                <TextBlock Text="发起进程 " Style="{StaticResource MonoText}" Margin="16,0,0,0"/>
+                                <TextBlock Text="{Binding ProcessName}" Style="{StaticResource MonoText}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                            <Button Style="{StaticResource GhostButton}" Content="阻止" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="Block_Click"/>
+                            <Button Style="{StaticResource GhostButton}" Content="仅本次" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowOnce_Click"/>
+                            <Button Style="{StaticResource GhostButton}" Content="始终允许" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowAlways_Click"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="继续观察" Padding="12,6" CommandParameter="{Binding Id}" Click="Observe_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Reasons}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                    <TextBlock Text="·" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
 
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="16"/>
-            <Setter Property="Margin" Value="0,0,12,12"/>
-        </Style>
-
-        <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
-        </Style>
-
-        <Style x:Key="MetricValue" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
-            <Setter Property="FontSize" Value="26"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-
-        <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-            <Setter Property="Foreground" Value="#07110F"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.9"/></Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="GhostButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource Panel2Brush}"/>
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1D2330"/></Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <DataTemplate x:Key="RecentTemplate">
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+        <DataTemplate x:Key="QuarantineTemplate">
+            <Border BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="2,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="76"/>
-                        <ColumnDefinition Width="86"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="86"/>
+                        <ColumnDefinition Width="150"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Time, StringFormat={}{0:HH:mm:ss}}" Foreground="{StaticResource DimBrush}" FontSize="12"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{StaticResource DimBrush}" FontSize="12"/>
-                    <TextBlock Grid.Column="2" Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12"/>
-                    <TextBlock Grid.Column="3" Text="{Binding Subject}" TextTrimming="CharacterEllipsis"
-                               Foreground="{StaticResource DimBrush}" FontSize="12"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding OriginalPath}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="{StaticResource BadSoftBrush}" CornerRadius="6" Padding="7,2" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding Verdict}" FontSize="11" Foreground="{StaticResource BadBrush}"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Sha256}" Style="{StaticResource MonoText}"/>
+                        <TextBlock Text="{Binding CreatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Style="{StaticResource MonoText}" Margin="0,2,0,0"/>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
+
+        <DataTemplate x:Key="LogLineTemplate">
+            <TextBlock Text="{Binding}" Style="{StaticResource MonoText}" Margin="0,2"/>
+        </DataTemplate>
     </Window.Resources>
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-
-        <Border Grid.Column="0" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="0,20,0,16">
-                <StackPanel DockPanel.Dock="Top" Margin="22,0,18,28">
-                    <TextBlock Text="C2H6O" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
-                    <TextBlock Text="自动沙箱防护" FontSize="12" Foreground="{StaticResource DimBrush}" Margin="0,4,0,0"/>
-                </StackPanel>
-
-                <StackPanel DockPanel.Dock="Top">
-                    <Button x:Name="NavDashboard" Style="{StaticResource NavButton}" Tag="dashboard" Click="Nav_Click" Content="总览"/>
-                    <Button x:Name="NavPending" Style="{StaticResource NavButton}" Tag="pending" Click="Nav_Click" Content="待处理"/>
-                    <Button x:Name="NavQuarantine" Style="{StaticResource NavButton}" Tag="quarantine" Click="Nav_Click" Content="隔离区"/>
-                    <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Tag="settings" Click="Nav_Click" Content="设置"/>
-                </StackPanel>
-
-                <StackPanel DockPanel.Dock="Bottom" Margin="22,0,18,0">
-                    <Border Background="{StaticResource PanelBrush}" CornerRadius="8" Padding="10">
-                        <StackPanel>
-                            <TextBlock Text="驱动状态" FontSize="11" Foreground="{StaticResource DimBrush}"/>
-                            <TextBlock x:Name="DriverStatusText" Text="未连接" FontSize="13" Margin="0,3,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock x:Name="VersionText" Text="v0.2.2" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="2,10,0,0"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <Grid Grid.Column="1" Margin="26,18,26,16">
+    <Border x:Name="RootBorder" Background="{StaticResource BgBrush}">
+        <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="44"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="0,0,0,18">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock x:Name="PageTitle" Text="总览" FontSize="24" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="PageSubtitle" Text="文件执行门禁 · 自动沙箱 · 行为判定" FontSize="12" Foreground="{StaticResource DimBrush}" Margin="0,5,0,0"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,7" Margin="0,0,10,0">
-                        <TextBlock x:Name="TopStatusText" Text="audit 模式" FontSize="12" Foreground="{StaticResource WarnBrush}"/>
-                    </Border>
-                    <Button Style="{StaticResource GhostButton}" Click="ScanAll_Click" Content="快速查杀" Margin="0,0,6,0"/>
-                    <Button Style="{StaticResource GhostButton}" Click="Clean_Click" Content="一键消毒" Margin="0,0,6,0"/>
-                    <Button Style="{StaticResource GhostButton}" Click="Refresh_Click" Content="刷新"/>
-                </StackPanel>
-            </Grid>
+            <!-- 标题栏 -->
+            <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                        <Viewbox Width="18" Height="18">
+                            <Canvas Width="96" Height="96">
+                                <Path Data="M48,8 L84,22 V44 C84,66 68,80 48,88 C28,80 12,66 12,44 V22 Z" Fill="{StaticResource AccentBrush}"/>
+                                <Path Data="M32,44 L44,56 L64,32" Stroke="#FFFFFF" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="C2H6O Security" FontSize="12" Foreground="{StaticResource DimBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Border x:Name="ModePill" Background="{StaticResource WarnSoftBrush}" CornerRadius="10" Padding="9,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ModePillText" Text="audit" FontSize="11" Foreground="{StaticResource WarnBrush}"/>
+                        </Border>
+                        <Button Style="{StaticResource CaptionButton}" Click="Min_Click" Content="&#xE921;"/>
+                        <Button Style="{StaticResource CaptionButton}" Click="Max_Click" Content="&#xE922;"/>
+                        <Button Style="{StaticResource CaptionButton}" Click="Close_Click" Content="&#xE8BB;"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
             <Grid Grid.Row="1">
-                <!-- Dashboard -->
-                <ScrollViewer x:Name="DashboardPanel" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="72"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧图标栏 -->
+                <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12">
+                            <Button Style="{StaticResource NavButton}" x:Name="NavSettings" Tag="settings" Click="Nav_Click" Content="&#xE713;" ToolTip="设置"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,10,0,0">
+                            <Button Style="{StaticResource NavButton}" x:Name="NavHome" Tag="home" Click="Nav_Click" Content="&#xE80F;" ToolTip="状态"/>
+                            <Button Style="{StaticResource NavButton}" x:Name="NavScan" Tag="scan" Click="Nav_Click" Content="&#xE721;" ToolTip="扫描"/>
+                            <Button Style="{StaticResource NavButton}" x:Name="NavProtection" Tag="protection" Click="Nav_Click" Content="&#xE72E;" ToolTip="防护"/>
+                            <Button Style="{StaticResource NavButton}" x:Name="NavTools" Tag="tools" Click="Nav_Click" Content="&#xE71D;" ToolTip="工具"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Column="1" Margin="22,18,22,18">
+                    <!-- 状态 -->
+                    <Grid x:Name="PageHome">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="5*"/>
+                                <ColumnDefinition Width="4*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,14,0" Padding="22">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Viewbox Width="86" Height="86">
+                                        <Canvas Width="96" Height="96">
+                                            <Path x:Name="ShieldFill" Data="M48,8 L84,22 V44 C84,66 68,80 48,88 C28,80 12,66 12,44 V22 Z" Fill="{StaticResource AccentSoftBrush}"/>
+                                            <Path x:Name="ShieldStroke" Data="M48,8 L84,22 V44 C84,66 68,80 48,88 C28,80 12,66 12,44 V22 Z" Fill="Transparent" Stroke="{StaticResource AccentBrush}" StrokeThickness="2.5"/>
+                                            <Path x:Name="ShieldCheck" Data="M32,44 L44,56 L64,32" Stroke="{StaticResource AccentBrush}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock x:Name="HeroTitle" Text="此设备已受防护" FontSize="22" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                                    <TextBlock x:Name="HeroSubtitle" Text="正在等待策略服务状态…" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                        <Border x:Name="PillDriver" Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="9,3" Margin="0,0,8,0">
+                                            <TextBlock x:Name="PillDriverText" Text="驱动 未连接" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        </Border>
+                                        <Border Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="9,3" Margin="0,0,8,0">
+                                            <TextBlock x:Name="PillEngineText" Text="引擎 —" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        </Border>
+                                        <Border Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="9,3">
+                                            <TextBlock x:Name="PillSigText" Text="签名 —" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Grid.Column="1">
+                                <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,0,12">
+                                    <Button Style="{StaticResource RowButton}" Click="ScanAll_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE721;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="快速查杀" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="扫描 Desktop / Downloads / Temp 下的可执行文件" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                </Border>
+                                <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,0,12">
+                                    <Button Style="{StaticResource RowButton}" Click="ScanFile_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE8A5;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="扫描单个文件" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="对指定文件立即走一次查杀流水线" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                </Border>
+                                <Border Style="{StaticResource Card}" Padding="6">
+                                    <Button Style="{StaticResource RowButton}" Click="ExportLogs_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE74E;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="导出日志" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="把运行事件整理成文本存档" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="1" Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="驱动" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardDriver" Text="未连接" Style="{StaticResource MetricValue}" FontSize="20"/><TextBlock Text="事件端口" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="防护模式" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardMode" Text="audit" Style="{StaticResource MetricValue}" FontSize="20"/><TextBlock Text="block 才执行门禁" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                            <Border Grid.Column="2" Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="事件总数" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardEvents" Text="0" Style="{StaticResource MetricValue}"/><TextBlock Text="驱动上报" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                            <Border Grid.Column="3" Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="已阻断" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardBlocked" Text="0" Style="{StaticResource MetricValue}" Foreground="{StaticResource BadBrush}"/><TextBlock Text="执行门禁拒绝" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="待处理" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardPending" Text="0" Style="{StaticResource MetricValue}" Foreground="{StaticResource WarnBrush}"/><TextBlock Text="等待用户选择" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="隔离区" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardQuarantine" Text="0" Style="{StaticResource MetricValue}" Foreground="{StaticResource BadBrush}"/><TextBlock Text="危险样本" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                            <Border Grid.Column="2" Style="{StaticResource Card}">
-                                <StackPanel><TextBlock Text="沙箱运行" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="CardSandboxRuns" Text="0" Style="{StaticResource MetricValue}"/><TextBlock Text="自动投递次数" FontSize="11" Foreground="{StaticResource DimBrush}"/></StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                            <StackPanel>
-                                <TextBlock Text="最近事件" Style="{StaticResource SectionTitle}"/>
-                                <ItemsControl x:Name="RecentList" ItemTemplate="{StaticResource RecentTemplate}"/>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- Pending -->
-                <ScrollViewer x:Name="PendingPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="未知文件" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="驱动已拦截原程序；样本在 Sandboxie 中运行，等待行为判定或人工选择。" FontSize="12" Foreground="{StaticResource DimBrush}"/>
-                            </StackPanel>
-                        </Border>
-                        <ItemsControl x:Name="PendingList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource Card}">
-                                        <StackPanel>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding FileName}" FontSize="16" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
-                                                </StackPanel>
-                                                <Border Grid.Column="1" Background="{StaticResource Panel2Brush}" CornerRadius="6" Padding="8,4" VerticalAlignment="Top">
-                                                    <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{StaticResource WarnBrush}"/>
-                                                </Border>
-                                            </Grid>
-                                            <Grid Margin="0,12,0,0">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Sha256, StringFormat=SHA-256  {0}}" FontSize="11" Foreground="{StaticResource DimBrush}"/>
-                                                    <TextBlock Text="{Binding Score, StringFormat=行为分  {0} / 100}" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,3,0,0"/>
-                                                    <TextBlock Text="{Binding ProcessName, StringFormat=发起进程  {0}}" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,3,0,0"/>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
-                                                    <Button Style="{StaticResource GhostButton}" Content="阻止" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="Block_Click"/>
-                                                    <Button Style="{StaticResource GhostButton}" Content="仅本次" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowOnce_Click"/>
-                                                    <Button Style="{StaticResource GhostButton}" Content="始终允许" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowAlways_Click"/>
-                                                    <Button Style="{StaticResource PrimaryButton}" Content="继续观察" CommandParameter="{Binding Id}" Click="Observe_Click"/>
-                                                </StackPanel>
-                                            </Grid>
-                                            <ItemsControl ItemsSource="{Binding Reasons}" Margin="0,8,0,0">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate><TextBlock Text="{Binding StringFormat=· {0}}" FontSize="11" Foreground="{StaticResource DimBrush}"/></DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock x:Name="EmptyPending" Text="当前没有待处理文件。" Foreground="{StaticResource DimBrush}" Margin="4,10"/>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- Quarantine -->
-                <Grid x:Name="QuarantinePanel" Visibility="Collapsed">
-                    <Border Style="{StaticResource Card}" Margin="0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
-                                <TextBlock Text="隔离区" Style="{StaticResource SectionTitle}" Margin="0,6,16,0"/>
-                                <Button Style="{StaticResource GhostButton}" Click="ScanQuarantine_Click" Content="重新查杀" Margin="0,0,6,0"/>
-                                <Button Style="{StaticResource GhostButton}" Click="CleanQuarantine_Click" Content="彻底清除" Margin="0,0,6,0"/>
-                                <Button Style="{StaticResource GhostButton}" Click="SelectFileScan_Click" Content="扫描单个文件"/>
-                            </StackPanel>
-                            <ListView x:Name="QuarantineList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource InkBrush}">
-                                <ListView.View>
-                                    <GridView>
-                                        <GridViewColumn Header="文件" Width="180" DisplayMemberBinding="{Binding FileName}"/>
-                                        <GridViewColumn Header="SHA-256" Width="230" DisplayMemberBinding="{Binding Sha256}"/>
-                                        <GridViewColumn Header="判定" Width="90" DisplayMemberBinding="{Binding Verdict}"/>
-                                        <GridViewColumn Header="Defender" Width="180" DisplayMemberBinding="{Binding DefenderResult}"/>
-                                        <GridViewColumn Header="时间" Width="130" DisplayMemberBinding="{Binding CreatedAt}"/>
-                                    </GridView>
-                                </ListView.View>
-                            </ListView>
-                        </DockPanel>
-                    </Border>
-                </Grid>
-
-                <!-- Settings -->
-                <ScrollViewer x:Name="SettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="防护模式" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="audit 只记录不拦截；block 会对 Desktop / Downloads / Temp 下的未知可执行文件执行门禁。" FontSize="12" Foreground="{StaticResource DimBrush}" Margin="0,0,0,10"/>
-                                <ComboBox x:Name="ModeCombo" Width="220" HorizontalAlignment="Left">
-                                    <ComboBoxItem Content="audit（只观察）" Tag="audit"/>
-                                    <ComboBoxItem Content="block（执行门禁）" Tag="block"/>
-                                </ComboBox>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="自动沙箱" Style="{StaticResource SectionTitle}"/>
-                                <CheckBox x:Name="AutoSandboxCheck" Content="未知文件自动投递 Sandboxie-Plus" Foreground="{StaticResource InkBrush}"/>
-                                <CheckBox x:Name="PreScanCheck" Content="入沙前先调用 Windows Defender 查杀" Foreground="{StaticResource InkBrush}" Margin="0,8,0,0"/>
-                                <TextBlock x:Name="EngineStatusText" Text="查杀引擎状态加载中…" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                <TextBlock Text="沙箱盒：C2H6O_Analysis（每次运行后自动清理）" FontSize="11" Foreground="{StaticResource DimBrush}" Margin="0,8,0,0"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="用户选择超时" Style="{StaticResource SectionTitle}"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="TimeoutBox" Width="80" Background="{StaticResource Panel2Brush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" Padding="8,6"/>
-                                    <TextBlock Text="秒（超时默认阻止）" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource DimBrush}" FontSize="12"/>
+                            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,12,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="StatEvents" Text="0" FontSize="19" FontWeight="SemiBold"/>
+                                    <TextBlock Text="事件总数" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
                                 </StackPanel>
-                            </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,12,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="StatBlocked" Text="0" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource BadBrush}"/>
+                                    <TextBlock Text="已阻断" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,12,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="StatPending" Text="0" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}"/>
+                                    <TextBlock Text="待裁决" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="3" Style="{StaticResource Card}" Padding="16,12">
+                                <StackPanel>
+                                    <TextBlock x:Name="StatQuarantine" Text="0" FontSize="19" FontWeight="SemiBold"/>
+                                    <TextBlock Text="隔离区" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="18,12">
+                                    <Grid>
+                                        <TextBlock Text="运行日志" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="最近事件（驱动上报）" Style="{StaticResource Caption}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="18,8,10,12">
+                                    <StackPanel>
+                                        <ItemsControl x:Name="LogList" ItemTemplate="{StaticResource LogLineTemplate}"/>
+                                        <TextBlock x:Name="LogEmpty" Text="还没有事件。驱动开始上报后，这里会滚动显示。" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DockPanel>
                         </Border>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource PrimaryButton}" Content="保存设置" Click="SaveSettings_Click"/>
-                            <TextBlock x:Name="SettingsStatus" Text="" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    </Grid>
+
+                    <!-- 扫描 -->
+                    <ScrollViewer x:Name="PageScan" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="扫描" FontSize="20" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ScanSubtitle" Text="等待策略服务状态…" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                    <Button Style="{StaticResource DangerButton}" Content="彻底清除" Margin="0,0,8,0" Click="Clean_Click"/>
+                                    <Button Style="{StaticResource PrimaryButton}" Content="快速查杀" Margin="0,0,8,0" Click="ScanAll_Click"/>
+                                    <Button Style="{StaticResource GhostButton}" Content="扫描文件" Click="ScanFile_Click"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="待裁决" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock x:Name="PendingSummary" Text="" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                    <ItemsControl x:Name="PendingList" ItemTemplate="{StaticResource PendingTemplate}"/>
+                                    <TextBlock x:Name="EmptyPending" Text="没有待裁决的文件。" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="隔离区" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock x:Name="QuarantineSummary" Text="" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                    <ItemsControl x:Name="QuarantineList" ItemTemplate="{StaticResource QuarantineTemplate}"/>
+                                    <TextBlock x:Name="EmptyQuarantine" Text="隔离区是空的。" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
+                    </ScrollViewer>
+
+                    <!-- 防护 -->
+                    <ScrollViewer x:Name="PageProtection" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="防护" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock Text="开关改的是策略服务的实际配置，切换即生效" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                            </StackPanel>
+
+                            <Border Style="{StaticResource Card}" Padding="6">
+                                <StackPanel>
+                                    <Grid Margin="14,12,14,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE72E;" Style="{StaticResource IconGlyph}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="执行门禁" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="未知可执行文件在启动前被拦下，等待裁决；关闭后只记录不拦截" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="2" x:Name="ModeToggle" Style="{StaticResource ToggleSwitch}" Tag="mode" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
+
+                                    <Grid Margin="14,12,14,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE71D;" Style="{StaticResource IconGlyph}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="自动沙箱" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="未知文件投递 Sandboxie-Plus 运行，行为结束后自动清理" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="2" x:Name="SandboxToggle" Style="{StaticResource ToggleSwitch}" Tag="sandbox" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
+
+                                    <Grid Margin="14,12,14,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE721;" Style="{StaticResource IconGlyph}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Defender 预扫" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="入沙前先调用 Windows Defender 查一次" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="2" x:Name="PreScanToggle" Style="{StaticResource ToggleSwitch}" Tag="prescan" Click="Toggle_Click" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource LineSoftBrush}" Margin="14,8"/>
+
+                                    <Grid Margin="14,12,14,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="44"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource Panel2Brush}" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE72E;" FontSize="16" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="驱动防护" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="由策略服务在开机时加载 minifilter，GUI 只读状态" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="2" x:Name="DriverChip" Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="10,4" VerticalAlignment="Center">
+                                            <TextBlock x:Name="DriverChipText" Text="未连接" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="策略服务断开时驱动会 fail-open；这段状态来自服务侧的实时字段。" Style="{StaticResource Caption}" Margin="4,10,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 工具 -->
+                    <ScrollViewer x:Name="PageTools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="工具" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock Text="隔离区、日志与清扫动作，都在本机完成" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                            </StackPanel>
+
+                            <Border Style="{StaticResource Card}" Padding="6">
+                                <StackPanel>
+                                    <Button Style="{StaticResource RowButton}" Click="OpenQuarantineDir_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE8B7;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="隔离区目录" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="在资源管理器里查看已隔离的样本" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource RowButton}" Click="OpenDataDir_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE8B7;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="数据目录" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="配置、日志与沙箱输出所在位置" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource RowButton}" Click="ExportLogs_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE74E;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="导出日志" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="把本次运行事件存成文本文件" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource RowButton}" Click="ScanFile_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE721;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="扫描单个文件" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="手动挑一个文件立即检查" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource RowButton}" Click="Clean_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource BadSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BadBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="一键消毒" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="删除 Defender 已确认的隔离样本" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource RowButton}" Click="OpenServiceLog_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentSoftBrush}" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE8A5;" Style="{StaticResource IconGlyph}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="服务日志" FontSize="13" FontWeight="SemiBold"/>
+                                                <TextBlock Text="用记事本打开 C:\C2H6O\data\service.log" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 设置 -->
+                    <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="设置" FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock Text="少量必须由你确认的参数" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                            </StackPanel>
+
+                            <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="裁决等待时间" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="弹窗等待人工选择的时间；超时按阻止处理" Style="{StaticResource Caption}" Margin="0,5,0,10"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="TimeoutBox" Width="72" Padding="8,6" VerticalContentAlignment="Center"
+                                                 Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"/>
+                                        <TextBlock Text="秒" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                        <Button Style="{StaticResource PrimaryButton}" Content="保存" Margin="16,0,0,0" Click="SaveSettings_Click"/>
+                                        <TextBlock x:Name="SettingsStatus" Text="" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}" Padding="18,16">
+                                <StackPanel>
+                                    <TextBlock Text="关于" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+                                    <TextBlock x:Name="AboutText" Text="正在读取版本…" Style="{StaticResource Caption}" TextWrapping="Wrap" LineHeight="22"/>
+                                    <TextBlock Text="回滚策略默认 Prompt：只有高置信勒索行为、多个蜜罐命中且存在可信快照时才会提示回滚，不会自动批量还原。" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Grid>
-    </Grid>
+    </Border>
 </Window>

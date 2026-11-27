@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace C2H6O.UI;
 
@@ -12,6 +15,7 @@ public partial class MainWindow : Window
     private bool _refreshing;
     private bool _promptOpen;
     private bool _settingsLoaded;
+    private DateTime _lastToggleAt = DateTime.MinValue;
     private StateDto? _lastState;
 
     public MainWindow()
@@ -21,10 +25,12 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await RefreshAsync();
         Loaded += async (_, _) =>
         {
-            SelectNav("dashboard");
+            SelectNav("home");
             await RefreshAsync();
             _timer.Start();
         };
+        StateChanged += (_, _) =>
+            RootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
         Closed += (_, _) => _timer.Stop();
     }
 
@@ -37,10 +43,7 @@ public partial class MainWindow : Window
             var resp = await _pipe.GetStateAsync();
             if (resp?.State == null)
             {
-                DriverStatusText.Text = "策略服务未连接";
-                DriverStatusText.Foreground = (Brush)FindResource("BadBrush");
-                TopStatusText.Text = "服务离线";
-                TopStatusText.Foreground = (Brush)FindResource("BadBrush");
+                ApplyOffline();
                 return;
             }
             _lastState = resp.State;
@@ -52,36 +55,85 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyOffline()
+    {
+        HeroTitle.Text = "策略服务未连接";
+        HeroTitle.Foreground = Bad();
+        HeroSubtitle.Text = "C2H6OAgent 没有响应命名管道，防护处于 fail-open 状态";
+        SetShield(BadSoft(), Bad(), false);
+        PillDriverText.Text = "驱动 未知";
+        PillDriverText.Foreground = Dim();
+        PillDriver.Background = Panel2();
+        ModePillText.Text = "服务离线";
+        ModePillText.Foreground = Bad();
+        ModePill.Background = BadSoft();
+        DriverChipText.Text = "未知";
+        DriverChipText.Foreground = Dim();
+        DriverChip.Background = Panel2();
+        ScanSubtitle.Text = "策略服务离线";
+        LogEmpty.Text = "策略服务未连接，无法读取事件。";
+        LogEmpty.Visibility = Visibility.Visible;
+    }
+
     private void ApplyState(StateDto s)
     {
-        DriverStatusText.Text = s.DriverConnected ? "已连接" : "未连接";
-        DriverStatusText.Foreground = (Brush)FindResource(s.DriverConnected ? "AccentBrush" : "BadBrush");
-        VersionText.Text = "v" + s.Version;
+        bool healthy = s.DriverConnected;
+        HeroTitle.Text = healthy ? "此设备已受防护" : "防护未完全就绪";
+        HeroTitle.Foreground = healthy ? Ink() : Warn();
+        HeroSubtitle.Text = healthy
+            ? "驱动事件端口在线，未知程序会在启动前被拦下"
+            : "策略服务在线，但驱动没有连上事件端口";
+        SetShield(healthy ? AccentSoft() : WarnSoft(), healthy ? Accent() : Warn(), healthy);
 
-        TopStatusText.Text = s.Mode == "block" ? "block 模式" : "audit 模式";
-        TopStatusText.Foreground = (Brush)FindResource(s.Mode == "block" ? "AccentBrush" : "WarnBrush");
+        PillDriverText.Text = s.DriverConnected ? "驱动 已连接" : "驱动 未连接";
+        PillDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
+        PillDriver.Background = s.DriverConnected ? AccentSoft() : BadSoft();
+        PillEngineText.Text = s.DefenderAvailable ? "Defender 可用" : "Defender 不可用";
+        PillEngineText.Foreground = s.DefenderAvailable ? Ink() : Warn();
+        PillSigText.Text = string.IsNullOrEmpty(s.SignatureVersion) ? "签名 —" : "签名 " + s.SignatureVersion;
 
-        CardDriver.Text = s.DriverConnected ? "在线" : "离线";
-        CardMode.Text = s.Mode;
-        CardEvents.Text = s.Stats.TotalEvents.ToString("N0");
-        CardBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
-        CardPending.Text = s.Stats.PendingCount.ToString();
-        CardQuarantine.Text = s.Stats.QuarantineCount.ToString();
-        CardSandboxRuns.Text = s.Stats.SandboxRuns.ToString();
+        ModePillText.Text = s.Mode == "block" ? "block 模式" : "audit 模式";
+        ModePillText.Foreground = s.Mode == "block" ? Accent() : Warn();
+        ModePill.Background = s.Mode == "block" ? AccentSoft() : WarnSoft();
 
-        string engine = s.DefenderAvailable ? "Windows Defender 可用" : "Windows Defender 不可用";
-        EngineStatusText.Text = $"{engine} · 内置引擎 {s.SignatureVersion}";
-        EngineStatusText.Foreground = (Brush)FindResource(s.DefenderAvailable ? "AccentBrush" : "WarnBrush");
+        StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
+        StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
+        StatPending.Text = s.Stats.PendingCount.ToString();
+        StatQuarantine.Text = s.Stats.QuarantineCount.ToString();
 
-        RecentList.ItemsSource = s.Recent;
+        var lines = new List<string>();
+        foreach (var ev in s.Recent)
+        {
+            string flag = ev.Blocked ? "BLOCK" : "INFO ";
+            string path = ev.Path.Length > 64 ? "…" + ev.Path.Substring(ev.Path.Length - 63) : ev.Path;
+            lines.Add($"[{ev.Time:HH:mm:ss}] | {flag} | {ev.Kind,-12} | {ev.Subject} | {path}");
+        }
+        LogList.ItemsSource = lines;
+        LogEmpty.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        PendingSummary.Text = s.Pending.Count == 0 ? "" : $"{s.Pending.Count} 个文件等待处理";
         PendingList.ItemsSource = s.Pending;
         EmptyPending.Visibility = s.Pending.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        QuarantineSummary.Text = s.Quarantine.Count == 0 ? "" : $"{s.Quarantine.Count} 个样本";
         QuarantineList.ItemsSource = s.Quarantine;
+        EmptyQuarantine.Visibility = s.Quarantine.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ScanSubtitle.Text = $"{s.Pending.Count} 个待裁决 · {s.Quarantine.Count} 个已隔离 · 模式 {s.Mode}";
+
+        DriverChipText.Text = s.DriverConnected ? "已连接" : "未连接";
+        DriverChipText.Foreground = s.DriverConnected ? Accent() : Bad();
+        DriverChip.Background = s.DriverConnected ? AccentSoft() : BadSoft();
+
+        AboutText.Text =
+            $"版本 {s.Version}（C2H6O.UI）\n" +
+            "策略服务 C2H6OAgent（LocalSystem）· 驱动服务 C2H6O（FSFilter, Altitude 321000）\n" +
+            "控制管道 \\\\.\\pipe\\C2H6OControl · 数据目录 C:\\C2H6O";
+
         if (!_settingsLoaded)
         {
-            SyncSettings(s);
+            TimeoutBox.Text = s.PromptTimeoutSeconds.ToString();
             _settingsLoaded = true;
         }
+        SyncToggles(s);
 
         if (!_promptOpen)
         {
@@ -100,6 +152,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SyncToggles(StateDto s)
+    {
+        if ((DateTime.UtcNow - _lastToggleAt).TotalSeconds < 3) return;
+        ModeToggle.IsChecked = s.Mode == "block";
+        SandboxToggle.IsChecked = s.AutoSandbox;
+        PreScanToggle.IsChecked = s.PreScanWithDefender;
+    }
+
+    private void SetShield(Brush fill, Brush stroke, bool showCheck = true)
+    {
+        ShieldFill.Fill = fill;
+        ShieldStroke.Stroke = stroke;
+        ShieldCheck.Stroke = stroke;
+        ShieldCheck.Visibility = showCheck ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string tag) SelectNav(tag);
@@ -107,35 +175,26 @@ public partial class MainWindow : Window
 
     private void SelectNav(string tag)
     {
-        DashboardPanel.Visibility = tag == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
-        PendingPanel.Visibility = tag == "pending" ? Visibility.Visible : Visibility.Collapsed;
-        QuarantinePanel.Visibility = tag == "quarantine" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPanel.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        PageHome.Visibility = tag == "home" ? Visibility.Visible : Visibility.Collapsed;
+        PageScan.Visibility = tag == "scan" ? Visibility.Visible : Visibility.Collapsed;
+        PageProtection.Visibility = tag == "protection" ? Visibility.Visible : Visibility.Collapsed;
+        PageTools.Visibility = tag == "tools" ? Visibility.Visible : Visibility.Collapsed;
+        PageSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
-        PageTitle.Text = tag switch
-        {
-            "pending" => "待处理",
-            "quarantine" => "隔离区",
-            "settings" => "设置",
-            _ => "总览"
-        };
-        PageSubtitle.Text = tag switch
-        {
-            "pending" => "未知文件 · 沙箱行为 · 人工裁决",
-            "quarantine" => "危险样本已移出原路径",
-            "settings" => "模式、沙箱与超时策略",
-            _ => "文件执行门禁 · 自动沙箱 · 行为判定"
-        };
-
-        foreach (var btn in new[] { NavDashboard, NavPending, NavQuarantine, NavSettings })
+        foreach (var btn in new[] { NavHome, NavScan, NavProtection, NavTools, NavSettings })
         {
             bool selected = (btn.Tag as string) == tag;
-            btn.Background = selected ? (Brush)FindResource("PanelBrush") : Brushes.Transparent;
-            btn.Foreground = selected ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("DimBrush");
+            btn.Background = selected ? AccentSoft() : Brushes.Transparent;
+            btn.Foreground = selected ? Accent() : Faint();
         }
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Max_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     private async void ScanAll_Click(object sender, RoutedEventArgs e)
     {
@@ -145,6 +204,21 @@ public partial class MainWindow : Window
         else
             MessageBox.Show(this, "已开始查杀 Desktop / Downloads / Temp 下的可执行文件。", "C2H6O",
                 MessageBoxButton.OK, MessageBoxImage.Information);
+        await RefreshAsync();
+    }
+
+    private async void ScanFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择要查杀的文件",
+            Filter = "可执行文件|*.exe;*.dll;*.scr;*.com;*.pif;*.bat;*.ps1;*.vbs;*.js|所有文件|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_path", Path = dialog.FileName });
+        if (resp?.Ok == false)
+            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshAsync();
     }
 
     private async void Clean_Click(object sender, RoutedEventArgs e)
@@ -155,36 +229,60 @@ public partial class MainWindow : Window
         var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "clean_quarantine" });
         if (resp?.Ok == false)
             MessageBox.Show(this, resp.Error ?? "消毒启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        await RefreshAsync();
     }
 
-    private async void ScanQuarantine_Click(object sender, RoutedEventArgs e)
+    private async void Toggle_Click(object sender, RoutedEventArgs e)
     {
-        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_quarantine" });
-        if (resp?.Ok == false)
-            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
-
-    private async void CleanQuarantine_Click(object sender, RoutedEventArgs e)
-    {
-        var result = MessageBox.Show(this, "彻底删除隔离区中 Defender 判定为威胁的样本？", "彻底清除",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (result != MessageBoxResult.Yes) return;
-        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "clean_quarantine" });
-        if (resp?.Ok == false)
-            MessageBox.Show(this, resp.Error ?? "清除启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
-
-    private async void SelectFileScan_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        if (sender is not ToggleButton t || t.Tag is not string tag) return;
+        _lastToggleAt = DateTime.UtcNow;
+        PipeResponse? resp;
+        if (tag == "mode")
         {
-            Title = "选择要查杀的文件",
-            Filter = "可执行文件|*.exe;*.dll;*.scr;*.com;*.pif;*.bat;*.ps1;*.vbs;*.js|所有文件|*.*"
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "scan_path", Path = dialog.FileName });
+            resp = await _pipe.SendAsync(new PipeRequest { Cmd = "set_mode", Mode = t.IsChecked == true ? "block" : "audit" });
+        }
+        else
+        {
+            string setting = tag == "sandbox" ? "auto_sandbox" : "prescan_defender";
+            resp = await _pipe.SendAsync(new PipeRequest
+            {
+                Cmd = "set_setting",
+                Setting = setting,
+                Value = t.IsChecked == true ? "true" : "false"
+            });
+        }
         if (resp?.Ok == false)
-            MessageBox.Show(this, resp.Error ?? "扫描启动失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        {
+            MessageBox.Show(this, resp.Error ?? "设置失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _lastToggleAt = DateTime.MinValue;
+        }
+        await RefreshAsync();
+    }
+
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(TimeoutBox.Text, out int timeout) || timeout < 5 || timeout > 600)
+        {
+            SettingsStatus.Text = "请输入 5–600 之间的秒数";
+            SettingsStatus.Foreground = Bad();
+            return;
+        }
+        var resp = await _pipe.SendAsync(new PipeRequest
+        {
+            Cmd = "set_setting",
+            Setting = "prompt_timeout",
+            Value = timeout.ToString()
+        });
+        if (resp?.Ok == false)
+        {
+            SettingsStatus.Text = resp.Error ?? "设置失败";
+            SettingsStatus.Foreground = Bad();
+        }
+        else
+        {
+            SettingsStatus.Text = "已保存";
+            SettingsStatus.Foreground = Accent();
+        }
     }
 
     private async void Block_Click(object sender, RoutedEventArgs e) => await Decide(sender, "block");
@@ -197,10 +295,10 @@ public partial class MainWindow : Window
         if (sender is not Button b || b.CommandParameter is not string id) return;
         if (decision == "allow_always")
         {
-            var result = MessageBox.Show(this,
+            var confirm = MessageBox.Show(this,
                 "始终允许会按当前 SHA-256 放行该文件，文件内容变化后重新判定。确定继续？",
                 "确认放行", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result != MessageBoxResult.Yes) return;
+            if (confirm != MessageBoxResult.Yes) return;
         }
         var resp = await _pipe.DecideAsync(id, decision);
         if (resp?.Ok == false)
@@ -208,64 +306,79 @@ public partial class MainWindow : Window
         await RefreshAsync();
     }
 
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    private async void ExportLogs_Click(object sender, RoutedEventArgs e)
     {
-        if (ModeCombo.SelectedItem is not ComboBoxItem modeItem) return;
-        string mode = modeItem.Tag as string ?? "audit";
-        var modeResp = await _pipe.SendAsync(new PipeRequest { Cmd = "set_mode", Mode = mode });
-        if (modeResp?.Ok == false)
+        var dialog = new SaveFileDialog
         {
-            SettingsStatus.Text = modeResp.Error ?? "模式设置失败";
-            SettingsStatus.Foreground = (Brush)FindResource("BadBrush");
+            Title = "导出日志",
+            FileName = $"c2h6o-log-{DateTime.Now:yyyyMMdd-HHmm}.txt",
+            Filter = "文本文件|*.txt|日志文件|*.log"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("C2H6O Security 运行日志");
+        sb.AppendLine($"导出时间 {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        if (_lastState != null)
+        {
+            sb.AppendLine($"版本 {_lastState.Version} · 模式 {_lastState.Mode} · 驱动 {(_lastState.DriverConnected ? "已连接" : "未连接")} · 签名 {_lastState.SignatureVersion}");
+        }
+        sb.AppendLine(new string('-', 72));
+        foreach (var ev in _lastState?.Recent ?? new List<RecentDto>())
+        {
+            sb.AppendLine($"[{ev.Time:yyyy-MM-dd HH:mm:ss}] | {(ev.Blocked ? "BLOCK" : "INFO ")} | {ev.Kind} | {ev.Subject} | {ev.Path}");
+        }
+        try
+        {
+            System.IO.File.WriteAllText(dialog.FileName, sb.ToString(), System.Text.Encoding.UTF8);
+            MessageBox.Show(this, "已导出到 " + dialog.FileName, "C2H6O", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "导出失败：" + ex.Message, "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenQuarantineDir_Click(object sender, RoutedEventArgs e) => OpenFolder(@"C:\C2H6O\quarantine");
+
+    private void OpenDataDir_Click(object sender, RoutedEventArgs e) => OpenFolder(@"C:\C2H6O\data");
+
+    private void OpenServiceLog_Click(object sender, RoutedEventArgs e)
+    {
+        string path = @"C:\C2H6O\data\service.log";
+        if (!System.IO.File.Exists(path))
+        {
+            MessageBox.Show(this, "还没有 service.log，策略服务可能尚未运行过。", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-
-        var autoResp = await _pipe.SendAsync(new PipeRequest
+        try { Process.Start("notepad.exe", path); }
+        catch (Exception ex)
         {
-            Cmd = "set_setting",
-            Setting = "auto_sandbox",
-            Value = AutoSandboxCheck.IsChecked == true ? "true" : "false"
-        });
-        var preScanResp = await _pipe.SendAsync(new PipeRequest
-        {
-            Cmd = "set_setting",
-            Setting = "prescan_defender",
-            Value = PreScanCheck.IsChecked == true ? "true" : "false"
-        });
-        int timeout;
-        if (!int.TryParse(TimeoutBox.Text, out timeout)) timeout = 30;
-        var timeoutResp = await _pipe.SendAsync(new PipeRequest
-        {
-            Cmd = "set_setting",
-            Setting = "prompt_timeout",
-            Value = timeout.ToString()
-        });
-
-        if (autoResp?.Ok == false || preScanResp?.Ok == false || timeoutResp?.Ok == false)
-        {
-            SettingsStatus.Text = autoResp?.Error ?? preScanResp?.Error ?? timeoutResp?.Error ?? "设置失败";
-            SettingsStatus.Foreground = (Brush)FindResource("BadBrush");
+            MessageBox.Show(this, "打开失败：" + ex.Message, "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        else
-        {
-            SettingsStatus.Text = "已保存";
-            SettingsStatus.Foreground = (Brush)FindResource("AccentBrush");
-        }
-        await RefreshAsync();
     }
 
-    public void SyncSettings(StateDto s)
+    private void OpenFolder(string path)
     {
-        foreach (ComboBoxItem item in ModeCombo.Items)
+        try
         {
-            if ((item.Tag as string) == s.Mode)
-            {
-                ModeCombo.SelectedItem = item;
-                break;
-            }
+            System.IO.Directory.CreateDirectory(path);
+            Process.Start("explorer.exe", path);
         }
-        AutoSandboxCheck.IsChecked = s.AutoSandbox;
-        PreScanCheck.IsChecked = s.PreScanWithDefender;
-        TimeoutBox.Text = s.PromptTimeoutSeconds.ToString();
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "打开失败：" + ex.Message, "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
+
+    private Brush Accent() => (Brush)FindResource("AccentBrush");
+    private Brush AccentSoft() => (Brush)FindResource("AccentSoftBrush");
+    private Brush Ink() => (Brush)FindResource("InkBrush");
+    private Brush Dim() => (Brush)FindResource("DimBrush");
+    private Brush Faint() => (Brush)FindResource("FaintBrush");
+    private Brush Panel2() => (Brush)FindResource("Panel2Brush");
+    private Brush Warn() => (Brush)FindResource("WarnBrush");
+    private Brush WarnSoft() => (Brush)FindResource("WarnSoftBrush");
+    private Brush Bad() => (Brush)FindResource("BadBrush");
+    private Brush BadSoft() => (Brush)FindResource("BadSoftBrush");
 }
