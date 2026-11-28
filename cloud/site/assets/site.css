@@ -173,3 +173,18 @@ footer{background:var(--bg-soft);border-top:1px solid var(--line);padding:44px 0
   section.pad{padding:50px 0}
   .cta-band{padding:22px}
 }
+
+/* ---- 服务状态条：常驻在导航下方，对应 PYAS 那个橙点位置 ---- */
+.statusline{background:var(--panel);border-bottom:1px solid var(--line);font-size:12.5px}
+.statusline[data-state="warn"]{background:#fffbf0;border-bottom-color:#fdeccd}
+.statusline[data-state="err"]{background:#fef5f4;border-bottom-color:#fbd9d4}
+.statusline .wrap{display:flex;align-items:center;gap:9px;height:38px}
+.statusline .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.statusline[data-state="warn"] .dot{background:#f79009;box-shadow:0 0 0 4px rgba(247,144,9,.14)}
+.statusline[data-state="err"] .dot{background:var(--danger);box-shadow:0 0 0 4px rgba(217,45,32,.12)}
+.statusline b{font-weight:600;color:var(--text);white-space:nowrap}
+.statusline[data-state="warn"] b{color:#b54708}
+.statusline[data-state="err"] b{color:var(--danger)}
+.statusline .svc-d{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusline .svc-time{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.statusline .svc-time.hide{display:none}

@@ -11,6 +11,15 @@
   <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
 </div></header>
 
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
 <div class="wrap" style="padding-top:64px">
   <div class="eyebrow">INTERFACE</div>
   <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">三屏就够用</h1>
@@ -105,4 +114,5 @@
 </div></section>
 
 <footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="/changelog.html">更新日志 →</a></div></div></footer>
+<script src="/assets/status.js" defer></script>
 </body></html>
