@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>能力 · C2H6O</title>
+<meta name="description" content="C2H6O 的六层防护、判定链路、沙箱复核与回滚设计。">
+<link rel="stylesheet" href="/assets/site.css">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a class="on" href="/features.html">能力</a><a href="/console.html">界面</a><a href="/docs.html">文档</a><a href="/changelog.html">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
+</div></header>
+
+<div class="wrap" style="padding-top:64px">
+  <div class="eyebrow">CAPABILITIES</div>
+  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">防护是分层做出来的</h1>
+  <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">下面这些不是功能清单，是每条链路上真跑起来的逻辑：谁在什么时机介入、拿到什么证据、失败时怎么退。</p>
+</div>
+
+<section class="pad"><div class="wrap">
+  <div class="split">
+    <div>
+      <div class="eyebrow">01 · EXECUTION GATE</div>
+      <h2 style="margin-top:10px">进程执行门禁</h2>
+      <p style="color:var(--muted);margin-top:12px">驱动在进程创建回调里拿到映像路径，先算哈希、查策略，命中可疑则挂起线程等待服务端判定，超时按配置动作处理（默认放行并记录）。</p>
+      <div class="bullets">
+        <div class="bullet"><span class="b"></span><p><b>挂起而不是杀进程</b>：给判定留出时间窗，避免"先杀了再说"造成的不可恢复。</p></div>
+        <div class="bullet"><span class="b"></span><p><b>链式启动看父进程</b>：Office 拉 cmd、浏览器拉 Powershell 这类链，父进程信息参与打分。</p></div>
+        <div class="bullet"><span class="b"></span><p><b>审计模式</b>：只记录不阻断，适合先在客户机上跑一周看误报。</p></div>
+      </div>
+    </div>
+    <div class="window"><div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">策略服务日志</div></div>
+      <pre style="margin:0;border:0;border-radius:0;background:#0c1017">[23:41:07] gate: image=powershell.exe pid=9184
+[23:41:07] gate: parent=WINWORD.EXE score=+12 chain
+[23:41:07] scan: rules=1 ml=81 pe=0 cloud=malicious
+[23:41:07] fuse: block/94 evidence=5
+[23:41:07] action: terminate + quarantine</pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">02 · DETECTION</div>
+  <h2 style="margin-top:10px">四路本地证据 + 一路云端</h2>
+  <div class="grid g3" style="margin-top:26px">
+    <div class="card"><h3>规则</h3><p>YARA 子集：字符串、十六进制、PE 节特征。每条规则带 severity，high 才可能走到阻断档。</p><div class="meta">eicar · powershell_encoded · ransom_note</div></div>
+    <div class="card"><h3>模型</h3><p>PE 结构特征（熵、节表、导入表、叠加数据、可写可执行段）喂给轻量模型，输出 0–100 风险分。</p><div class="meta">本地推理 · 不出网</div></div>
+    <div class="card"><h3>结构</h3><p>不依赖模型的结构检查：异常节名、入口点落在数据段、UPX 叠加等直接给分。</p><div class="meta">peScore</div></div>
+    <div class="card"><h3>云端哈希库</h3><p>已知样本直接返回判定；未收录返回 <code class="inline">known:false</code>，不参与打分。</p><div class="meta">/v1/lookup</div></div>
+    <div class="card"><h3>发布者信任</h3><p>Authenticode 链验证 + 已知发布者名单；可信签名会把高危规则降级到沙箱。</p><div class="meta">TrustStore</div></div>
+    <div class="card"><h3>良好缓存</h3><p>用户明确放行过的哈希进入已知良好缓存，下次直接放行，避免反复打扰。</p><div class="meta">GoodCache</div></div>
+  </div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="split">
+    <div class="window"><div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">沙箱复核</div></div>
+      <pre style="margin:0;border:0;border-radius:0;background:#0c1017">sandbox: box=C2H6O_Analysis timeout=60s
+spawn: 3 processes (cmd → certutil → powershell)
+net:  2 dns hits (cdn.example, paste.example)
+reg:  HKCU\Software\...\Run 写入
+file: %TEMP%\svc.exe 落地 (sha256 mismatch)
+verdict: malicious · 证据链闭合</pre>
+    </div>
+    <div>
+      <div class="eyebrow">03 · SANDBOX</div>
+      <h2 style="margin-top:10px">拿不准就跑一遍</h2>
+      <p style="color:var(--muted);margin-top:12px">高规则分但模型不认同、或已签名却命中高危规则时，不直接阻断，先在 Sandboxie 里跑行为。沙箱结果回到判定链，作为最后一路证据。</p>
+      <div class="bullets">
+        <div class="bullet"><span class="b"></span><p><b>只跑一次</b>：同一哈希短期内不重复入沙箱，结果缓存。</p></div>
+        <div class="bullet"><span class="b"></span><p><b>超时即放弃</b>：沙箱挂了不拖住用户，退回"记录"档。</p></div>
+        <div class="bullet"><span class="b"></span><p><b>不联网放行</b>：沙箱内默认切断外联，避免样本回连 C2 暴露环境。</p></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">04 · UPDATE CHAIN</div>
+  <h2 style="margin-top:10px">规则更新：签名、验签、再替换</h2>
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card"><h3>打包机</h3><p>扫规则目录生成 <code class="inline">manifest.json</code>（文件名 + sha256 + size + version），用离线 P-256 私钥签 DER，产出 <code class="inline">manifest.json.sig</code>。版本号由 CI 按日期与运行号自动生成。</p></div>
+    <div class="card"><h3>客户端</h3><p>拉清单 → <code class="inline">ECDsa.VerifyData(manifest, sig, SHA256)</code> → 通过才按 ETag 增量下载分片 → 落地后二次校验哈希。</p></div>
+  </div>
+  <p style="color:var(--dim);font-size:12.5px;margin-top:16px">验签失败不是"重试一下"，是直接拒绝更新并写事件——否则等于给攻击者开了一个远程写规则的入口。</p>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="eyebrow">05 · FAILURE MODES</div>
+  <h2 style="margin-top:10px">出错时怎么退</h2>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card"><h3>云端不通</h3><p>按"无意见"处理，本地判定不变；连续失败只记日志，不降级防护、不弹窗骚扰。</p></div>
+    <div class="card"><h3>驱动异常</h3><p>服务降级为纯用户态监控，控制台显示"驱动离线"，同时保留事件采集。</p></div>
+    <div class="card"><h3>判定错了</h3><p>隔离区可恢复原文件；策略支持回退到上一版；误报哈希可加入良好缓存。</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
+</body></html>
