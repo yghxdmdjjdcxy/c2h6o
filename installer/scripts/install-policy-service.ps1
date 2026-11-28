@@ -46,9 +46,16 @@ try {
 
 $binPath = '"' + $serviceExe + '" --service'
 Write-Log "creating service $serviceName"
-$createOutput = & sc.exe create $serviceName binPath= $binPath start= auto DisplayName= $displayName obj= LocalSystem 2>&1
-Write-Log ($createOutput | Out-String)
-if ($LASTEXITCODE -ne 0) { throw "sc create failed: $createOutput" }
+# sc.exe re-parses its command line, so a PowerShell-quoted binPath loses the
+# quotes around the exe path. New-Service writes BinaryPathName verbatim.
+try {
+    New-Service -Name $serviceName -BinaryPathName $binPath -StartupType Automatic -DisplayName $displayName | Out-Null
+    Write-Log "service created via New-Service"
+} catch {
+    Write-Log ("New-Service failed: " + $_.Exception.Message)
+}
+$created = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if (-not $created) { throw "service $serviceName was not created" }
 
 & sc.exe description $serviceName 'C2H6O real-time protection policy engine; starts with Windows.' 2>&1 | Out-Null
 & sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 2>&1 | Out-Null

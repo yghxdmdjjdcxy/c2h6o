@@ -95,12 +95,15 @@ public sealed class NamedPipeServer : IDisposable
                     return;
 
                 PipeResponse response;
+                var started = Environment.TickCount64;
                 try
                 {
                     var req = JsonSerializer.Deserialize<PipeRequest>(line, JsonOptions);
+                    DriverClient.Log($"pipe request cmd={req?.Cmd ?? "(null)"}");
                     response = req == null
                         ? new PipeResponse { Ok = false, Error = "empty request" }
                         : _engine.Handle(req);
+                    DriverClient.Log($"pipe request cmd={req?.Cmd} done in {Environment.TickCount64 - started}ms");
                 }
                 catch (Exception ex)
                 {
