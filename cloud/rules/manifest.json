@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "version": "2026.11.28",
+  "generatedAt": 1795874659,
+  "files": [
+    {
+      "name": "eicar.yar",
+      "sha256": "12434e54f13d182951c74573cf5cd4b3207fd5421810cab307a5ca1a871709fa",
+      "size": 276
+    },
+    {
+      "name": "powershell_encoded.yar",
+      "sha256": "10f739e9990b1664e0b4d7723b5d188be5cd0c874d9dffda07df9bb7b4ce3654",
+      "size": 372
+    },
+    {
+      "name": "ransom_note.yar",
+      "sha256": "9a3f7389cb24fad23e8105fdadb297cc67ff62799bf1be1d87cbfcbdeef81ea5",
+      "size": 403
+    }
+  ]
+}
