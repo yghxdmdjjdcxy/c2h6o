@@ -1,0 +1,5 @@
+[Unit]
+Description=C2H6O health probe
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/c2h6o-health.sh

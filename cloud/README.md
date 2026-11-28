@@ -90,3 +90,47 @@ worker 把 YARA 命中按 `severity` 映射到客户端 `RiskFusion` 的四档�
 - 样本原文默认长期留在 `/data/samples/<前两位>/<sha>.bin`，按 70G 盘算大约能放 8 万个 500KB 样本；到 80% 就该加盘或改成 7 天保留。
 - `samples` 表只存哈希和判定，删原文不影响查历史。
 - 规则包与 manifest 每天异地备份一份，别和数据库放同一块盘。
+
+## 双入口：域名 + IP 直连（2026-11-28 起）
+
+`ccwu.cc` 在部分家宽线路上会被按 Host/SNI 重置（实测同一 IP 换 Host 立刻恢复），所以服务端同时挂了两套证书：
+
+| 入口 | 证书 | 用途 |
+| --- | --- | --- |
+| `https://c2h6o-antivirus.ccwu.cc` | Let's Encrypt，2027-02-26 自动续期 | 能给外部用的公网入口 |
+| `https://154.219.110.51` | 自签（IP SAN，2029-11-27 到期，`/etc/c2h6o/tls/ip.crt`） | 客户端走**证书指纹钉死**的备用通道 |
+
+41 号 nginx 配置里 IP 走 `default_server`，不挑 SNI；HTTP 80 一律 301 到 `https://$host$request_uri`。
+
+IP 通道的钉死参数（客户端硬编码，不许从服务器下发）：
+
+```text
+SHA-256 指纹：80382315C470B0BD21D7F77F580D35D0480FE0EB85168EC36A56140DC8F9CD2E
+SPKI pin   ：+wlhkWa/7fanA0bO8ij2e2oghacDqKvlxGLiay20+vg=
+```
+
+C# 写法（只认指纹，不走系统 CA）：
+
+```csharp
+var handler = new HttpClientHandler
+{
+    ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+        cert is not null &&
+        Convert.ToHexString(SHA256.HashData(cert.GetRawCertData()))
+               .Equals(PINNED_SHA256, StringComparison.OrdinalIgnoreCase)
+};
+```
+
+自签证书 2029 年到期前必须换，换的时候客户端指纹要同步发版——这是这条通道唯一的运维成本。
+
+## 运维定时器（systemd）
+
+| 单元 | 时间 | 干什么 |
+| --- | --- | --- |
+| `c2h6o-backup.timer` | 每天 03:30 | `pg_dump` + `/data/rules` 打包到 `/var/backups/c2h6o`，保留 14 天 |
+| `c2h6o-purge.timer` | 每周日 04:00 | 删 `/data/samples` 里 45 天未动的原文（DB 行保留，默认值可用 `C2H6O_SAMPLE_DAYS` 改） |
+| `c2h6o-health.timer` | 每 5 分钟 | 探 `/healthz`，失败写 `/var/log/c2h6o-health.log` |
+
+配套：`fail2ban` 已启用（`backend=polling`，绕开 systemd socket 那个坑），sshd 5 次失败封 1 小时；journald 上限 300M；`/v1/samples` 走 `limit_req` 20r/s + burst 10。
+
+脚本与单元文件都在 `cloud/deploy/ops/`，改完 `systemctl daemon-reload` 即可。

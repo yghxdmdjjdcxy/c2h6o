@@ -1,0 +1,5 @@
+[Unit]
+Description=C2H6O sample purge
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/c2h6o-purge.py

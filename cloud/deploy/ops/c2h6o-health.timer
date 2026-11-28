@@ -1,0 +1,7 @@
+[Unit]
+Description=C2H6O health probe every 5min
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
