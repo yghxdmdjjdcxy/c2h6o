@@ -13,6 +13,11 @@ public sealed class ServiceConfig
     public bool MlEnabled { get; set; } = true;
     public bool RuleEngineEnabled { get; set; } = true;
     public string SandboxBox { get; set; } = "C2H6O_Analysis";
+    // 云查：默认关，config.json 里打开并填好 token 才生效
+    public bool CloudLookupEnabled { get; set; }
+    public string CloudBaseUrl { get; set; } = "https://154.219.110.51";
+    public string CloudToken { get; set; } = "";
+    public int CloudTimeoutMs { get; set; } = 2500;
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
     public List<string> AllowPaths { get; set; } = new();

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
 
@@ -13,6 +14,7 @@ public sealed class ConfigStore
     {
         Directory.CreateDirectory(DataDir);
         _config = Load();
+        ApplyCloud(_config);
     }
 
     public ServiceConfig Current
@@ -26,6 +28,7 @@ public sealed class ConfigStore
         {
             mutate(_config);
             Save(_config);
+            ApplyCloud(_config);
         }
     }
 
@@ -53,6 +56,9 @@ public sealed class ConfigStore
         cfg.PromptTimeoutSeconds = Math.Clamp(cfg.PromptTimeoutSeconds, 5, 300);
         cfg.SandboxTimeoutSeconds = Math.Clamp(cfg.SandboxTimeoutSeconds, 10, 600);
         if (string.IsNullOrWhiteSpace(cfg.SandboxBox)) cfg.SandboxBox = "C2H6O_Analysis";
+        if (string.IsNullOrWhiteSpace(cfg.CloudBaseUrl)) cfg.CloudBaseUrl = "https://154.219.110.51";
+        cfg.CloudToken ??= "";
+        cfg.CloudTimeoutMs = Math.Clamp(cfg.CloudTimeoutMs <= 0 ? 2500 : cfg.CloudTimeoutMs, 500, 10000);
         cfg.AllowHashes ??= new List<string>();
         cfg.DenyHashes ??= new List<string>();
         cfg.AllowPaths ??= new List<string>();
@@ -76,6 +82,9 @@ public sealed class ConfigStore
         }
     }
 
+    private static void ApplyCloud(ServiceConfig c) =>
+        CloudLookup.Configure(c.CloudLookupEnabled, c.CloudBaseUrl, c.CloudToken, c.CloudTimeoutMs);
+
     private static ServiceConfig Clone(ServiceConfig c) =>
         new()
         {
@@ -87,6 +96,10 @@ public sealed class ConfigStore
             MlEnabled = c.MlEnabled,
             RuleEngineEnabled = c.RuleEngineEnabled,
             SandboxBox = c.SandboxBox,
+            CloudLookupEnabled = c.CloudLookupEnabled,
+            CloudBaseUrl = c.CloudBaseUrl,
+            CloudToken = c.CloudToken,
+            CloudTimeoutMs = c.CloudTimeoutMs,
             AllowHashes = new List<string>(c.AllowHashes),
             DenyHashes = new List<string>(c.DenyHashes),
             AllowPaths = new List<string>(c.AllowPaths)

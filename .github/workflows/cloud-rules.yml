@@ -1,0 +1,79 @@
+name: cloud-rules
+
+on:
+  push:
+    paths:
+      - 'cloud/rules/**'
+      - 'cloud/tools/make-manifest.py'
+      - 'cloud/tools/sign-manifest.sh'
+      - '.github/workflows/cloud-rules.yml'
+  schedule:
+    - cron: '30 1 * * *'      # 每天 09:30 CST，自动滚一版
+  workflow_dispatch:
+
+concurrency:
+  group: cloud-rules
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: 打包 + 签名 + 验签
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 版本号自动生成（UTC 日期 + 运行号，天然单调递增）
+        run: |
+          VERSION="$(date -u +%Y.%m.%d).r${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "规则版本：$VERSION"
+
+      - name: 生成 manifest
+        run: python3 cloud/tools/make-manifest.py cloud/rules --version "$VERSION"
+
+      - name: 写入签名私钥
+        env:
+          RULES_KEY: ${{ secrets.C2H6O_RULES_KEY }}
+        run: |
+          if [ -z "$RULES_KEY" ]; then
+            echo "::error::仓库 Secret C2H6O_RULES_KEY 未配置（P-256 私钥 PEM），拒绝发布未签名规则包"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$RULES_KEY" > /tmp/rules-private.pem
+
+      - name: 签名
+        run: RULES_KEY=/tmp/rules-private.pem bash cloud/tools/sign-manifest.sh cloud/rules
+
+      - name: 用公钥验签（签坏了就不许往下走）
+        run: |
+          openssl dgst -sha256 -verify cloud/tools/rules-public.pem \
+            -signature <(base64 -d cloud/rules/manifest.json.sig) \
+            cloud/rules/manifest.json
+          echo "验签通过：$(python3 -c "import json;print(json.load(open('cloud/rules/manifest.json'))['version'])")"
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-${{ env.VERSION }}
+          path: |
+            cloud/rules/manifest.json
+            cloud/rules/manifest.json.sig
+          retention-days: 30
+
+      - name: 推到 VPS（没配 DEPLOY_KEY 就跳过）
+        env:
+          DEPLOY_KEY: ${{ secrets.C2H6O_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "跳过部署：未配置 C2H6O_DEPLOY_KEY"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > /tmp/deploy_key
+          for f in manifest.json manifest.json.sig; do
+            scp -q -i /tmp/deploy_key -o StrictHostKeyChecking=accept-new \
+              "cloud/rules/$f" "root@154.219.110.51:/data/rules/$f"
+          done
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=accept-new root@154.219.110.51 \
+            'chown c2h6o:c2h6o /data/rules/manifest.json /data/rules/manifest.json.sig && systemctl restart c2h6o-worker && systemctl is-active c2h6o-worker'

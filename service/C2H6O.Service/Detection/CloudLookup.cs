@@ -1,0 +1,113 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace C2H6O.Service.Detection;
+
+public sealed record CloudVerdict(bool Known, string Verdict, string Tier, int Score, string Detail);
+
+/// <summary>
+/// 云端哈希库查询（IP + 证书指纹钉死）。
+///
+/// 三条硬约束：
+/// 1. 任何异常（超时/401/5xx/证书不对）一律返回 null，调用方按"云端没意见"处理，
+///    绝不能让云查失败改变本地判定 —— 断网时行为必须和没接云端一样。
+/// 2. 证书只认指纹，不查系统 CA（自签证书换发时要同步改 CloudPinnedSha256 并发版）。
+/// 3. 结果缓存 10 分钟（含 known=false），避免同一文件被反复问。
+/// </summary>
+public static class CloudLookup
+{
+    /// <summary>与服务器 /etc/c2h6o/tls/ip.crt 对应，改证书必须改这里。</summary>
+    public const string CloudPinnedSha256 =
+        "80382315C470B0BD21D7F77F580D35D0480FE0EB85168EC36A56140DC8F9CD2E";
+
+    private static readonly ConcurrentDictionary<string, (CloudVerdict Value, DateTime At)> Cache = new();
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
+    private const int CacheMax = 4096;
+
+    private static volatile bool _enabled;
+    private static string _base = "https://154.219.110.51";
+    private static string _token = "";
+    private static int _timeoutMs = 2500;
+    private static HttpClient? _http;
+
+    public static bool Enabled => _enabled;
+
+    public static void Configure(bool enabled, string baseUrl, string token, int timeoutMs)
+    {
+        _base = string.IsNullOrWhiteSpace(baseUrl) ? "https://154.219.110.51" : baseUrl.TrimEnd('/');
+        _token = token?.Trim() ?? "";
+        _timeoutMs = Math.Clamp(timeoutMs <= 0 ? 2500 : timeoutMs, 500, 10000);
+        _enabled = enabled && _token.Length > 0;
+        if (_enabled) EnsureHttp();
+        DriverClient.Log($"cloud lookup: {(_enabled ? "enabled" : "off")} base={_base} timeout={_timeoutMs}ms");
+    }
+
+    private static HttpClient EnsureHttp()
+    {
+        if (_http != null) return _http;
+        lock (Cache)
+        {
+            if (_http != null) return _http;
+            var handler = new HttpClientHandler
+            {
+                ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+                    cert is not null &&
+                    Convert.ToHexString(SHA256.HashData(cert.GetRawCertData()))
+                           .Equals(CloudPinnedSha256, StringComparison.OrdinalIgnoreCase)
+            };
+            _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("C2H6O-Service/1.0");
+            return _http;
+        }
+    }
+
+    /// <summary>查一个哈希；云端不可用或没这条记录都返回 null / Known=false。</summary>
+    public static CloudVerdict? TryLookup(string? sha256)
+    {
+        if (!_enabled || sha256 is null || sha256.Length != 64) return null;
+        string key = sha256.ToLowerInvariant();
+        if (Cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < CacheTtl)
+            return hit.Value;
+
+        CloudVerdict? result = null;
+        try
+        {
+            using var cts = new CancellationTokenSource(_timeoutMs);
+            var http = EnsureHttp();
+            using var req = new HttpRequestMessage(HttpMethod.Post, _base + "/v1/lookup");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+            req.Content = JsonContent.Create(new { sha256 = key });
+            using var resp = http.Send(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                DriverClient.Log($"cloud lookup http {resp.StatusCode} for {key}");
+                return null; // 不缓存失败，下次还能再试
+            }
+
+            string body = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            bool known = root.TryGetProperty("known", out var kn) && kn.ValueKind == JsonValueKind.True;
+            string verdict = Str(root, "verdict");
+            string tier = Str(root, "tier");
+            int score = root.TryGetProperty("score", out var sc) && sc.TryGetInt32(out var n) ? n : 0;
+            string detail = known ? $"云端 {verdict}/{tier} {score}" : "云端未收录";
+            result = new CloudVerdict(known, verdict, tier, score, detail);
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log($"cloud lookup failed for {key}: {ex.GetType().Name} {ex.Message}");
+            return null;
+        }
+
+        if (Cache.Count > CacheMax) Cache.Clear();
+        Cache[key] = (result, DateTime.UtcNow);
+        return result;
+    }
+
+    private static string Str(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+}

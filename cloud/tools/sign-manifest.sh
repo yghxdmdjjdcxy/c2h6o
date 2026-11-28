@@ -4,7 +4,7 @@
 set -euo pipefail
 
 RULES_DIR="${1:-/data/rules}"
-KEY="$(dirname "$0")/rules-private.pem"
+KEY="${RULES_KEY:-$(dirname "$0")/rules-private.pem}"
 SIG_DER="$(mktemp)"
 
 openssl dgst -sha256 -sign "$KEY" -out "$SIG_DER" "$RULES_DIR/manifest.json"

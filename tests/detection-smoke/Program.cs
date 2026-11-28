@@ -84,6 +84,43 @@ internal static class Smoke
         var d6 = RiskFusion.Evaluate(new ScanReport { MlScore = 20, Score = 20 }, trustedClean, false, "", "block");
         Check("trusted signer clean", d6.Tier == RiskTier.Clean, d6.Tier + "/" + d6.Confidence);
 
+        // ---- 云查接入后的融合口径 ----
+        var cloudOnly = new ScanReport { Score = 90 };
+        cloudOnly.Results.Add(new ScanProviderResult
+        {
+            Provider = "cloud", Verdict = ScanVerdict.Malicious, Score = 90, Detail = "云端 malicious/block 90"
+        });
+        var c1 = RiskFusion.Evaluate(cloudOnly, plain, false, "", "block");
+        Check("cloud malicious without local model -> sandbox(78)", c1.Tier == RiskTier.Sandbox && c1.Confidence == 78,
+            c1.Tier + "/" + c1.Confidence);
+
+        var cloudPlusMl = new ScanReport { MlScore = 55, Score = 90 };
+        cloudPlusMl.Results.Add(cloudOnly.Results[0]);
+        cloudPlusMl.Results.Add(new ScanProviderResult
+        {
+            Provider = "ml", Verdict = ScanVerdict.Suspicious, Score = 55
+        });
+        var c2 = RiskFusion.Evaluate(cloudPlusMl, plain, false, "", "block");
+        Check("cloud malicious + model>=30 -> block", c2.Tier == RiskTier.Block && c2.Confidence == 93,
+            c2.Tier + "/" + c2.Confidence);
+
+        // 最要紧的一条：断网（没有 cloud 结果）时行为必须和之前一模一样
+        var offline = RiskFusion.Evaluate(cloudPlusMl, plain, false, "", "block");
+        var noCloud = new ScanReport { MlScore = 55, Score = 90 };
+        noCloud.Results.Add(new ScanProviderResult { Provider = "ml", Verdict = ScanVerdict.Suspicious, Score = 55 });
+        var c3 = RiskFusion.Evaluate(noCloud, plain, false, "", "block");
+        Check("no cloud result -> behaves as before, never block", c3.Tier != RiskTier.Block,
+            c3.Tier + "/" + c3.Confidence + " (online was " + offline.Tier + ")");
+
+        var cloudClean = new ScanReport { Score = 95 };
+        cloudClean.Results.Add(new ScanProviderResult
+        {
+            Provider = "cloud", Verdict = ScanVerdict.Clean, Score = 95, Detail = "云端 clean/clean 95"
+        });
+        var c4 = RiskFusion.Evaluate(cloudClean, plain, false, "", "block");
+        Check("cloud clean short-circuits to clean", c4.Tier == RiskTier.Clean && c4.Confidence == 86,
+            c4.Tier + "/" + c4.Confidence);
+
         Console.WriteLine($"rule count = {YaraLite.RuleCount}, version = {YaraLite.RulesVersion}");
         Console.WriteLine(_failed == 0 ? "ALL PASS" : $"{_failed} FAILED");
         return _failed == 0 ? 0 : 1;

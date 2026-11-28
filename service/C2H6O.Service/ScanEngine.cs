@@ -191,6 +191,20 @@ uwIDAQAB
                 });
             }
 
+            // 云查（哈希库）放在本地规则/模型之后、Defender 之前：
+            // 它是"已知样本"的权威证据，但断网时 TryLookup 返回 null，等于没接入。
+            var cloud = CloudLookup.TryLookup(report.Sha256);
+            if (cloud != null)
+            {
+                report.Results.Add(new ScanProviderResult
+                {
+                    Provider = "cloud",
+                    Verdict = ToVerdict(cloud.Verdict),
+                    Score = cloud.Score,
+                    Detail = cloud.Detail
+                });
+            }
+
             RefreshHealth();
             report.DefenderAvailable = _defenderAvailable;
             report.FallbackActive = true;

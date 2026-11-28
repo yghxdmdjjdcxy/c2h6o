@@ -52,11 +52,18 @@ public static class RiskFusion
         bool highRule = scan.Results.Any(r => r.Provider == "rule" && r.Score >= 85);
         int peScore = scan.Results.Where(r => r.Provider == "pe").Select(r => r.Score).DefaultIfEmpty(0).Max();
         int ml = scan.MlScore;
+        // 云端哈希库：known=true 才有意义，known=false 只是"没见过"，不参与打分
+        var cloudHit = scan.Results.FirstOrDefault(r => r.Provider == "cloud");
+        int cloudScore = cloudHit?.Score ?? 0;
+        bool cloudMalicious = cloudHit?.Verdict == ScanVerdict.Malicious && cloudScore >= 85;
+        bool cloudSuspicious = cloudHit?.Verdict == ScanVerdict.Suspicious;
+        bool cloudClean = cloudHit?.Verdict == ScanVerdict.Clean && cloudScore >= 85;
 
-        d.Score = Math.Max(ruleScore, Math.Max(ml, peScore));
+        d.Score = Math.Max(ruleScore, Math.Max(ml, Math.Max(peScore, cloudScore)));
         d.Reasons.AddRange(scan.RuleHits.Select(r => "规则命中 " + r));
         if (ml > 0) d.Reasons.Add($"模型分 {ml}");
         if (peScore > 0) d.Reasons.Add($"PE 结构分 {peScore}");
+        if (cloudScore > 0 && cloudHit != null) d.Reasons.Add(cloudHit.Detail);
         if (trust.Trusted) d.Reasons.Add("可信发布者 " + trust.Publisher);
 
         if (cachedGood)
@@ -67,15 +74,49 @@ public static class RiskFusion
             return d;
         }
 
+        // 云端证据排在可信发布者之前：哈希级"已知恶意"优先级最高；
+        // 云端"已知干净"也能直接收工，但只在不冲突（无高危规则、模型不高分）时生效。
         // Trusted publisher with no high-severity rule: stop here, no sandbox,
         // no prompt. This is what keeps Windows updates and vendor installers
         // from being treated as malware.
-        if (trust.Trusted && !highRule && ml < 65)
+        if (cloudMalicious && trust.Trusted)
+        {
+            d.Reasons.Add("云端命中已知恶意，但文件带可信签名");
+            d.Tier = RiskTier.Sandbox;
+            d.Confidence = 62;
+            d.Guards.Add("可信签名与云端恶意库冲突，先沙箱复核再决定");
+            goto tail;
+        }
+        else if (cloudMalicious)
+        {
+            d.Reasons.Add("云端已知恶意样本");
+            d.Tier = ml >= 30 ? RiskTier.Block : RiskTier.Sandbox;
+            d.Confidence = ml >= 30 ? 93 : 78;
+            if (d.Tier == RiskTier.Sandbox)
+                d.Guards.Add("云端命中但本地模型不认同，先进沙箱");
+            goto tail;
+        }
+        else if (cloudSuspicious && cloudScore >= 55 && (ml >= 40 || peScore >= 20))
+        {
+            d.Reasons.Add("云端可疑 + 本地特征");
+            d.Tier = RiskTier.Sandbox;
+            d.Confidence = 55;
+            goto tail;
+        }
+        else if (cloudClean && !highRule && ml < 65)
+        {
+            d.Reasons.Add("云端已判定干净");
+            d.Tier = RiskTier.Clean;
+            d.Confidence = 86;
+            d.Guards.Add("云端哈希库已收录为干净样本");
+            goto tail;
+        }
+        else if (trust.Trusted && !highRule && ml < 65)
         {
             d.Tier = RiskTier.Clean;
             d.Confidence = 88;
             d.Guards.Add("可信发布者签名，无高置信命中");
-            return d;
+            goto tail;
         }
 
         if (highRule && trust.Trusted)
@@ -124,6 +165,7 @@ public static class RiskFusion
             d.Confidence = 80;
         }
 
+    tail:
         if (mode == "audit" && d.Tier == RiskTier.Block)
         {
             d.Tier = RiskTier.Observe;
