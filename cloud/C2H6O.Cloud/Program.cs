@@ -6,6 +6,8 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 
 var cfg = CloudConfig.FromEnv();
+// 支持逗号分隔的多令牌：轮换期新旧并存，旧令牌下线只需改 env 重启
+var tokens = cfg.Token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 builder.Services.AddSingleton(cfg);
 builder.Services.AddSingleton<Storage>();
 builder.Services.AddSingleton<Queue>();
@@ -31,9 +33,9 @@ app.Use(async (ctx, next) =>
 
     var header = ctx.Request.Headers.Authorization.ToString();
     var presented = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : "";
-    var ok = CryptographicOperations.FixedTimeEquals(
-        Encoding.UTF8.GetBytes(presented),
-        Encoding.UTF8.GetBytes(cfg.Token));
+    var ok = tokens.Any(t =>
+        t.Length == presented.Length &&
+        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(presented), Encoding.UTF8.GetBytes(t)));
 
     if (!ok)
     {

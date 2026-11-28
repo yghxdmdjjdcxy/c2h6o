@@ -17,7 +17,7 @@
 | GET | `/v1/rules/manifest` | 清单 + base64(DER) 签名 |
 | GET | `/v1/rules/{name}` | 规则/模型分片，带 ETag，支持 `If-None-Match` |
 
-除 `/healthz` 外全部要求 `Authorization: Bearer $C2H6O_TOKEN`。
+除 `/healthz` 外全部要求 `Authorization: Bearer $C2H6O_TOKEN`。`C2H6O_TOKEN` 可写逗号分隔的多个令牌（轮换期新旧并存），比对仍是定长比较。
 
 ## 服务器初始化
 
