@@ -134,3 +134,17 @@ var handler = new HttpClientHandler
 配套：`fail2ban` 已启用（`backend=polling`，绕开 systemd socket 那个坑），sshd 5 次失败封 1 小时；journald 上限 300M；`/v1/samples` 走 `limit_req` 20r/s + burst 10。
 
 脚本与单元文件都在 `cloud/deploy/ops/`，改完 `systemctl daemon-reload` 即可。
+
+## 客户端接入（`cloud/client/CloudClient.cs`）
+
+一个可直接拖进 `C2H6O.UI` 的类库文件（net8.0，已用 `dotnet build` 校验 0 警告 0 错误）：
+
+```csharp
+var cloud = new C2H6O.Cloud.Client.CloudClient("https://154.219.110.51", token);
+var r = await cloud.LookupAsync(sha256);
+if (r.Known && r.Tier == "block") { /* 走本地阻断流程 */ }
+```
+
+- 证书校验只认 `CloudPinnedSha256`，不查系统 CA；换证书时改常量并发版
+- 规则更新流程：`RulesManifestAsync()` → 本地 `ECDsa.VerifyData` 验签 → 通过才覆盖规则文件
+- 断网/超时都会抛 `HttpRequestException`，调用方按"未知"处理，绝不能因为云查失败就放行或误杀
