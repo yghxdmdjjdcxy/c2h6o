@@ -1,0 +1,92 @@
+# C2H6O 云查 / 云病毒库
+
+给 C2H6O 客户端做两件事：
+
+- **云查**：客户端把文件 SHA-256 发上来，问"这个样本你见过吗、判成什么"
+- **云病毒库**：规则 / 模型包的版本清单与下载，客户端验签后再更新
+
+动态沙箱不在这里，可疑样本仍回传本地 Windows 测试机跑行为。
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/healthz` | 存活 + Postgres/Redis 连通性，免鉴权 |
+| POST | `/v1/lookup` | `{"sha256":"..."}` → 判定结果，未知返回 `known:false` |
+| POST | `/v1/samples` | 原始 body 上传样本，落盘 + 入队，返回 sha256 |
+| GET | `/v1/rules/manifest` | 清单 + base64(DER) 签名 |
+| GET | `/v1/rules/{name}` | 规则/模型分片，带 ETag，支持 `If-None-Match` |
+
+除 `/healthz` 外全部要求 `Authorization: Bearer $C2H6O_TOKEN`。
+
+## 服务器初始化
+
+```bash
+# 1. 数据库
+sudo -u postgres psql -c "create user c2h6o with password '改成你的库密码';"
+sudo -u postgres psql -c "create database c2h6o owner c2h6o;"
+
+# 2. 目录
+sudo mkdir -p /data/samples /data/rules /opt/c2h6o-cloud /etc/c2h6o
+sudo chown -R c2h6o:c2h6o /data /opt/c2h6o-cloud
+
+# 3. 发布（在你本机或 CI 上编译后 scp 上去）
+dotnet publish cloud/C2H6O.Cloud -c Release -o out/cloud
+scp -r out/cloud/* root@服务器:/opt/c2h6o-cloud/
+
+# 4. 配置 + 服务
+sudo cp cloud/.env.example /etc/c2h6o/cloud.env   # 改密码和 token
+sudo cp cloud/deploy/c2h6o-cloud.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now c2h6o-cloud
+
+# 5. worker
+sudo cp cloud/tools/worker.py /opt/c2h6o-cloud/
+sudo -u c2h6o /opt/yara/bin/python /opt/c2h6o-cloud/worker.py
+```
+
+建表在下发首次启动时自动执行（`samples` / `rule_catalog`）。
+
+## 规则包签名
+
+私钥只在离线机器上，服务器只有公钥和签好的 manifest。
+
+```bash
+# 离线机器：生成密钥（一次性）
+./cloud/tools/gen-keys.sh
+
+# 打包机：生成清单并签名
+python3 cloud/tools/make-manifest.py /data/rules --version 2026.11.28
+./cloud/tools/sign-manifest.sh /data/rules
+```
+
+客户端验签（C#）：
+
+```csharp
+var manifest = await File.ReadAllBytesAsync("manifest.json");
+var sig = Convert.FromBase64String(sigBase64);          // manifest.json.sig
+using var ecdsa = ECDsa.Create();
+ecdsa.ImportSubjectPublicKeyInfo(pemToDer(publicPem), out _);
+if (!ecdsa.VerifyData(manifest, sig, HashAlgorithmName.SHA256))
+    throw new InvalidDataException("manifest 验签失败，拒绝更新");
+```
+
+**验签不过就不许更新规则**——这是整条链路上唯一不能省的一步，否则等于给所有端点开了个远程写规则的口子。
+
+## 判定口径
+
+worker 把 YARA 命中按 `severity` 映射到客户端 `RiskFusion` 的四档：
+
+| severity | verdict | tier | score |
+| --- | --- | --- | --- |
+| high | malicious | block | 90 |
+| medium | suspicious | sandbox | 60 |
+| low | suspicious | observe | 40 |
+| 无命中 | clean | clean | 95 |
+
+分数只是给客户端的初始值，客户端仍会跟本地模型、签名、已知良好缓存一起融合，不会单凭云查就阻断。
+
+## 容量与保留
+
+- 样本原文默认长期留在 `/data/samples/<前两位>/<sha>.bin`，按 70G 盘算大约能放 8 万个 500KB 样本；到 80% 就该加盘或改成 7 天保留。
+- `samples` 表只存哈希和判定，删原文不影响查历史。
+- 规则包与 manifest 每天异地备份一份，别和数据库放同一块盘。

@@ -1,0 +1,19 @@
+[Unit]
+Description=C2H6O Cloud API
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=c2h6o
+Group=c2h6o
+WorkingDirectory=/opt/c2h6o-cloud
+EnvironmentFile=/etc/c2h6o/cloud.env
+ExecStart=/usr/bin/dotnet /opt/c2h6o-cloud/C2H6O.Cloud.dll
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
