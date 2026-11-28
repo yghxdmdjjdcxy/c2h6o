@@ -148,3 +148,14 @@ if (r.Known && r.Tier == "block") { /* 走本地阻断流程 */ }
 - 证书校验只认 `CloudPinnedSha256`，不查系统 CA；换证书时改常量并发版
 - 规则更新流程：`RulesManifestAsync()` → 本地 `ECDsa.VerifyData` 验签 → 通过才覆盖规则文件
 - 断网/超时都会抛 `HttpRequestException`，调用方按"未知"处理，绝不能因为云查失败就放行或误杀
+
+## 官网（同域根路径，`cloud/site/`）
+
+同一个域名下分两块地：
+
+- `https://c2h6o-antivirus.ccwu.cc/` → 官网静态页（`/srv/c2h6o-site/index.html`，nginx 直接 `try_files`，不经过 .NET）
+- `https://c2h6o-antivirus.ccwu.cc/v1/*` → 云查 API（反代 127.0.0.1:5080）
+
+IP 通道（`https://154.219.110.51/`）同样托管这份官网，但用的是自签证书，浏览器会提示风险——它是给客户端 API 走的，不是给人看的。
+
+改官网：直接改 `cloud/site/index.html`，`scp` 到 `/srv/c2h6o-site/`，`chown www-data:www-data`，不用 reload nginx（静态文件即时生效）。
