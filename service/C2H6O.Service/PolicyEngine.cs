@@ -214,7 +214,21 @@ public sealed class PolicyEngine : IDisposable
             {
                 item.Status = "sandbox_unavailable";
                 item.Verdict = "unknown";
+                item.SandboxAvailable = false;
                 item.Reasons.Add("Sandboxie-Plus Start.exe not found");
+
+                if (cfg.FailClosed)
+                {
+                    // 沙箱装不上就别装作没事：默认拒绝执行并隔离，
+                    // 而不是挂 30 秒后默默放行（audit 模式下等于直接摆烂）。
+                    item.Status = "dangerous";
+                    item.Verdict = "dangerous";
+                    item.CanDecide = false;
+                    item.Reasons.Add("沙箱不可用 · fail-closed：先按可疑处置，装好沙箱再复核");
+                    Dangerous(item, scan.Summary);
+                    return;
+                }
+
                 item.CanDecide = true;
                 await WaitForDecisionAsync(item, cfg.PromptTimeoutSeconds);
                 return;

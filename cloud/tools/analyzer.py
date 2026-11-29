@@ -288,6 +288,10 @@ CRYPTO_APIS = {'cryptencrypt', 'cryptgenkey', 'bcryptencrypt', 'cryptacquirecont
 ANTI_APIS = {'isdebuggerpresent', 'checkremotedebuggerpresent', 'ntqueryinformationprocess',
              'ntsetinformationthread', 'outputdebugstring'}
 CRED_APIS = {'credenumerate', 'lsaretrieveprivatedata', 'minidumpwritedump', 'samiconvert'}
+LOCKER_APIS = {'blockinput', 'setwindowpos', 'systemparametersinfoa', 'systemparametersinfow',
+               'switchdesktop', 'createswitchdesktop'}
+LOCKER_TEXT = (b'Your computer is not working right now', b'reinstall the system',
+               b'STOP: Null', b'Windows Update')
 
 
 def analyse_behavior(pe: PE, strings: dict, yara_matches: list) -> tuple[list, list, float]:
@@ -333,8 +337,14 @@ def analyse_behavior(pe: PE, strings: dict, yara_matches: list) -> tuple[list, l
     if api_set(CRYPTO_APIS) and looks_ransom(pe.data):
         add('ransomware', '勒索行为特征', 16, '加密 API + 勒索提示文本：具备加密文件并索要赎金的行为特征')
 
-    keylog = {'setwindowshookexa', 'setwindowshookexw', 'getasynckeystate', 'getkeyboardstate'}
-    if api_set(keylog):
+    low = pe.data.lower()
+    locker_hits = sum(1 for t in LOCKER_TEXT if t.lower() in low)
+    if locker_hits >= 2 or (api_set(LOCKER_APIS) and locker_hits >= 1):
+        add('screen-locker', '伪造蓝屏/锁屏', 18,
+            '包含伪造系统蓝屏/重装提示文本，配合置顶窗口/阻断输入：典型的屏幕锁')
+
+    keylog = api_set({'setwindowshookexa', 'setwindowshookexw', 'getasynckeystate', 'getkeyboardstate'})
+    if keylog:
         add('keylogger', '键盘记录', 10, '安装键盘钩子/轮询按键：可能记录用户输入')
 
     cred = api_set(CRED_APIS)

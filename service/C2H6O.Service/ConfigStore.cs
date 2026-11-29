@@ -90,6 +90,7 @@ public sealed class ConfigStore
         {
             Mode = c.Mode,
             AutoSandbox = c.AutoSandbox,
+            FailClosed = c.FailClosed,
             PromptTimeoutSeconds = c.PromptTimeoutSeconds,
             SandboxTimeoutSeconds = c.SandboxTimeoutSeconds,
             PreScanWithDefender = c.PreScanWithDefender,

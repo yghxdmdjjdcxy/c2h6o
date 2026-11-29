@@ -5,8 +5,10 @@ namespace C2H6O.Service;
 
 public sealed class ServiceConfig
 {
-    public string Mode { get; set; } = "audit";
+    public string Mode { get; set; } = "block";
     public bool AutoSandbox { get; set; } = true;
+    // 分析不出结果 / 沙箱不可用时是否按"拒绝"处理（fail-closed）
+    public bool FailClosed { get; set; } = true;
     public int PromptTimeoutSeconds { get; set; } = 30;
     public int SandboxTimeoutSeconds { get; set; } = 60;
     public bool PreScanWithDefender { get; set; } = true;
