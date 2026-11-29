@@ -117,6 +117,13 @@ jobs:
             -p:EnableWindowsTargeting=true -o 'installer\stage\gui'
           if ($LASTEXITCODE -ne 0) { throw "GUI publish failed: $LASTEXITCODE" }
 
+          # 恢复工具（卷影快照 / 预演 / 写回 / 撤销），单文件发布，作为独立 Release 附件分发，
+          # 本轮不进安装包，避免安装器体积再涨 60MB。
+          dotnet publish 'tools\C2H6O.RecoveryCli\C2H6O.RecoveryCli.csproj' -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableWindowsTargeting=true -o 'dist\recovery'
+          if ($LASTEXITCODE -ne 0) { throw "recovery CLI publish failed: $LASTEXITCODE" }
+
           Get-ChildItem 'installer\stage' -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
 
       - name: Rollback guard unit tests
@@ -125,6 +132,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           dotnet run --project 'tests\rollback-guard\RollbackGuardTests.csproj' -c Release
           if ($LASTEXITCODE -ne 0) { throw "rollback guard tests failed: $LASTEXITCODE" }
+
+      - name: Restore planner unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project 'tests\rollback-plan\RollbackPlanTests.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw "restore planner tests failed: $LASTEXITCODE" }
 
       - name: ScanProbe EICAR and threat-classification test
         shell: pwsh
@@ -230,6 +244,13 @@ jobs:
           gh release upload $tag $exe.FullName --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
           Write-Host "released: $($exe.Name) -> $tag"
+
+          $recovery = Get-ChildItem 'dist\recovery\c2h6o-recovery.exe' -ErrorAction SilentlyContinue
+          if ($recovery) {
+            gh release upload $tag $recovery.FullName --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload recovery failed: $LASTEXITCODE" }
+            Write-Host "released: $($recovery.Name) -> $tag"
+          }
 
       - uses: actions/upload-artifact@v4
         continue-on-error: true

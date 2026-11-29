@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../service/C2H6O.Service/Recovery/RecoveryTypes.cs" Link="RecoveryTypes.cs" />
+    <Compile Include="../../service/C2H6O.Service/Recovery/RecoveryFileSystem.cs" Link="RecoveryFileSystem.cs" />
+    <Compile Include="../../service/C2H6O.Service/Recovery/RestorePlanner.cs" Link="RestorePlanner.cs" />
+    <Compile Include="../../service/C2H6O.Service/Recovery/RestoreExecutor.cs" Link="RestoreExecutor.cs" />
+    <Compile Include="../../service/C2H6O.Service/Recovery/SnapshotStore.cs" Link="SnapshotStore.cs" />
+  </ItemGroup>
+</Project>
