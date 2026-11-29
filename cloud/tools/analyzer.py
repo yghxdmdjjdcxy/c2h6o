@@ -343,6 +343,15 @@ def analyse_behavior(pe: PE, strings: dict, yara_matches: list) -> tuple[list, l
         add('screen-locker', '伪造蓝屏/锁屏', 18,
             '包含伪造系统蓝屏/重装提示文本，配合置顶窗口/阻断输入：典型的屏幕锁')
 
+    raw_disk = any(t in low for t in (b'physicaldrive', b'\\device\\harddisk', b'\\??\\physicaldrive'))
+    boot_words = any(t in low for t in (b'bootkit', b'mbr', b'bootmgr', b'boot sector'))
+    if raw_disk:
+        add('raw-disk', '原始磁盘访问', 16,
+            '包含直接访问物理磁盘的路径/接口：可能改写 MBR/GPT 或分区表')
+        if boot_words or api_set({'deviceiocontrol', 'writefile'}):
+            add('bootkit', '引导区篡改', 20,
+                '原始磁盘访问 + 引导区关键词/扇区写入 API：具备改写 MBR/GPT 的能力')
+
     keylog = api_set({'setwindowshookexa', 'setwindowshookexw', 'getasynckeystate', 'getkeyboardstate'})
     if keylog:
         add('keylogger', '键盘记录', 10, '安装键盘钩子/轮询按键：可能记录用户输入')

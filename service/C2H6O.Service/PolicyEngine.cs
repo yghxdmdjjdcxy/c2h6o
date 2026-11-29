@@ -42,7 +42,28 @@ public sealed class PolicyEngine : IDisposable
         _pipe = new NamedPipeServer(this);
         _pipe.Start();
         ApplyModeToDriver();
+        if (_configStore.Current.BootGuardEnabled)
+        {
+            BootGuard.Start(ReportBoot, _configStore.Current.BootGuardIntervalMinutes,
+                _configStore.Current.BootGuardRestoreMbr);
+        }
         DriverClient.Log("policy engine started");
+    }
+
+    private void ReportBoot(string path, string detail)
+    {
+        _recent.Enqueue(new RecentEvent
+        {
+            Time = DateTime.Now,
+            Kind = "boot-integrity",
+            Path = path,
+            Flags = 0,
+            Pid = 0,
+            Subject = "BootGuard",
+            Blocked = true
+        });
+        while (_recent.Count > 200) _recent.TryDequeue(out _);
+        DriverClient.Log("boot-integrity: " + detail);
     }
 
     private void OnConnectionChanged(bool connected)

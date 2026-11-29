@@ -107,6 +107,9 @@ public sealed class ConfigStore
             RansomGuardEnabled = c.RansomGuardEnabled,
             RansomBurstFiles = c.RansomBurstFiles,
             RansomBurstSeconds = c.RansomBurstSeconds,
+            BootGuardEnabled = c.BootGuardEnabled,
+            BootGuardIntervalMinutes = c.BootGuardIntervalMinutes,
+            BootGuardRestoreMbr = c.BootGuardRestoreMbr,
             AllowHashes = new List<string>(c.AllowHashes),
             DenyHashes = new List<string>(c.DenyHashes),
             AllowPaths = new List<string>(c.AllowPaths)

@@ -28,6 +28,10 @@ public sealed class ServiceConfig
     public bool RansomGuardEnabled { get; set; } = true;
     public int RansomBurstFiles { get; set; } = 80;
     public int RansomBurstSeconds { get; set; } = 10;
+    // MBR/GPT 完整性看护
+    public bool BootGuardEnabled { get; set; } = true;
+    public int BootGuardIntervalMinutes { get; set; } = 5;
+    public bool BootGuardRestoreMbr { get; set; } = false;
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
     public List<string> AllowPaths { get; set; } = new();
