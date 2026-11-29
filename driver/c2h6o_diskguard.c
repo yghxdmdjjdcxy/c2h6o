@@ -25,6 +25,17 @@
 #define C2H6O_EXTRA_MAX 8
 #define C2H6O_EXTRA_LEN 64
 
+#ifndef MAXIMUM_ALLOWED
+#define MAXIMUM_ALLOWED 0x02000000
+#endif
+
+/* MAXIMUM_ALLOWED is a write request too: a caller can open with only that
+ * bit and the I/O manager grants FILE_GENERIC_WRITE inside the create. Without
+ * it, a raw \\.\PhysicalDrive0 handle can bypass the access check entirely. */
+#define C2H6O_DENY_WRITE_MASK \
+    (FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_GENERIC_WRITE | \
+     GENERIC_WRITE | GENERIC_ALL | MAXIMUM_ALLOWED)
+
 #define IOCTL_C2H6O_DISKGUARD_STATS \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x801, METHOD_BUFFERED, FILE_ANY_ACCESS)
 
@@ -233,7 +244,7 @@ static NTSTATUS C2H6OCreate(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP Irp)
     if (sp->Parameters.Create.SecurityContext != NULL)
         access = sp->Parameters.Create.SecurityContext->DesiredAccess;
 
-    if ((access & (FILE_WRITE_DATA | FILE_APPEND_DATA | GENERIC_WRITE | GENERIC_ALL)) != 0 &&
+    if ((access & C2H6O_DENY_WRITE_MASK) != 0 &&
         !C2H6OIsAllowedProcess())
     {
         InterlockedIncrement64(&g_Blocked);
@@ -255,6 +266,16 @@ static NTSTATUS C2H6OClose(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP Irp)
 static NTSTATUS C2H6OWrite(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP Irp)
 {
     if (DeviceObject == g_Control) return C2H6OCompleteIrp(Irp, STATUS_INVALID_DEVICE_REQUEST);
+
+    /* Paging writes (pagefile, mapped file writeback) are issued by the
+     * memory manager with no user process context. Rejecting them can deadlock
+     * or bugcheck the machine under memory pressure. */
+    if ((Irp->Flags & (IRP_PAGING_IO | IRP_SYNCHRONOUS_PAGING_IO)) != 0)
+    {
+        InterlockedIncrement64(&g_Allowed);
+        return C2H6OPassThrough(DeviceObject, Irp);
+    }
+
     if (!C2H6OIsAllowedProcess()) {
         InterlockedIncrement64(&g_Blocked);
         g_LastPid = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();

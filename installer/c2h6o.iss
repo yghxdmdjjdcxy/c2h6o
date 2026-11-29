@@ -66,9 +66,6 @@ Name: "{autodesktop}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; Wo
 Name: "{userstartup}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"; Tasks: startup
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-cert.ps1"" -CerPath ""{app}\driver\C2H6O-test.cer"""; StatusMsg: "安装测试证书..."; Flags: runhidden waituntilterminated; Tasks: installcert
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-driver.ps1"" -AppDir ""{app}"""; StatusMsg: "安装 C2H6O 驱动..."; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-policy-service.ps1"" -AppDir ""{app}"""; StatusMsg: "注册并启动策略服务..."; Flags: runhidden waituntilterminated
 Filename: "{app}\gui\C2H6O.UI.exe"; Description: "启动 C2H6O 防护中心"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -122,8 +119,49 @@ begin
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+procedure RunChecked(const FileName, Params, StepName: String);
+var
+  ResultCode: Integer;
+begin
+  if not Exec(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    RaiseException(StepName + ' 无法启动。');
+  if ResultCode <> 0 then
+    RaiseException(StepName + ' 失败，退出码 ' + IntToStr(ResultCode) +
+      '。请查看 C:\C2H6O\data 下的 install-driver.log / install-service.log / service.log。');
+end;
+
+procedure InstallRuntime;
+var
+  PowerShell, AppDir: String;
+begin
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  AppDir := ExpandConstant('{app}');
+
+  if IsTaskSelected('installcert') then
+    RunChecked(PowerShell,
+      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-cert.ps1" -CerPath "' +
+      AppDir + '\driver\C2H6O-test.cer"', '安装测试证书');
+
+  RunChecked(PowerShell,
+    '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-driver.ps1" -AppDir "' +
+    AppDir + '"', '安装 C2H6O 驱动');
+
+  RunChecked(PowerShell,
+    '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-policy-service.ps1" -AppDir "' +
+    AppDir + '"', '注册并启动策略服务');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
     StopRunningPolicy;
+
+  if CurStep = ssPostInstall then
+  begin
+    InstallRuntime;
+    if FileExists('C:\C2H6O\data\reboot-required.txt') then
+      MsgBox('驱动文件已暂存，但当前有驱动正在使用，需重启后完成替换。' + #13#10 +
+             '重启前旧驱动仍会继续运行，策略服务可以正常使用。',
+             mbInformation, MB_OK);
+  end;
 end;

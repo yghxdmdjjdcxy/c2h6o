@@ -19,11 +19,11 @@ public sealed class PipeClient
         try
         {
             using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(2000, ct).ConfigureAwait(false);
+            await pipe.ConnectAsync(1000, ct).ConfigureAwait(false);
             using var writer = new StreamWriter(pipe, Encoding.UTF8) { AutoFlush = true };
             using var reader = new StreamReader(pipe, Encoding.UTF8);
             await writer.WriteLineAsync(JsonSerializer.Serialize(request, JsonOptions)).ConfigureAwait(false);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             string? line = await reader.ReadLineAsync(linked.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line)) return null;

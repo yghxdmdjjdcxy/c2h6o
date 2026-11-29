@@ -27,6 +27,7 @@ public static class YaraLite
     public static readonly string[] CandidateDirs =
     {
         RulesDir,
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "rules")),
         Path.Combine(AppContext.BaseDirectory, "rules")
     };
     private const int MaxScanBytes = 16 * 1024 * 1024;
@@ -78,13 +79,20 @@ public static class YaraLite
     {
         try
         {
-            string shipped = Path.Combine(AppContext.BaseDirectory, "rules");
-            if (!System.IO.Directory.Exists(shipped)) return;
-            System.IO.Directory.CreateDirectory(RulesDir);
-            foreach (var f in System.IO.Directory.EnumerateFiles(shipped, "*.yar"))
+            var shippedDirs = new[]
             {
-                string dest = Path.Combine(RulesDir, Path.GetFileName(f));
-                if (!File.Exists(dest)) File.Copy(f, dest);
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "rules")),
+                Path.Combine(AppContext.BaseDirectory, "rules")
+            };
+            if (!shippedDirs.Any(System.IO.Directory.Exists)) return;
+            System.IO.Directory.CreateDirectory(RulesDir);
+            foreach (var shipped in shippedDirs.Where(System.IO.Directory.Exists))
+            {
+                foreach (var f in System.IO.Directory.EnumerateFiles(shipped, "*.yar"))
+                {
+                    string dest = Path.Combine(RulesDir, Path.GetFileName(f));
+                    if (!File.Exists(dest)) File.Copy(f, dest);
+                }
             }
         }
         catch (Exception ex)
@@ -286,7 +294,7 @@ public static class YaraLite
             try
             {
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var dir in CandidateDirs.AsEnumerable().Reverse())
+                foreach (var dir in CandidateDirs)
                 {
                     if (!System.IO.Directory.Exists(dir)) continue;
                     foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*.yar"))

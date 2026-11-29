@@ -300,7 +300,7 @@
                                       Data="M8.4,12.6 L11.1,15.3 L16,9.9"/>
                             </Grid>
                             <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="HeroTitle" Text="等待策略服务…" FontSize="22" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="HeroTitle" Text="正在连接策略服务…" FontSize="22" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="HeroSubtitle" Text="读取驱动与服务状态" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                     <Border Background="{StaticResource Panel2Brush}" CornerRadius="9" Padding="10,4">

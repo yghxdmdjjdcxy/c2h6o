@@ -43,7 +43,14 @@ public partial class MainWindow : Window
         _refreshing = true;
         try
         {
-            var resp = await _pipe.GetStateAsync();
+            var stateTask = _pipe.GetStateAsync();
+            var finished = await Task.WhenAny((Task)stateTask, Task.Delay(TimeSpan.FromSeconds(5)));
+            if (!ReferenceEquals(finished, stateTask))
+            {
+                ApplyOffline();
+                return;
+            }
+            var resp = await stateTask;
             if (resp?.State == null)
             {
                 ApplyOffline();
@@ -51,6 +58,10 @@ public partial class MainWindow : Window
             }
             _lastState = resp.State;
             ApplyState(resp.State);
+        }
+        catch
+        {
+            ApplyOffline();
         }
         finally
         {
