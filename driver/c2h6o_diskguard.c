@@ -49,6 +49,7 @@ static PDRIVER_OBJECT g_Driver = NULL;
 static C2H6O_DISK_EXT g_Disks[C2H6O_DISK_MAX];
 static volatile LONG64 g_Blocked = 0;
 static volatile LONG64 g_Allowed = 0;
+static volatile LONG g_Attached = 0;
 static ULONG g_LastPid = 0;
 static ULONG g_LastIoctl = 0;
 static WCHAR g_Extra[C2H6O_EXTRA_MAX][C2H6O_EXTRA_LEN];
@@ -66,7 +67,13 @@ static const WCHAR* g_DefaultAllowed[] = {
     L"defrag.exe",
     L"repair-bde.exe",
     L"manage-bde.exe",
-    L"vssadmin.exe"
+    L"vssadmin.exe",
+    L"svchost.exe",
+    L"mmc.exe",
+    L"dfrgui.exe",
+    L"WmiPrvSE.exe",
+    L"vds.exe",
+    L"diskshadow.exe"
 };
 
 static BOOLEAN C2H6OEndsWith(_In_ const UNICODE_STRING* Text, _In_ const WCHAR* Suffix)
@@ -115,7 +122,7 @@ static BOOLEAN C2H6OIsAllowedProcess(VOID)
     BOOLEAN allowed = FALSE;
     ULONG i;
 
-    if (PsGetCurrentProcessId() == 4) return TRUE;   /* System */
+    if ((ULONG)(ULONG_PTR)PsGetCurrentProcessId() == 4) return TRUE;   /* System */
 
     if (!NT_SUCCESS(SeLocateProcessImageName(process, &image)) || image == NULL)
     {
@@ -128,9 +135,10 @@ static BOOLEAN C2H6OIsAllowedProcess(VOID)
          * own install directory. A malware copy named diskpart.exe elsewhere
          * must not inherit the whitelist. */
         if (i == 0) {
-            if (C2H6OContainsInsensitive(image, L"\\C2H6O\\")) allowed = TRUE;
+            if (C2H6OContainsInsensitive(image, L"\\Program Files\\C2H6O\\") ||
+                C2H6OContainsInsensitive(image, L"\\Program Files (x86)\\C2H6O\\")) allowed = TRUE;
         } else {
-            if (C2H6OContainsInsensitive(image, L"\\System32\\")) allowed = TRUE;
+            if (C2H6OContainsInsensitive(image, L"\\Windows\\System32\\")) allowed = TRUE;
         }
         if (allowed) break;
     }
@@ -229,7 +237,7 @@ static NTSTATUS C2H6OCreate(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP Irp)
         !C2H6OIsAllowedProcess())
     {
         InterlockedIncrement64(&g_Blocked);
-        g_LastPid = (ULONG)PsGetCurrentProcessId();
+        g_LastPid = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();
         DbgPrint("C2H6O: denied raw disk write open pid=%lu\n", g_LastPid);
         return C2H6OCompleteIrp(Irp, STATUS_ACCESS_DENIED);
     }
@@ -249,7 +257,7 @@ static NTSTATUS C2H6OWrite(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP Irp)
     if (DeviceObject == g_Control) return C2H6OCompleteIrp(Irp, STATUS_INVALID_DEVICE_REQUEST);
     if (!C2H6OIsAllowedProcess()) {
         InterlockedIncrement64(&g_Blocked);
-        g_LastPid = (ULONG)PsGetCurrentProcessId();
+        g_LastPid = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();
         return C2H6OCompleteIrp(Irp, STATUS_ACCESS_DENIED);
     }
     InterlockedIncrement64(&g_Allowed);
@@ -283,7 +291,7 @@ static NTSTATUS C2H6ODeviceControl(_In_ PDEVICE_OBJECT DeviceObject, _In_ PIRP I
         C2H6OIsDangerousIoctl(Irp, sp->Parameters.DeviceIoControl.IoControlCode))
     {
         InterlockedIncrement64(&g_Blocked);
-        g_LastPid = (ULONG)PsGetCurrentProcessId();
+        g_LastPid = (ULONG)(ULONG_PTR)PsGetCurrentProcessId();
         g_LastIoctl = sp->Parameters.DeviceIoControl.IoControlCode;
         DbgPrint("C2H6O: denied raw disk ioctl=%08lx pid=%lu\n", g_LastIoctl, g_LastPid);
         return C2H6OCompleteIrp(Irp, STATUS_ACCESS_DENIED);
@@ -341,6 +349,22 @@ static VOID C2H6OReadAllowedImages(VOID)
     ZwClose(key);
 }
 
+static VOID C2H6OSetAttachedValue(VOID)
+{
+    UNICODE_STRING keyPath, valueName;
+    OBJECT_ATTRIBUTES oa;
+    HANDLE key = NULL;
+    ULONG value = (ULONG)g_Attached;
+
+    RtlInitUnicodeString(&keyPath,
+        L"\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Services\\C2H6ODiskGuard\\Parameters");
+    RtlInitUnicodeString(&valueName, L"AttachedDisks");
+    InitializeObjectAttributes(&oa, &keyPath, OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
+    if (!NT_SUCCESS(ZwOpenKey(&key, KEY_SET_VALUE, &oa))) return;
+    (void)ZwSetValueKey(key, &valueName, 0, REG_DWORD, &value, sizeof(value));
+    ZwClose(key);
+}
+
 static NTSTATUS C2H6OAttachDisk(_In_ ULONG Index)
 {
     WCHAR name[64];
@@ -384,6 +408,7 @@ static NTSTATUS C2H6OAttachDisk(_In_ ULONG Index)
     filter->AlignmentRequirement = target->AlignmentRequirement;
 
     ext->Used = TRUE;
+    InterlockedIncrement(&g_Attached);
     DbgPrint("C2H6O: disk guard attached to PhysicalDrive%lu\n", Index);
     return STATUS_SUCCESS;
 }
@@ -399,6 +424,7 @@ static VOID C2H6OUnload(_In_ PDRIVER_OBJECT DriverObject)
         IoDeleteDevice(g_Disks[i].FilterDevice);
         ObDereferenceObject(g_Disks[i].TargetFile);
         g_Disks[i].Used = FALSE;
+        if (g_Attached > 0) InterlockedDecrement(&g_Attached);
     }
 
     RtlInitUnicodeString(&linkName, L"\\DosDevices\\C2H6ODiskGuard");
@@ -445,7 +471,8 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Regi
      * unload-vs-thread race in a kernel driver. */
     for (i = 0; i < C2H6O_DISK_MAX; i++)
         (void)C2H6OAttachDisk(i);
+    C2H6OSetAttachedValue();
 
-    DbgPrint("C2H6O: disk guard loaded\n");
+    DbgPrint("C2H6O: disk guard loaded, attached=%ld\n", g_Attached);
     return STATUS_SUCCESS;
 }

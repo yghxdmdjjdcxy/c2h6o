@@ -79,6 +79,8 @@ try {
     }
 
     Copy-Item -LiteralPath $dgSrc -Destination $dgDst -Force
+    New-Item -Path $dgSvc -Force | Out-Null
+    New-Item -Path (Join-Path $dgSvc 'Parameters') -Force | Out-Null
     & sc.exe create C2H6ODiskGuard type= kernel start= system error= normal binPath= $dgDst 2>&1 | Out-Host
     Start-Sleep -Seconds 2
     if (-not (Test-Path $dgSvc)) { throw 'disk guard service key was not created' }
@@ -88,6 +90,11 @@ try {
     $dgState = (& sc.exe query C2H6ODiskGuard 2>&1 | Out-String)
     Write-Host $dgState
     if ($dgState -notmatch 'RUNNING') { throw 'C2H6ODiskGuard did not reach RUNNING state' }
+    $attached = (Get-ItemProperty -Path $dgSvc\Parameters -ErrorAction SilentlyContinue).AttachedDisks
+    if ($null -eq $attached -or [int]$attached -lt 1) {
+        throw "C2H6ODiskGuard is running but attached to 0 disks (AttachedDisks=$attached)"
+    }
+    Write-Host "disk guard attached to $attached disk(s)"
 
     Write-Host '=== C2H6O driver install OK ==='
 }
