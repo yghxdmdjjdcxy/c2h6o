@@ -198,14 +198,14 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
           if (-not $signtool) { throw 'signtool not found' }
-          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.3.0.exe'
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.3.1.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
 
       - name: Package installer sources for local compile
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.3.0.zip'
+          $zip = 'dist\c2h6o-installer-src-0.3.1.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -237,5 +237,5 @@ jobs:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
-            dist/c2h6o-installer-src-0.3.0.zip
+            dist/c2h6o-installer-src-0.3.1.zip
           if-no-files-found: warn

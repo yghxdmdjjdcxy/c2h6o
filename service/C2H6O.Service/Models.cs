@@ -130,7 +130,7 @@ public sealed class StateDto
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
     public int GoodCacheCount { get; set; }
-    public string Version { get; set; } = "0.3.0";
+    public string Version { get; set; } = "0.3.1";
 }
 
 public sealed class PipeRequest

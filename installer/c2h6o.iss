@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -46,7 +46,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
 Name: "startup"; Description: "登录时自动启动 C2H6O 防护中心"; GroupDescription: "附加任务："
 Name: "sandboxie"; Description: "安装内置 Sandboxie-Plus 1.19.1（仅在未检测到时）"; GroupDescription: "依赖组件："
-Name: "driver"; Description: "我需要驱动及防护（自动开启测试模式，重启后安装内核驱动）"; GroupDescription: "防护模式："
+Name: "driver"; Description: "我需要驱动及防护（自动开启测试模式，重启后安装内核驱动）"; GroupDescription: "防护模式："; Flags: unchecked
 Name: "installcert"; Description: "安装 C2H6O 测试证书（驱动模式会自动安装）"; GroupDescription: "测试签名："; Flags: unchecked
 
 [Files]
@@ -182,17 +182,26 @@ begin
 
   DriverSelected := IsTaskSelected('driver');
 
-  { 驱动模式：先确认测试签名。0=已开启；10=刚开启需重启；2=被固件安全启动拒绝。 }
+  { 驱动模式：0/11=可以直接装；10=刚开启需重启；2=安全启动阻拦；3=其他失败。 }
   if DriverSelected then
   begin
-    if not RunPowerShellScript(AppDir, 'protection-mode.ps1', '-EnableTestsigning', ResultCode) then
-      RaiseException('无法检测测试签名状态。');
+    if not RunPowerShellScript(AppDir, 'protection-mode.ps1', '-Mode driver', ResultCode) then
+      RaiseException('无法启动测试签名检测脚本。');
+
     if ResultCode = 2 then
-      RaiseException('无法开启测试签名：固件安全启动（Secure Boot）拒绝了 bcdedit 设置。' + #13#10 +
-        '请在 BIOS/UEFI 关闭安全启动后重试，或取消勾选「我需要驱动及防护」只安装用户态防护。');
-    if (ResultCode <> 0) and (ResultCode <> 10) then
-      RaiseException('开启测试签名失败，退出码 ' + IntToStr(ResultCode) + '。');
-    DriverDeferred := (ResultCode = 10);
+    begin
+      if MsgBox('这台机器启用了安全启动（Secure Boot），Windows 不允许开启测试模式，内核驱动无法加载。'
+                + #13#10 + #13#10 +
+                '继续安装：只启用用户态防护，沙箱和扫描可用，但无法在内核层拦截 I/O。' + #13#10 +
+                '取消安装：先去 BIOS/UEFI 关闭安全启动，再重新运行安装程序。' + #13#10 + #13#10 +
+                '要继续安装吗？', mbConfirmation, MB_YESNO) = IDNO then
+        RaiseException('已按用户选择取消：使用内核驱动需先关闭安全启动。');
+      DriverSelected := False;
+    end
+    else if ResultCode = 3 then
+      RaiseException('开启测试签名失败，详见 C:\C2H6O\data\protection-mode.json。')
+    else if ResultCode = 10 then
+      DriverDeferred := True;
   end;
 
   if DriverSelected or IsTaskSelected('installcert') then
