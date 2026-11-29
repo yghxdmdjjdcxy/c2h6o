@@ -165,12 +165,23 @@ try {
     }
 
     if (-not $dgReboot) {
-        # sc.exe refuses to create a service when a stale key already exists.
-        if (Test-Path $dgSvc) { Remove-Item -Path $dgSvc -Recurse -Force -ErrorAction SilentlyContinue }
-        & sc.exe create C2H6ODiskGuard type= kernel start= system error= normal binPath= $dgDst 2>&1 | Out-Host
+        # sc.exe refuses to create a service when a stale key already exists, and
+        # SCM may keep a deleted service object marked-for-deletion for a moment.
+        $dgCreated = $false
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            if (Test-Path $dgSvc) {
+                Remove-Item -Path $dgSvc -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            & sc.exe create C2H6ODiskGuard type= kernel start= system error= normal binPath= $dgDst 2>&1 | Out-Host
+            Start-Sleep -Seconds 1
+            if (Test-Path $dgSvc) {
+                $dgCreated = $true
+                break
+            }
+            Write-Log "disk guard service not visible after create (attempt $attempt); retrying"
+        }
+        if (-not $dgCreated) { throw 'disk guard service key was not created' }
         New-Item -Path (Join-Path $dgSvc 'Parameters') -Force | Out-Null
-        Start-Sleep -Seconds 2
-        if (-not (Test-Path $dgSvc)) { throw 'disk guard service key was not created' }
 
         & sc.exe start C2H6ODiskGuard 2>&1 | Out-Host
         if (-not (Wait-ServiceState 'C2H6ODiskGuard' 'RUNNING' 12)) {
