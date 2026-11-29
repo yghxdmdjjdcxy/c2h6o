@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
@@ -130,7 +130,7 @@ public sealed class StateDto
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
     public int GoodCacheCount { get; set; }
-    public string Version { get; set; } = "0.2.2";
+    public string Version { get; set; } = "0.3.0";
 }
 
 public sealed class PipeRequest

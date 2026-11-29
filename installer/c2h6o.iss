@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.2.2"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -46,7 +46,8 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
 Name: "startup"; Description: "登录时自动启动 C2H6O 防护中心"; GroupDescription: "附加任务："
 Name: "sandboxie"; Description: "安装内置 Sandboxie-Plus 1.19.1（仅在未检测到时）"; GroupDescription: "依赖组件："
-Name: "installcert"; Description: "安装 C2H6O 测试证书（仅测试环境）"; GroupDescription: "测试签名："
+Name: "driver"; Description: "我需要驱动及防护（自动开启测试模式，重启后安装内核驱动）"; GroupDescription: "防护模式："
+Name: "installcert"; Description: "安装 C2H6O 测试证书（驱动模式会自动安装）"; GroupDescription: "测试签名："; Flags: unchecked
 
 [Files]
 Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
@@ -139,13 +140,30 @@ begin
       '。请查看 C:\C2H6O\data 下的 install-driver.log / install-service.log / service.log。');
 end;
 
+var
+  DriverDeferred: Boolean;
+
+function RunPowerShellScript(const AppDir, ScriptName, ExtraArgs: String; var ExitCode: Integer): Boolean;
+var
+  PowerShell, Params: String;
+begin
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\' + ScriptName +
+            '" -AppDir "' + AppDir + '"';
+  if ExtraArgs <> '' then
+    Params := Params + ' ' + ExtraArgs;
+  Result := Exec(PowerShell, Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+end;
+
 procedure InstallRuntime;
 var
   PowerShell, AppDir, SandboxieSetup: String;
   ResultCode: Integer;
+  DriverSelected: Boolean;
 begin
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   AppDir := ExpandConstant('{app}');
+  DriverDeferred := False;
 
   if IsTaskSelected('sandboxie') and not SandboxieInstalled then
   begin
@@ -162,18 +180,49 @@ begin
       MsgBox('Sandboxie-Plus 已安装，需要重启后其驱动才会完全生效。', mbInformation, MB_OK);
   end;
 
-  if IsTaskSelected('installcert') then
+  DriverSelected := IsTaskSelected('driver');
+
+  { 驱动模式：先确认测试签名。0=已开启；10=刚开启需重启；2=被固件安全启动拒绝。 }
+  if DriverSelected then
+  begin
+    if not RunPowerShellScript(AppDir, 'protection-mode.ps1', '-EnableTestsigning', ResultCode) then
+      RaiseException('无法检测测试签名状态。');
+    if ResultCode = 2 then
+      RaiseException('无法开启测试签名：固件安全启动（Secure Boot）拒绝了 bcdedit 设置。' + #13#10 +
+        '请在 BIOS/UEFI 关闭安全启动后重试，或取消勾选「我需要驱动及防护」只安装用户态防护。');
+    if (ResultCode <> 0) and (ResultCode <> 10) then
+      RaiseException('开启测试签名失败，退出码 ' + IntToStr(ResultCode) + '。');
+    DriverDeferred := (ResultCode = 10);
+  end;
+
+  if DriverSelected or IsTaskSelected('installcert') then
     RunChecked(PowerShell,
       '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-cert.ps1" -CerPath "' +
       AppDir + '\driver\C2H6O-test.cer"', '安装测试证书');
 
-  RunChecked(PowerShell,
-    '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-driver.ps1" -AppDir "' +
-    AppDir + '"', '安装 C2H6O 驱动');
+  if DriverSelected and (not DriverDeferred) then
+  begin
+    RunChecked(PowerShell,
+      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-driver.ps1" -AppDir "' +
+      AppDir + '"', '安装 C2H6O 驱动');
 
-  RunChecked(PowerShell,
-    '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-policy-service.ps1" -AppDir "' +
-    AppDir + '"', '注册并启动策略服务');
+    RunChecked(PowerShell,
+      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-policy-service.ps1" -AppDir "' +
+      AppDir + '"', '注册并启动策略服务');
+  end
+  else
+  begin
+    { 只装用户态，或驱动要等重启：先建策略服务，驱动缺失时允许服务起不来但要把原因写进日志。 }
+    if not RunPowerShellScript(AppDir, 'install-policy-service.ps1', '-AllowStartFailure', ResultCode) then
+      RaiseException('策略服务脚本无法启动。');
+    if ResultCode <> 0 then
+      RaiseException('注册策略服务失败，退出码 ' + IntToStr(ResultCode) + '。');
+
+    if DriverSelected and DriverDeferred then
+      RunChecked(PowerShell,
+        '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\schedule-first-boot.ps1" -AppDir "' +
+        AppDir + '"', '登记开机安装驱动');
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -184,6 +233,10 @@ begin
   if CurStep = ssPostInstall then
   begin
     InstallRuntime;
+    if DriverDeferred then
+      MsgBox('已开启测试签名，内核驱动与防护将在下次开机时自动安装。' + #13#10 +
+             '重启前 C2H6O 运行在用户态模式：能扫描和处置，但不能在内核层拦截 I/O。',
+             mbInformation, MB_OK);
     if FileExists('C:\C2H6O\data\reboot-required.txt') then
       MsgBox('驱动文件已暂存，但当前有驱动正在使用，需重启后完成替换。' + #13#10 +
              '重启前旧驱动仍会继续运行，策略服务可以正常使用。',

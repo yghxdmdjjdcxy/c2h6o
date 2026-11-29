@@ -1,5 +1,7 @@
-param(
-    [Parameter(Mandatory = $true)][string]$AppDir
+﻿param(
+    [Parameter(Mandatory = $true)][string]$AppDir,
+    # 用户态模式下服务可以先注册不启动：驱动缺失时允许失败，把原因写进日志而不是中断安装。
+    [switch]$AllowStartFailure
 )
 
 $ErrorActionPreference = 'Stop'
@@ -142,6 +144,11 @@ if (-not $running) {
     Write-Log $query
     Write-Log "service.log tail:"
     Write-Log $tail
+    if ($AllowStartFailure) {
+        Write-Log "policy service registered but not RUNNING (allowed by -AllowStartFailure)"
+        Write-Host "policy service registered but not running: $serviceName"
+        exit 0
+    }
     throw "policy service did not reach RUNNING. See $logPath and C:\C2H6O\data\service.log"
 }
 
