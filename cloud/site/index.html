@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C2H6O · 执行门禁与端点安全</title>
-<meta name="description" content="C2H6O 是 Windows 端点安全产品：内核级执行门禁、YARA 规则、PE 模型、云端哈希库与沙箱复核共同判定，规则包签名更新。">
+<meta name="description" content="C2H6O 是 Windows 端点安全产品：内核级执行门禁、YARA 规则、PE 模型、云端哈希库、静态分析与沙箱复核共同判定，规则包签名更新。">
 <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -41,7 +41,7 @@
     <div>
       <div class="eyebrow">Kernel-gated · Cloud-assisted</div>
       <h1>先问清楚，<br><em>再放行</em>。</h1>
-      <p class="lede">C2H6O 在进程启动前拦一道。规则、PE 模型、发布者签名、云端哈希库和沙箱行为一起投票——只有高置信结果才阻断，其余降级为复核或记录。不误杀系统更新，也不放过已知样本。</p>
+      <p class="lede">C2H6O 在进程启动前拦一道。规则、PE 模型、发布者签名、云端哈希与静态分析、沙箱行为一起投票——只有高置信结果才阻断，其余降级为复核或记录。不误杀系统更新，也不放过已知样本。</p>
       <div class="cta">
         <a class="btn primary" href="/download.html">下载安装包</a>
         <a class="btn ghost" href="/features.html">看判定逻辑 →</a>
@@ -110,7 +110,7 @@
     <div class="card"><h3>驱动加载</h3><p>阻止未签名或已拉黑的驱动绕过安全控制，驱动自身也在保护范围内。</p></div>
     <div class="card"><h3>脚本与命令行</h3><p>编码 PowerShell、下载执行链、勒索文本模式，规则命中带严重级别。</p></div>
     <div class="card"><h3>持久化</h3><p>启动项与注册表异常改动进入事件流，可追溯到具体进程。</p></div>
-    <div class="card"><h3>云端协同</h3><p>已知样本直接给结论；未知样本老实返回"未收录"，不编造置信度。</p></div>
+    <div class="card"><h3>云端协同</h3><p>已知样本直接给结论；没见过的样本上传后现场做静态解剖，给出 PE 结构、导入能力、IOC 与行为画像，而不是一句"未收录"。</p></div>
   </div>
 </div></section>
 
@@ -214,7 +214,7 @@
         <tr><td>权限要求</td><td>本地管理员（安装并加载 minifilter 驱动需要）</td></tr>
         <tr><td>组件</td><td>内核驱动（C++）· 策略服务（.NET 8）· 控制台（WPF）</td></tr>
         <tr><td>规则格式</td><td>YARA 子集（规则 / 哈希 / PE 策略三类签名包）</td></tr>
-        <tr><td>云端接口</td><td>哈希查询 · 样本上传 · 规则清单与分片（Bearer 令牌）</td></tr>
+        <tr><td>云端接口</td><td>哈希查询 · 样本上传 · 静态分析报告 · 规则清单与分片（Bearer 令牌）</td></tr>
         <tr><td>更新机制</td><td>manifest 验签通过后替换；失败保留旧规则并记录事件</td></tr>
       </tbody>
     </table>

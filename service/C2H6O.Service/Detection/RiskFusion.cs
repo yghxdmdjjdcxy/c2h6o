@@ -64,6 +64,9 @@ public static class RiskFusion
         if (ml > 0) d.Reasons.Add($"模型分 {ml}");
         if (peScore > 0) d.Reasons.Add($"PE 结构分 {peScore}");
         if (cloudScore > 0 && cloudHit != null) d.Reasons.Add(cloudHit.Detail);
+        // 云端静态分析给出的具体理由（注入/加壳/下载执行等），直接呈现给用户
+        if (cloudHit?.Analysis is { } ca)
+            foreach (var r in ca.Reasons.Take(3)) d.Reasons.Add("云端分析：" + r);
         if (trust.Trusted) d.Reasons.Add("可信发布者 " + trust.Publisher);
 
         if (cachedGood)

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text;
 using C2H6O.Cloud;
 using StackExchange.Redis;
@@ -70,12 +71,52 @@ app.MapPost("/v1/lookup", async (LookupRequest req, Storage db) =>
     {
         known = true,
         sha256 = row.Sha256,
+        status = row.Status,
         verdict = row.Verdict ?? "pending",
         tier = row.Tier,
         score = row.Score,
         source = row.Source,
         firstSeen = row.FirstSeen,
         lastSeen = row.LastSeen,
+        analysis = BuildSummary(row.Report),
+        reportUrl = row.Report is null ? null : $"/v1/analysis/{sha}",
+    });
+});
+
+// 云端静态分析报告：客户端/控制台按 sha256 拉完整报告
+app.MapGet("/v1/analysis/{sha}", async (string sha, Storage db) =>
+{
+    sha = (sha ?? "").Trim().ToLowerInvariant();
+    if (!IsSha256(sha))
+        return Results.BadRequest(new { error = "sha256 must be 64 hex chars" });
+
+    var row = await db.LookupAsync(sha);
+    if (row is null) return Results.NotFound(new { error = "unknown sample" });
+    if (row.Report is null) return Results.NotFound(new { error = "not analyzed yet", status = row.Status });
+
+    return Results.Text(row.Report, "application/json; charset=utf-8");
+});
+
+// 提交后的处理进度，客户端轮询用
+app.MapGet("/v1/samples/{sha}", async (string sha, Storage db) =>
+{
+    sha = (sha ?? "").Trim().ToLowerInvariant();
+    if (!IsSha256(sha))
+        return Results.BadRequest(new { error = "sha256 must be 64 hex chars" });
+
+    var row = await db.LookupAsync(sha);
+    if (row is null) return Results.NotFound(new { error = "unknown sample" });
+
+    return Results.Ok(new
+    {
+        sha256 = row.Sha256,
+        status = row.Status,
+        verdict = row.Verdict,
+        tier = row.Tier,
+        score = row.Score,
+        firstSeen = row.FirstSeen,
+        lastSeen = row.LastSeen,
+        reportUrl = row.Report is null ? null : $"/v1/analysis/{sha}",
     });
 });
 
@@ -162,6 +203,66 @@ app.MapGet("/v1/rules/{name}", async (string name, CloudConfig c, HttpContext ct
 });
 
 app.Run();
+
+
+static bool IsSha256(string sha) => sha.Length == 64 && sha.All(Uri.IsHexDigit);
+
+/// <summary>把完整报告压成客户端下判定时能顺带看的一小段摘要。</summary>
+static object? BuildSummary(string? report)
+{
+    if (string.IsNullOrWhiteSpace(report)) return null;
+    try
+    {
+        using var doc = JsonDocument.Parse(report);
+        var r = doc.RootElement;
+        if (r.ValueKind != JsonValueKind.Object) return null;
+        if (r.TryGetProperty("error", out var err))
+            return new { error = err.GetString() };
+
+        var d = new Dictionary<string, object?>();
+        foreach (var k in new[] { "fileType", "engine", "analyzedAt", "risk", "verdict", "tier", "score", "fileEntropy" })
+        {
+            if (!r.TryGetProperty(k, out var v)) continue;
+            d[k] = v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString(),
+                JsonValueKind.Number => v.GetDouble(),
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => v.ToString(),
+            };
+        }
+
+        if (r.TryGetProperty("reasons", out var rs) && rs.ValueKind == JsonValueKind.Array)
+            d["reasons"] = rs.EnumerateArray().Take(4).Select(x => x.GetString()).ToArray();
+
+        if (r.TryGetProperty("behavior", out var bh) && bh.ValueKind == JsonValueKind.Array)
+            d["behavior"] = bh.EnumerateArray().Take(6).Select(x => new
+            {
+                id = x.TryGetProperty("id", out var i) ? i.GetString() : null,
+                label = x.TryGetProperty("label", out var l) ? l.GetString() : null,
+            }).ToArray();
+
+        if (r.TryGetProperty("yara", out var y) && y.ValueKind == JsonValueKind.Array)
+            d["yaraHits"] = y.GetArrayLength();
+
+        if (r.TryGetProperty("pe", out var pe) && pe.ValueKind == JsonValueKind.Object)
+        {
+            d["signed"] = pe.TryGetProperty("signed", out var sg) && sg.ValueKind == JsonValueKind.True;
+            d["dotnet"] = pe.TryGetProperty("dotnet", out var dn) && dn.ValueKind == JsonValueKind.True;
+            d["sections"] = pe.TryGetProperty("sections", out var sc) && sc.ValueKind == JsonValueKind.Array
+                ? sc.GetArrayLength() : 0;
+            if (pe.TryGetProperty("imports", out var im) && im.ValueKind == JsonValueKind.Array)
+                d["imports"] = im.GetArrayLength();
+        }
+
+        return d;
+    }
+    catch
+    {
+        return null;
+    }
+}
 
 static bool IsSafeName(string name) =>
     name.Length is > 0 and <= 128 &&

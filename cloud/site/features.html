@@ -50,12 +50,12 @@
 
 <section class="pad hair"><div class="wrap">
   <div class="eyebrow">02 · DETECTION</div>
-  <h2 style="margin-top:10px">四路本地证据 + 一路云端</h2>
+  <h2 style="margin-top:10px">四路本地证据 + 云端静态分析</h2>
   <div class="grid g3" style="margin-top:26px">
     <div class="card"><h3>规则</h3><p>YARA 子集：字符串、十六进制、PE 节特征。每条规则带 severity，high 才可能走到阻断档。</p><div class="meta">eicar · powershell_encoded · ransom_note</div></div>
     <div class="card"><h3>模型</h3><p>PE 结构特征（熵、节表、导入表、叠加数据、可写可执行段）喂给轻量模型，输出 0–100 风险分。</p><div class="meta">本地推理 · 不出网</div></div>
     <div class="card"><h3>结构</h3><p>不依赖模型的结构检查：异常节名、入口点落在数据段、UPX 叠加等直接给分。</p><div class="meta">peScore</div></div>
-    <div class="card"><h3>云端哈希库</h3><p>已知样本直接返回判定；未收录返回 <code class="inline">known:false</code>，不参与打分。</p><div class="meta">/v1/lookup</div></div>
+    <div class="card"><h3>云端静态分析</h3><p>上传样本先查哈希库；没收录就现场解剖：PE 节区、导入表、字符串、YARA，按行为组合出报告——不运行样本。</p><div class="meta">/v1/lookup · /v1/analysis</div></div>
     <div class="card"><h3>发布者信任</h3><p>Authenticode 链验证 + 已知发布者名单；可信签名会把高危规则降级到沙箱。</p><div class="meta">TrustStore</div></div>
     <div class="card"><h3>良好缓存</h3><p>用户明确放行过的哈希进入已知良好缓存，下次直接放行，避免反复打扰。</p><div class="meta">GoodCache</div></div>
   </div>

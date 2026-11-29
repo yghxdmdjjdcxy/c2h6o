@@ -21,6 +21,8 @@ public sealed class ScanProviderResult
     public ScanVerdict Verdict { get; set; }
     public int Score { get; set; }
     public string Detail { get; set; } = "";
+    /// <summary>云端静态分析摘要（仅 provider=cloud 时有值）。</summary>
+    public CloudAnalysis? Analysis { get; set; }
 }
 
 public sealed class ScanReport
@@ -201,7 +203,8 @@ uwIDAQAB
                     Provider = "cloud",
                     Verdict = ToVerdict(cloud.Verdict),
                     Score = cloud.Score,
-                    Detail = cloud.Detail
+                    Detail = cloud.Detail,
+                    Analysis = cloud.Analysis
                 });
             }
 

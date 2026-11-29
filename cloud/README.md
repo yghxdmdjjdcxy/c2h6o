@@ -5,7 +5,7 @@
 - **云查**：客户端把文件 SHA-256 发上来，问"这个样本你见过吗、判成什么"
 - **云病毒库**：规则 / 模型包的版本清单与下载，客户端验签后再更新
 
-动态沙箱不在这里，可疑样本仍回传本地 Windows 测试机跑行为。
+样本上传后由 worker 做**静态分析**：PE 头与节区、导入表、可打印字符串、YARA，再按行为组合打分，产出结构化报告。全程不执行样本，所以不依赖嵌套虚拟化。动态沙箱仍留在本地 Windows 测试机。
 
 ## 接口
 
@@ -14,6 +14,8 @@
 | GET | `/healthz` | 存活 + Postgres/Redis 连通性，免鉴权 |
 | POST | `/v1/lookup` | `{"sha256":"..."}` → 判定结果，未知返回 `known:false` |
 | POST | `/v1/samples` | 原始 body 上传样本，落盘 + 入队，返回 sha256 |
+| GET | `/v1/samples/{sha}` | 分析进度（queued / done / error） |
+| GET | `/v1/analysis/{sha}` | 完整静态分析报告（PE / 导入 / 字符串 / 行为 / YARA） |
 | GET | `/v1/rules/manifest` | 清单 + base64(DER) 签名 |
 | GET | `/v1/rules/{name}` | 规则/模型分片，带 ETag，支持 `If-None-Match` |
 
@@ -159,3 +161,18 @@ if (r.Known && r.Tier == "block") { /* 走本地阻断流程 */ }
 IP 通道（`https://154.219.110.51/`）同样托管这份官网，但用的是自签证书，浏览器会提示风险——它是给客户端 API 走的，不是给人看的。
 
 改官网：直接改 `cloud/site/index.html`，`scp` 到 `/srv/c2h6o-site/`，`chown www-data:www-data`，不用 reload nginx（静态文件即时生效）。
+
+## 云端静态分析（static-1.0）
+
+`worker.py` 调 `analyzer.py`，对 `/data/samples/<前2位>/<sha>.bin` 做：
+
+- **PE**：机器/子系统/时间戳/入口点/签名目录/.NET，节区权限与熵，附加数据大小，导入表与导出表
+- **字符串**：URL、IP、注册表路径、命令行、Base64 段、钱包地址
+- **行为画像**：注入（VirtualAllocEx + WriteProcessMemory + CreateRemoteThread）、镂空、下载执行（联网 API + URL）、持久化（Run 键 + 注册表写）、勒索（加密 API + 勒索文本）、反分析、加壳/高熵、W+X 节区
+- **评分**：风险分 0–100 → malicious/block（≥55 或 YARA high）、suspicious/sandbox（≥30）、observe（≥12）、clean
+
+报告存在 `samples.report`（jsonb），API 的 `/v1/lookup` 会带 4 条理由与行为标签的摘要，`/v1/analysis/{sha}` 返回完整 JSON。
+
+旧样本迁移：`cd /opt/c2h6o-cloud && C2H6O_PG=... venv/bin/python backfill_analysis.py`。
+
+分析器单测：`python3 -c "from analyzer import analyze; print(analyze('样本.exe'))"`，畸形 PE 只记录 `parseError`，不抛出。

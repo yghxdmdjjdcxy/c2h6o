@@ -6,7 +6,11 @@ using System.Text.Json;
 
 namespace C2H6O.Service.Detection;
 
-public sealed record CloudVerdict(bool Known, string Verdict, string Tier, int Score, string Detail);
+public sealed record CloudAnalysis(
+    string FileType, double Risk, string[] Reasons, string[] Behavior, int YaraHits, string? ReportUrl);
+
+public sealed record CloudVerdict(
+    bool Known, string Verdict, string Tier, int Score, string Detail, CloudAnalysis? Analysis = null);
 
 /// <summary>
 /// 云端哈希库查询（IP + 证书指纹钉死）。
@@ -94,8 +98,29 @@ public static class CloudLookup
             string verdict = Str(root, "verdict");
             string tier = Str(root, "tier");
             int score = root.TryGetProperty("score", out var sc) && sc.TryGetInt32(out var n) ? n : 0;
+            CloudAnalysis? analysis = null;
+            if (root.TryGetProperty("analysis", out var an) && an.ValueKind == JsonValueKind.Object)
+            {
+                double risk = an.TryGetProperty("risk", out var rk) && rk.TryGetDouble(out var rv) ? rv : 0;
+                string[] reasons = an.TryGetProperty("reasons", out var rs) && rs.ValueKind == JsonValueKind.Array
+                    ? rs.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                    : Array.Empty<string>();
+                string[] behavior = an.TryGetProperty("behavior", out var bh) && bh.ValueKind == JsonValueKind.Array
+                    ? bh.EnumerateArray()
+                        .Select(x => x.TryGetProperty("label", out var l) ? l.GetString() ?? "" : "")
+                        .Where(x => x.Length > 0).ToArray()
+                    : Array.Empty<string>();
+                int yaraHits = an.TryGetProperty("yaraHits", out var yh) && yh.TryGetInt32(out var yv) ? yv : 0;
+                analysis = new CloudAnalysis(Str(an, "fileType"), risk, reasons, behavior, yaraHits, Str(root, "reportUrl"));
+            }
+
             string detail = known ? $"云端 {verdict}/{tier} {score}" : "云端未收录";
-            result = new CloudVerdict(known, verdict, tier, score, detail);
+            if (analysis is { FileType.Length: > 0 })
+                detail += $" · {analysis.FileType}";
+            if (analysis is { Behavior.Length: > 0 })
+                detail += " · " + string.Join("/", analysis.Behavior.Take(3));
+
+            result = new CloudVerdict(known, verdict, tier, score, detail, analysis);
         }
         catch (Exception ex)
         {

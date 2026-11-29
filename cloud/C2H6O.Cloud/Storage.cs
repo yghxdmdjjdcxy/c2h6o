@@ -55,7 +55,7 @@ public sealed class Storage : IAsyncDisposable
     }
 
     public sealed record SampleRow(
-        string Sha256, string? Verdict, string? Tier, int? Score,
+        string Sha256, string Status, string? Verdict, string? Tier, int? Score,
         string? Source, DateTime FirstSeen, DateTime LastSeen, string? Report);
 
     public async Task<SampleRow?> LookupAsync(string sha)
@@ -63,7 +63,7 @@ public sealed class Storage : IAsyncDisposable
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select sha256, verdict, tier, score, source, first_seen, last_seen, report::text
+            select sha256, status, verdict, tier, score, source, first_seen, last_seen, report::text
             from samples where sha256 = $1
             """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
@@ -73,13 +73,14 @@ public sealed class Storage : IAsyncDisposable
 
         return new SampleRow(
             reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.GetString(1),
             reader.IsDBNull(2) ? null : reader.GetString(2),
-            reader.IsDBNull(3) ? null : reader.GetInt32(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.GetDateTime(5),
+            reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetInt32(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.GetDateTime(6),
-            reader.IsDBNull(7) ? null : reader.GetString(7));
+            reader.GetDateTime(7),
+            reader.IsDBNull(8) ? null : reader.GetString(8));
     }
 
     /// <summary>Returns false when the hash is already known (idempotent submit).</summary>

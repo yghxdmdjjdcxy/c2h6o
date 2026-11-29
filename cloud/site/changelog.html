@@ -29,6 +29,11 @@
 <section class="pad"><div class="wrap">
   <div class="grid" style="gap:18px">
     <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">云端从"查库"升级为"会分析"</h3><span class="chip clean">2026-11-29</span></div>
+      <p style="margin-top:10px">样本上传后不再只跑 YARA：worker 现在解析 PE 头/节区/熵、导入表、字符串与 IOC，按注入、镂空、下载执行、持久化、勒索、反分析等行为组合打分，输出结构化报告。<code class="inline">/v1/analysis/{sha}</code> 取完整报告，<code class="inline">/v1/lookup</code> 直接带摘要。</p>
+      <div class="meta">static-1.0 · PE + strings + YARA + behavior</div>
+    </div>
+    <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">云端上线：哈希库 + 签名规则包</h3><span class="chip clean">2026-11-28</span></div>
       <p style="margin-top:10px">云查 API（lookup / samples / rules）、YARA worker、Postgres + Redis 全部上线；规则包首次签名发布（EICAR / 编码 PowerShell / 勒索文本）。实测 EICAR 返回 <code class="inline">malicious / block / 90</code>。</p>
       <div class="meta">rules 2026.11.28 · cloud online</div>
