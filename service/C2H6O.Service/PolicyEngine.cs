@@ -47,7 +47,46 @@ public sealed class PolicyEngine : IDisposable
             BootGuard.Start(ReportBoot, _configStore.Current.BootGuardIntervalMinutes,
                 _configStore.Current.BootGuardRestoreMbr);
         }
+        StartDiskGuardPoll();
         DriverClient.Log("policy engine started");
+    }
+
+    private void StartDiskGuardPoll()
+    {
+        _ = Task.Run(async () =>
+        {
+            long lastBlocked = -1;
+            while (!_disposed)
+            {
+                try
+                {
+                    var maybe = DiskGuardClient.Query();
+                    if (maybe.HasValue)
+                    {
+                        var stats = maybe.Value;
+                        if (lastBlocked >= 0 && stats.Blocked > lastBlocked)
+                        {
+                            _recent.Enqueue(new RecentEvent
+                            {
+                                Time = DateTime.Now,
+                                Kind = "disk-guard",
+                                Path = $"pid={stats.LastPid} ioctl=0x{stats.LastIoControl:X8}",
+                                Flags = 0,
+                                Pid = stats.LastPid,
+                                Subject = "DiskGuard",
+                                Blocked = true
+                            });
+                            while (_recent.Count > 200) _recent.TryDequeue(out _);
+                            EventLog.Watch("disk-guard",
+                                $"blocked={stats.Blocked} pid={stats.LastPid} ioctl=0x{stats.LastIoControl:X8}");
+                        }
+                        lastBlocked = stats.Blocked;
+                    }
+                }
+                catch { }
+                await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            }
+        });
     }
 
     private void ReportBoot(string path, string detail)

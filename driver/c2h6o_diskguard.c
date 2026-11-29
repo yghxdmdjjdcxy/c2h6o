@@ -88,6 +88,26 @@ static BOOLEAN C2H6OEndsWith(_In_ const UNICODE_STRING* Text, _In_ const WCHAR* 
     return TRUE;
 }
 
+static BOOLEAN C2H6OContainsInsensitive(_In_ const UNICODE_STRING* Text, _In_ const WCHAR* Needle)
+{
+    ULONG textLen, needleLen, i, j;
+    if (Text == NULL || Text->Buffer == NULL || Needle == NULL) return FALSE;
+    textLen = Text->Length / sizeof(WCHAR);
+    {
+        size_t chars = 0;
+        if (!NT_SUCCESS(RtlStringCchLengthW(Needle, C2H6O_EXTRA_LEN, &chars))) return FALSE;
+        needleLen = (ULONG)chars;
+    }
+    if (needleLen == 0 || textLen < needleLen) return FALSE;
+    for (i = 0; i + needleLen <= textLen; i++) {
+        for (j = 0; j < needleLen; j++) {
+            if (RtlUpcaseUnicodeChar(Text->Buffer[i + j]) != RtlUpcaseUnicodeChar(Needle[j])) break;
+        }
+        if (j == needleLen) return TRUE;
+    }
+    return FALSE;
+}
+
 static BOOLEAN C2H6OIsAllowedProcess(VOID)
 {
     PEPROCESS process = PsGetCurrentProcess();
@@ -103,7 +123,16 @@ static BOOLEAN C2H6OIsAllowedProcess(VOID)
     }
 
     for (i = 0; i < RTL_NUMBER_OF(g_DefaultAllowed); i++) {
-        if (C2H6OEndsWith(image, g_DefaultAllowed[i])) { allowed = TRUE; break; }
+        if (!C2H6OEndsWith(image, g_DefaultAllowed[i])) continue;
+        /* System tools must live in System32; the service must run from its
+         * own install directory. A malware copy named diskpart.exe elsewhere
+         * must not inherit the whitelist. */
+        if (i == 0) {
+            if (C2H6OContainsInsensitive(image, L"\\C2H6O\\")) allowed = TRUE;
+        } else {
+            if (C2H6OContainsInsensitive(image, L"\\System32\\")) allowed = TRUE;
+        }
+        if (allowed) break;
     }
     if (!allowed) {
         for (i = 0; i < g_ExtraCount; i++) {
@@ -359,25 +388,6 @@ static NTSTATUS C2H6OAttachDisk(_In_ ULONG Index)
     return STATUS_SUCCESS;
 }
 
-static VOID C2H6OAttachThread(_In_ PVOID Context)
-{
-    ULONG attempt, i;
-    UNREFERENCED_PARAMETER(Context);
-
-    for (attempt = 0; attempt < 12; attempt++) {
-        for (i = 0; i < C2H6O_DISK_MAX; i++) {
-            if (!g_Disks[i].Used) (void)C2H6OAttachDisk(i);
-        }
-        if (attempt < 11) {
-            LARGE_INTEGER delay;
-            delay.QuadPart = -50000000LL;   /* 5 seconds */
-            KeDelayExecutionThread(KernelMode, FALSE, &delay);
-        }
-    }
-    DbgPrint("C2H6O: disk guard attach pass finished\n");
-    PsTerminateSystemThread(STATUS_SUCCESS);
-}
-
 static VOID C2H6OUnload(_In_ PDRIVER_OBJECT DriverObject)
 {
     UNICODE_STRING linkName;
@@ -402,8 +412,6 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Regi
     UNICODE_STRING deviceName, linkName;
     NTSTATUS status;
     ULONG i;
-    HANDLE thread = NULL;
-    PVOID threadObject = NULL;
 
     UNREFERENCED_PARAMETER(RegistryPath);
     g_Driver = DriverObject;
@@ -432,13 +440,11 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Regi
         return status;
     }
 
-    status = PsCreateSystemThread(&thread, THREAD_ALL_ACCESS, NULL, NULL, NULL,
-                                  C2H6OAttachThread, NULL);
-    if (NT_SUCCESS(status)) {
-        ZwClose(thread);
-    } else {
-        DbgPrint("C2H6O: failed to start disk attach thread %08lx\n", status);
-    }
+    /* Attach synchronously: at System start the disk PDOs already exist, and
+     * the installer starts this driver after boot for upgrades. Avoids an
+     * unload-vs-thread race in a kernel driver. */
+    for (i = 0; i < C2H6O_DISK_MAX; i++)
+        (void)C2H6OAttachDisk(i);
 
     DbgPrint("C2H6O: disk guard loaded\n");
     return STATUS_SUCCESS;
