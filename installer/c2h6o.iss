@@ -1,4 +1,4 @@
-; C2H6O installer — Inno Setup 7 (ISCC 7.x, x64 edition recommended)
+﻿; C2H6O installer — Inno Setup 7 (ISCC 7.x, x64 edition recommended)
 ; Build from repo root with:
 ;   "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
 ;
@@ -49,6 +49,7 @@ Name: "installcert"; Description: "安装 C2H6O 测试证书（仅测试环境�
 
 [Files]
 Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
+Source: "stage\driver\C2H6ODiskGuard.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "stage\driver\C2H6O-test.cer"; DestDir: "{app}\driver"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\signatures\*"; DestDir: "{app}\signatures"; Flags: ignoreversion

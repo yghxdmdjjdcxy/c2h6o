@@ -64,6 +64,31 @@ try {
     if ($filters -notmatch '(?im)^\s*C2H6O\s') { throw 'C2H6O filter is not listed after fltmc load' }
     if ($instances -notmatch '(?im)C2H6O Instance') { throw 'C2H6O instance is not attached after fltmc load' }
 
+
+    # --- raw disk gate (WDM disk filter, separate from the minifilter) ---
+    $dgSrc = Join-Path $AppDir 'driver\C2H6ODiskGuard.sys'
+    $dgDst = 'C:\Windows\System32\drivers\C2H6ODiskGuard.sys'
+    $dgSvc = 'HKLM:\SYSTEM\CurrentControlSet\Services\C2H6ODiskGuard'
+    if (-not (Test-Path $dgSrc)) { throw "missing disk guard driver: $dgSrc" }
+
+    if (Get-Service -Name 'C2H6ODiskGuard' -ErrorAction SilentlyContinue) {
+        & sc.exe stop C2H6ODiskGuard 2>&1 | Out-Host
+        Start-Sleep -Seconds 4
+        & sc.exe delete C2H6ODiskGuard 2>&1 | Out-Host
+        Start-Sleep -Seconds 1
+    }
+
+    Copy-Item -LiteralPath $dgSrc -Destination $dgDst -Force
+    & sc.exe create C2H6ODiskGuard type= kernel start= system error= normal binPath= $dgDst 2>&1 | Out-Host
+    Start-Sleep -Seconds 2
+    if (-not (Test-Path $dgSvc)) { throw 'disk guard service key was not created' }
+
+    & sc.exe start C2H6ODiskGuard 2>&1 | Out-Host
+    Start-Sleep -Seconds 4
+    $dgState = (& sc.exe query C2H6ODiskGuard 2>&1 | Out-String)
+    Write-Host $dgState
+    if ($dgState -notmatch 'RUNNING') { throw 'C2H6ODiskGuard did not reach RUNNING state' }
+
     Write-Host '=== C2H6O driver install OK ==='
 }
 finally {

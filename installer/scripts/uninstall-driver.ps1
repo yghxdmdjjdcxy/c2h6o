@@ -26,6 +26,15 @@ try {
     & sc.exe delete C2H6O 2>&1 | Out-Host
     Start-Sleep -Seconds 1
     if (Test-Path $dst) { Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue }
+
+    # raw disk gate
+    & sc.exe stop C2H6ODiskGuard 2>&1 | Out-Host
+    Start-Sleep -Seconds 3
+    & sc.exe delete C2H6ODiskGuard 2>&1 | Out-Host
+    $dgDst = 'C:\Windows\System32\drivers\C2H6ODiskGuard.sys'
+    if (Test-Path $dgDst) { Remove-Item -LiteralPath $dgDst -Force -ErrorAction SilentlyContinue }
+    Write-Host '=== C2H6ODiskGuard uninstall done ==='
+
     Write-Host '=== C2H6O driver uninstall OK ==='
 }
 finally {
