@@ -11,6 +11,9 @@ on:
       - 'build-installer.bat'
       - '.github/workflows/windows-installer.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-2022
@@ -207,10 +210,32 @@ jobs:
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
 
+      # Actions artifact 有账号级配额，超额时整条流水线会红。先发 Release（不受该配额限制），
+      # artifact 仅作附赠，失败不阻断。
+      - name: Upload installer to release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'build-' + ${{ github.run_number }}
+          $exe = Get-ChildItem 'dist\installer\*.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'installer exe not found' }
+          $notes = "自动构建 $tag`n`n${{ github.sha }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "C2H6O $tag" --notes $notes --target ${{ github.sha }}
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }
+          }
+          gh release upload $tag $exe.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
+          Write-Host "released: $($exe.Name) -> $tag"
+
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
             dist/c2h6o-installer-src-0.3.0.zip
-          if-no-files-found: error
+          if-no-files-found: warn
