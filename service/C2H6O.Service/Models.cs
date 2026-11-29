@@ -20,6 +20,14 @@ public sealed class ServiceConfig
     public string CloudBaseUrl { get; set; } = "https://154.219.110.51";
     public string CloudToken { get; set; } = "42674deaa569f6792826ad89a644fe7fb6e088eefd141c6a";
     public int CloudTimeoutMs { get; set; } = 2500;
+    // 本地可疑且哈希未收录时，自动上传样本做云端静态分析
+    public bool CloudAutoUpload { get; set; } = true;
+    public int CloudUploadMaxMb { get; set; } = 8;
+    public int CloudUploadWaitMs { get; set; } = 12000;
+    // 运行后看护：批量改写熔断
+    public bool RansomGuardEnabled { get; set; } = true;
+    public int RansomBurstFiles { get; set; } = 80;
+    public int RansomBurstSeconds { get; set; } = 10;
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
     public List<string> AllowPaths { get; set; } = new();
@@ -129,7 +137,9 @@ public sealed class PipeRequest
     public string? Decision { get; set; }
     public string? Setting { get; set; }
     public string? Value { get; set; }
-    public string? Path { get; set; }}
+    public string? Path { get; set; }
+    public int? Pid { get; set; }
+    public string? Note { get; set; }}
 
 public sealed class PipeResponse
 {
@@ -137,4 +147,6 @@ public sealed class PipeResponse
     public string? Error { get; set; }
     public StateDto? State { get; set; }
     public string? Message { get; set; }
+    public string? ProcessPath { get; set; }
+    public bool? Signed { get; set; }
 }

@@ -101,6 +101,12 @@ public sealed class ConfigStore
             CloudBaseUrl = c.CloudBaseUrl,
             CloudToken = c.CloudToken,
             CloudTimeoutMs = c.CloudTimeoutMs,
+            CloudAutoUpload = c.CloudAutoUpload,
+            CloudUploadMaxMb = c.CloudUploadMaxMb,
+            CloudUploadWaitMs = c.CloudUploadWaitMs,
+            RansomGuardEnabled = c.RansomGuardEnabled,
+            RansomBurstFiles = c.RansomBurstFiles,
+            RansomBurstSeconds = c.RansomBurstSeconds,
             AllowHashes = new List<string>(c.AllowHashes),
             DenyHashes = new List<string>(c.DenyHashes),
             AllowPaths = new List<string>(c.AllowPaths)

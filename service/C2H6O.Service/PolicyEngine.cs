@@ -83,6 +83,27 @@ public sealed class PolicyEngine : IDisposable
             return;
         }
 
+        // Ransomware fuse: count distinct document writes per process. This runs
+        // before the early return so it also covers writes to allowed paths.
+        if (ev.kind == 2 && (ev.flags & C2H6OProtocol.FlagFileSetInfo) == 0 &&
+            (ev.flags & C2H6OProtocol.FlagFileRename) == 0 &&
+            RansomGuard.Observe(ev.pid, dosPath, _configStore.Current.RansomGuardEnabled,
+                _configStore.Current.RansomBurstFiles, _configStore.Current.RansomBurstSeconds))
+        {
+            _recent.Enqueue(new RecentEvent
+            {
+                Time = DateTime.Now,
+                Kind = "ransom-burst",
+                Path = dosPath,
+                Flags = ev.flags,
+                Pid = ev.pid,
+                Subject = ev.SubjectText,
+                Blocked = true
+            });
+            while (_recent.Count > 200) _recent.TryDequeue(out _);
+            return;
+        }
+
         // If an allowed file is modified or renamed, revoke its path so the next
         // execution is gated again. The driver matches exact NT paths.
         // CREATE events also use kind=FILE_WRITE; do not revoke on a plain open.
@@ -187,6 +208,41 @@ public sealed class PolicyEngine : IDisposable
                 item.CanDecide = false;
                 item.Reasons.Add("fused confidence too low to interrupt the user");
                 return;
+            }
+
+            // 本地可疑但云端没收录：先上传原件做静态分析，能定性就直接处置，
+            // 不必等 Sandboxie（没装的时候就靠这一层兜底）。
+            if (risk.Tier == RiskTier.Sandbox && cfg.CloudAutoUpload && CloudLookup.Enabled)
+            {
+                item.Reasons.Add("云端未收录，上传样本做静态分析…");
+                var deep = CloudLookup.AnalyzeFile(dosPath, hash, cfg.CloudUploadMaxMb, cfg.CloudUploadWaitMs);
+                if (deep is { Known: true })
+                {
+                    item.Reasons.Add(deep.Detail);
+                    if (deep.Analysis is { } ca)
+                        foreach (var r in ca.Reasons.Take(3)) item.Reasons.Add("云端分析：" + r);
+
+                    if (deep.Verdict == "malicious")
+                    {
+                        item.Score = Math.Max(item.Score, deep.Score);
+                        item.Status = "dangerous";
+                        item.Verdict = "dangerous";
+                        item.CanDecide = false;
+                        Dangerous(item, scan.Summary);
+                        return;
+                    }
+
+                    if (deep.Verdict == "clean" && deep.Score >= 85)
+                    {
+                        GoodCache.MarkGood(hash, dosPath, "cloud static analysis clean");
+                        Safe(item, persist: false);
+                        return;
+                    }
+                }
+                else
+                {
+                    item.Reasons.Add("云端分析未返回结论，按本地判定继续");
+                }
             }
 
             // Sandbox tier still needs the box; without it we ask instead of guess.
@@ -794,6 +850,21 @@ public sealed class PolicyEngine : IDisposable
                 case "clean_quarantine":
                     CleanQuarantine();
                     return new PipeResponse { Message = "quarantine clean started" };
+                case "kill_pid":
+                    if (req.Pid is null || req.Pid <= 0)
+                        return new PipeResponse { Ok = false, Error = "pid is required" };
+                    bool killed = ProcessGuard.Kill((uint)req.Pid.Value, req.Note ?? "screen-watchdog");
+                    return new PipeResponse { Ok = killed, Message = killed ? "killed" : "kill failed",
+                        ProcessPath = ProcessGuard.ImagePath((uint)req.Pid.Value) };
+                case "inspect_pid":
+                    if (req.Pid is null || req.Pid <= 0)
+                        return new PipeResponse { Ok = false, Error = "pid is required" };
+                    string image = ProcessGuard.ImagePath((uint)req.Pid.Value);
+                    if (image.Length == 0)
+                        return new PipeResponse { Ok = false, Error = "cannot query pid" };
+                    var trust = Detection.TrustStore.Inspect(image);
+                    return new PipeResponse { ProcessPath = image,
+                        Signed = trust.Status is "signed" or "trusted", Message = trust.Label };
                 case "scan_path":
                     if (string.IsNullOrWhiteSpace(req.Path))
                         return new PipeResponse { Ok = false, Error = "path is required" };

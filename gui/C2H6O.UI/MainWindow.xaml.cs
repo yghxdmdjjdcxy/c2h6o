@@ -11,6 +11,7 @@ namespace C2H6O.UI;
 public partial class MainWindow : Window
 {
     private readonly PipeClient _pipe = new();
+    private readonly ScreenGuard _screenGuard;
     private readonly DispatcherTimer _timer;
     private bool _refreshing;
     private bool _promptOpen;
@@ -21,6 +22,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _screenGuard = new ScreenGuard(_pipe);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += async (_, _) => await RefreshAsync();
         Loaded += async (_, _) =>
@@ -28,6 +30,7 @@ public partial class MainWindow : Window
             SelectPage("home");
             await RefreshAsync();
             _timer.Start();
+            _screenGuard.Start();
         };
         StateChanged += (_, _) =>
             RootBorder.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);

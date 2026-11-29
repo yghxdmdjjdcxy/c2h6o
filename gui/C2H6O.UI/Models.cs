@@ -165,6 +165,8 @@ public sealed class PipeRequest
     public string? Setting { get; set; }
     public string? Value { get; set; }
     public string? Path { get; set; }
+    public int? Pid { get; set; }
+    public string? Note { get; set; }
 }
 
 public sealed class PipeResponse
@@ -173,4 +175,6 @@ public sealed class PipeResponse
     public string? Error { get; set; }
     public StateDto? State { get; set; }
     public string? Message { get; set; }
+    public string? ProcessPath { get; set; }
+    public bool? Signed { get; set; }
 }

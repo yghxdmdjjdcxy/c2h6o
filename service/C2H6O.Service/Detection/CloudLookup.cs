@@ -133,6 +133,108 @@ public static class CloudLookup
         return result;
     }
 
+    /// <summary>
+    /// 未知样本自动上云：上传原件 → 等 worker 静态分析 → 拉报告转成判定。
+    /// 只用于"本地可疑但库里没有"的样本；失败一律 null，不改变本地结论。
+    /// </summary>
+    public static CloudVerdict? AnalyzeFile(string path, string sha256, int maxMb, int waitMs)
+    {
+        if (!_enabled || string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        string key = sha256.ToLowerInvariant();
+        if (Cache.TryGetValue(key, out var hit) && hit.Value.Known && DateTime.UtcNow - hit.At < CacheTtl)
+            return hit.Value;
+
+        try
+        {
+            long size = new FileInfo(path).Length;
+            if (size <= 0 || size > (long)Math.Clamp(maxMb, 1, 24) * 1024 * 1024) return null;
+
+            var http = EnsureHttp();
+            using var cts = new CancellationTokenSource(Math.Clamp(waitMs, 2000, 30000) + 6000);
+            using (var fs = File.OpenRead(path))
+            {
+                var content = new StreamContent(fs);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                using var req = new HttpRequestMessage(HttpMethod.Post, _base + "/v1/samples") { Content = content };
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+                using var resp = http.Send(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    DriverClient.Log($"cloud upload http {resp.StatusCode} for {key}");
+                    return null;
+                }
+            }
+
+            var until = DateTime.UtcNow.AddMilliseconds(Math.Clamp(waitMs, 2000, 30000));
+            while (DateTime.UtcNow < until)
+            {
+                using (var req = new HttpRequestMessage(HttpMethod.Get, _base + "/v1/samples/" + key))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+                    using var resp = http.Send(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+                    if (!resp.IsSuccessStatusCode) return null;
+                    string body = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
+                    using var doc = JsonDocument.Parse(body);
+                    string status = Str(doc.RootElement, "status");
+                    if (status == "error") return null;
+                    if (status == "done") break;
+                }
+                Thread.Sleep(400);
+            }
+
+            using (var req = new HttpRequestMessage(HttpMethod.Get, _base + "/v1/analysis/" + key))
+            {
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+                using var resp = http.Send(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+                if (!resp.IsSuccessStatusCode) return null;
+                string body = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
+                var parsed = ParseAnalysis(body);
+                if (parsed is null) return null;
+                if (Cache.Count > CacheMax) Cache.Clear();
+                Cache[key] = (parsed, DateTime.UtcNow);
+                return parsed;
+            }
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log($"cloud analyze failed for {key}: {ex.GetType().Name} {ex.Message}");
+            return null;
+        }
+    }
+
+    private static CloudVerdict? ParseAnalysis(string body)
+    {
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        if (root.TryGetProperty("error", out _)) return null;
+
+        string verdict = Str(root, "verdict");
+        string tier = Str(root, "tier");
+        int score = root.TryGetProperty("score", out var sc) && sc.TryGetInt32(out var n) ? n : 0;
+        double risk = root.TryGetProperty("risk", out var rk) && rk.TryGetDouble(out var rv) ? rv : 0;
+        string fileType = Str(root, "fileType");
+        string[] reasons = root.TryGetProperty("reasons", out var rs) && rs.ValueKind == JsonValueKind.Array
+            ? rs.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+            : Array.Empty<string>();
+        string[] behavior = root.TryGetProperty("behavior", out var bh) && bh.ValueKind == JsonValueKind.Array
+            ? bh.EnumerateArray()
+                .Select(x => x.ValueKind == JsonValueKind.String
+                    ? x.GetString() ?? ""
+                    : x.TryGetProperty("label", out var l) ? l.GetString() ?? "" : "")
+                .Where(x => x.Length > 0).ToArray()
+            : Array.Empty<string>();
+
+        string detail = $"云端分析 {verdict}/{tier} {score}";
+        if (fileType.Length > 0) detail += $" · {fileType}";
+        if (behavior.Length > 0) detail += " · " + string.Join("/", behavior.Take(3));
+
+        var analysis = new CloudAnalysis(fileType, risk, reasons, behavior,
+            root.TryGetProperty("yara", out var y) && y.ValueKind == JsonValueKind.Array ? y.GetArrayLength() : 0,
+            null);
+        return new CloudVerdict(true, verdict, tier, score, detail, analysis);
+    }
+
     private static string Str(JsonElement e, string key) =>
         e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }
