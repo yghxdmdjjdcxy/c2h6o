@@ -79,9 +79,10 @@ try {
     }
 
     Copy-Item -LiteralPath $dgSrc -Destination $dgDst -Force
-    New-Item -Path $dgSvc -Force | Out-Null
-    New-Item -Path (Join-Path $dgSvc 'Parameters') -Force | Out-Null
+    # sc.exe refuses to create a service when a stale key already exists.
+    if (Test-Path $dgSvc) { Remove-Item -Path $dgSvc -Recurse -Force -ErrorAction SilentlyContinue }
     & sc.exe create C2H6ODiskGuard type= kernel start= system error= normal binPath= $dgDst 2>&1 | Out-Host
+    New-Item -Path (Join-Path $dgSvc 'Parameters') -Force | Out-Null
     Start-Sleep -Seconds 2
     if (-not (Test-Path $dgSvc)) { throw 'disk guard service key was not created' }
 
@@ -90,7 +91,7 @@ try {
     $dgState = (& sc.exe query C2H6ODiskGuard 2>&1 | Out-String)
     Write-Host $dgState
     if ($dgState -notmatch 'RUNNING') { throw 'C2H6ODiskGuard did not reach RUNNING state' }
-    $attached = (Get-ItemProperty -Path $dgSvc\Parameters -ErrorAction SilentlyContinue).AttachedDisks
+    $attached = (Get-ItemProperty -Path (Join-Path $dgSvc 'Parameters') -ErrorAction SilentlyContinue).AttachedDisks
     if ($null -eq $attached -or [int]$attached -lt 1) {
         throw "C2H6ODiskGuard is running but attached to 0 disks (AttachedDisks=$attached)"
     }

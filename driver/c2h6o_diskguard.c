@@ -318,7 +318,6 @@ static VOID C2H6OReadAllowedImages(VOID)
     NTSTATUS status;
     ULONG fullLen;
     WCHAR* p;
-    ULONG i;
 
     g_ExtraCount = 0;
     RtlInitUnicodeString(&keyPath,
