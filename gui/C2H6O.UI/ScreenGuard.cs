@@ -16,7 +16,7 @@ public sealed class ScreenGuard
 {
     private readonly PipeClient _pipe;
     private readonly DispatcherTimer _timer;
-    private readonly HashSet<uint> _handled = new();
+    private readonly Dictionary<uint, DateTime> _handled = new();
     private bool _busy;
 
     private static readonly string[] LockerText =
@@ -87,7 +87,12 @@ public sealed class ScreenGuard
 
             foreach (var c in candidates)
             {
-                if (_handled.Contains(c.Pid)) continue;
+                if (_handled.TryGetValue(c.Pid, out var seenAt) &&
+                    (DateTime.Now - seenAt).TotalMinutes < 15) continue;
+                if (_handled.Count > 512)
+                    foreach (var stale in _handled.Where(kv => (DateTime.Now - kv.Value).TotalMinutes > 15)
+                                 .Select(kv => kv.Key).ToList())
+                        _handled.Remove(stale);
                 string name;
                 DateTime started;
                 try
@@ -138,7 +143,7 @@ public sealed class ScreenGuard
 
     private async Task ActAsync(uint pid, string name, string reason)
     {
-        _handled.Add(pid);
+        _handled[pid] = DateTime.Now;
         Log($"watchdog hit pid={pid} name={name} reason={reason}");
         var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "kill_pid", Pid = (int)pid, Note = reason });
         if (resp is null || resp.Ok == false)
