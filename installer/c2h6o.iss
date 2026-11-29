@@ -45,6 +45,7 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
 Name: "startup"; Description: "登录时自动启动 C2H6O 防护中心"; GroupDescription: "附加任务："
+Name: "sandboxie"; Description: "安装内置 Sandboxie-Plus 1.19.1（仅在未检测到时）"; GroupDescription: "依赖组件："
 Name: "installcert"; Description: "安装 C2H6O 测试证书（仅测试环境）"; GroupDescription: "测试签名："
 
 [Files]
@@ -57,6 +58,9 @@ Source: "stage\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion skipifsour
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "vendor\Sandboxie-Plus-x64-v1.19.1.exe"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "vendor\GPL-3.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README-build.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -81,18 +85,23 @@ Type: filesandordirs; Name: "{app}\signatures"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+function SandboxieInstalled: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{pf}\Sandboxie-Plus\Start.exe')) or
+            FileExists(ExpandConstant('{pf}\Sandboxie\Start.exe')) or
+            FileExists(ExpandConstant('{pf32}\Sandboxie-Plus\Start.exe')) or
+            FileExists(ExpandConstant('{pf32}\Sandboxie\Start.exe'));
+end;
+
 function InitializeSetup(): Boolean;
 var
   Found: Boolean;
 begin
   Result := True;
-  Found := FileExists(ExpandConstant('{pf}\Sandboxie-Plus\Start.exe')) or
-           FileExists(ExpandConstant('{pf}\Sandboxie\Start.exe')) or
-           FileExists(ExpandConstant('{pf32}\Sandboxie-Plus\Start.exe')) or
-           FileExists(ExpandConstant('{pf32}\Sandboxie\Start.exe'));
+  Found := SandboxieInstalled;
   if not Found then
     MsgBox('未检测到 Sandboxie-Plus。C2H6O 仍会安装，但自动沙箱需要 Sandboxie-Plus 的 Start.exe。' + #13#10 +
-           '安装完成后请先安装 Sandboxie-Plus，再在设置中启用自动沙箱。',
+           '安装时勾选「安装内置 Sandboxie-Plus」可一并安装。',
            mbInformation, MB_OK);
 end;
 
@@ -132,10 +141,26 @@ end;
 
 procedure InstallRuntime;
 var
-  PowerShell, AppDir: String;
+  PowerShell, AppDir, SandboxieSetup: String;
+  ResultCode: Integer;
 begin
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   AppDir := ExpandConstant('{app}');
+
+  if IsTaskSelected('sandboxie') and not SandboxieInstalled then
+  begin
+    ExtractTemporaryFile('Sandboxie-Plus-x64-v1.19.1.exe');
+    SandboxieSetup := ExpandConstant('{tmp}\Sandboxie-Plus-x64-v1.19.1.exe');
+    if not Exec(SandboxieSetup, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-',
+                '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('内置 Sandboxie-Plus 安装器无法启动。');
+    if (ResultCode <> 0) and (ResultCode <> 3010) then
+      RaiseException('安装内置 Sandboxie-Plus 失败，退出码 ' + IntToStr(ResultCode) + '。');
+    if not SandboxieInstalled then
+      RaiseException('Sandboxie-Plus 安装完成但没有找到 Start.exe；请检查内置安装器是否被安全软件拦截。');
+    if ResultCode = 3010 then
+      MsgBox('Sandboxie-Plus 已安装，需要重启后其驱动才会完全生效。', mbInformation, MB_OK);
+  end;
 
   if IsTaskSelected('installcert') then
     RunChecked(PowerShell,

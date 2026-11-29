@@ -23,3 +23,6 @@ obj/
 installer/stage/
 dist/installer/
 dist/
+
+# 内置第三方安装器
+!installer/vendor/*.exe
