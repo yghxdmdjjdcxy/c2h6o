@@ -56,6 +56,13 @@ public static class RecoveryHost
         });
     }
 
+    /// <summary>手动重新开启：允许再建一次快照，而不是沿用进程内的"已建过"标记。</summary>
+    public static void Reenable(bool snapshotOnStart, int keep, string dataRoot)
+    {
+        lock (Gate) { _startedOnce = false; }
+        Apply(true, snapshotOnStart, keep, dataRoot);
+    }
+
     public static SnapshotRecord Create(int keep, string reason, string dataRoot)
     {
         var store = new SnapshotStore(dataRoot);
