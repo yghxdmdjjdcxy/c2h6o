@@ -151,14 +151,14 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
           if (-not $signtool) { throw 'signtool not found' }
-          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.5.1.exe'
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.5.2.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
 
       - name: Build online payload (core 7z + manifest)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $ver = '0.5.1'
+          $ver = '0.5.2'
           $out = 'dist\online'
           $stage = "$out\stage"
           Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
@@ -202,7 +202,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.5.1.zip'
+          $zip = 'dist\c2h6o-installer-src-0.5.2.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -216,7 +216,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = 'build-' + ${{ github.run_number }}
-          $exe = Get-Item 'dist\installer\C2H6O-Setup-0.5.1.exe'
+          $exe = Get-Item 'dist\installer\C2H6O-Setup-0.5.2.exe'
           if (-not $exe) { throw 'installer exe not found' }
           $notes = "自动构建 $tag`n`n${{ github.sha }}"
           gh release view $tag 2>$null
@@ -248,5 +248,5 @@ jobs:
           path: |
             dist/installer/*.exe
             dist/online/*
-            dist/c2h6o-installer-src-0.5.1.zip
+            dist/c2h6o-installer-src-0.5.2.zip
           if-no-files-found: warn
