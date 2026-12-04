@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -850,6 +850,7 @@ public sealed class PolicyEngine : IDisposable
         }
         return new StateDto
         {
+            Version = typeof(StateDto).Assembly.GetName().Version?.ToString(3) ?? "0.5.0",
             Mode = cfg.Mode,
             DriverConnected = driverConnected,
             AutoSandbox = cfg.AutoSandbox,
