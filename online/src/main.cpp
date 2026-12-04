@@ -1044,8 +1044,8 @@ static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale)
     p.StartFigure();
     p.AddLine(P(-0.402f, -0.272f), P(0.141f, -0.489f));   // 顶边：左低右高的斜切
     p.AddLine(P(0.141f, -0.489f), P(0.402f, -0.359f));    // 右上斜面 → 尖角
-    p.AddBezier(P(0.402f, -0.359f), P(0.442f, -0.070f), P(0.300f, 0.330f), P(-0.043f, 0.500f)); // 右侧外凸弧 → 底尖
-    p.AddBezier(P(-0.043f, 0.500f), P(-0.300f, 0.330f), P(-0.442f, -0.070f), P(-0.402f, -0.272f)); // 左侧外凸弧
+    p.AddBezier(P(0.402f, -0.359f), P(0.450f, -0.070f), P(0.310f, 0.330f), P(-0.043f, 0.470f)); // 右侧外凸弧 → 底尖
+    p.AddBezier(P(-0.043f, 0.470f), P(-0.310f, 0.330f), P(-0.450f, -0.070f), P(-0.402f, -0.272f)); // 左侧外凸弧
     p.CloseFigure();
 }
 
@@ -1080,7 +1080,7 @@ static Bitmap* BuildLogo(int px) {
 
     // 实心盾，挖空 G 的环带（alternate 填充规则）
     {
-        float R = h * 0.305f, r = h * 0.162f;
+        float R = h * 0.292f, r = h * 0.156f;
         const float ox = cx + h * 0.002f, oy = cy + h * 0.055f;
         // 缺口中心 -25°（右上），宽 46°；弧从 -2° 起扫 314°
         const float arcStart = -2.0f, arcSweep = 314.0f;
