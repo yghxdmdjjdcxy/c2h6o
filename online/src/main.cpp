@@ -1036,24 +1036,28 @@ static void RoundPoly(GraphicsPath& p, const PointF* pts, int n, float r) {
     p.CloseFigure();
 }
 
-// 盾形：上尖、两肩、两侧直边、下尖，六个角都收圆
+// 盾形：顶部尖、肩部折、两侧竖直、下半贝塞尔弧收到底尖（贴设计稿轮廓）
 static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale) {
-    float w = h * 0.76f * scale;
-    float top = cy - h * 0.50f * scale;
-    float bot = cy + h * 0.50f * scale;
-    float sh = cy - h * 0.20f * scale;
-    float wa = cy + h * 0.15f * scale;
-    PointF pts[6] = {
-        PointF(cx, top),
-        PointF(cx + w * 0.5f, sh),
-        PointF(cx + w * 0.5f, wa),
-        PointF(cx, bot),
-        PointF(cx - w * 0.5f, wa),
-        PointF(cx - w * 0.5f, sh),
-    };
-    RoundPoly(p, pts, 6, h * 0.038f * scale);
+    float hw = h * 0.379f * scale;
+    float top = cy - h * 0.500f * scale;
+    float bot = cy + h * 0.500f * scale;
+    float sh = cy - h * 0.280f * scale;
+    float wa = cy + h * 0.100f * scale;
+    float q = (bot - wa) * 0.46f;
+    float ym = wa + (bot - wa) * 0.74f;
+    p.StartFigure();
+    p.AddLine(PointF(cx, top), PointF(cx + hw * 0.88f, sh));
+    p.AddLine(PointF(cx + hw * 0.88f, sh), PointF(cx + hw, wa));
+    p.AddBezier(PointF(cx + hw, wa), PointF(cx + hw, wa + (bot - wa) * 0.50f),
+                PointF(cx + hw * 0.70f, bot - (bot - wa) * 0.40f), PointF(cx + hw * 0.52f, bot - (bot - wa) * 0.34f));
+    p.AddLine(PointF(cx + hw * 0.52f, bot - (bot - wa) * 0.34f), PointF(cx, bot));
+    p.AddLine(PointF(cx, bot), PointF(cx - hw * 0.52f, bot - (bot - wa) * 0.34f));
+    p.AddBezier(PointF(cx - hw * 0.52f, bot - (bot - wa) * 0.34f), PointF(cx - hw * 0.70f, bot - (bot - wa) * 0.40f),
+                PointF(cx - hw, wa + (bot - wa) * 0.50f), PointF(cx - hw, wa));
+    p.AddLine(PointF(cx - hw, wa), PointF(cx - hw * 0.88f, sh));
+    p.AddLine(PointF(cx - hw * 0.88f, sh), PointF(cx, top));
+    p.CloseFigure();
 }
-
 static Bitmap* BuildLogo(int px) {
     Bitmap* bmp = new Bitmap(px, px, PixelFormat32bppARGB);
     Graphics g(bmp);
@@ -1069,15 +1073,17 @@ static Bitmap* BuildLogo(int px) {
     // 1) 盾形环：外轮廓 + 内轮廓，even-odd 挖空。环厚取实测 0.14h
     {
         GraphicsPath shell;
-        shell.SetFillMode(FillModeAlternate);
-        HexShield(shell, cx, cy, h, 1.0f);
-        HexShield(shell, cx, cy, h, 0.750f);
-        g.FillPath(&br, &shell);
+        HexShield(shell, cx, cy, h, 0.865f);
+        Pen pen(&br, h * 0.118f);
+        pen.SetLineJoin(LineJoinRound);
+        pen.SetStartCap(LineCapRound);
+        pen.SetEndCap(LineCapRound);
+        g.DrawPath(&pen, &shell);
     }
 
     // 2) C：粗环带（环厚 ≈ 0.107h，内孔 ≈ 0.113h），缺口朝右上、约 75°
     {
-        float R = h * 0.222f, r = h * 0.106f;
+        float R = h * 0.213f, r = h * 0.100f;
         const float startA = 350.0f, sweepA = 290.0f;
         GraphicsPath c;
         c.AddArc(cx - R, cy - R, R * 2, R * 2, startA, sweepA);
