@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.4.0"
+#define MyAppVersion "0.4.1"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -199,7 +199,14 @@ begin
       DriverSelected := False;
     end
     else if ResultCode = 3 then
-      RaiseException('开启测试签名失败，详见 C:\C2H6O\data\protection-mode.json。')
+    begin
+      { 驱动是可选件：任何一步失败都不能把整个安装掀翻，否则用户装完是个
+        没有服务的空壳（0.3.x 就栽在这里）。降级到纯用户态，继续装。 }
+      MsgBox('开启测试签名失败，详见 C:\C2H6O\data\protection-mode.json。' + #13#10#13#10 +
+             '继续安装：C2H6O 以用户态运行，扫描、沙箱、回滚都可用，只是没有内核层拦截。',
+             mbInformation, MB_OK);
+      DriverSelected := False;
+    end
     else if ResultCode = 10 then
       DriverDeferred := True;
   end;
@@ -211,10 +218,23 @@ begin
 
   if DriverSelected and (not DriverDeferred) then
   begin
-    RunChecked(PowerShell,
-      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-driver.ps1" -AppDir "' +
-      AppDir + '"', '安装 C2H6O 驱动');
+    if not RunPowerShellScript(AppDir, 'install-driver.ps1', '', ResultCode) then
+    begin
+      MsgBox('驱动安装脚本无法启动，继续以用户态安装。', mbError, MB_OK);
+      DriverSelected := False;
+    end
+    else if ResultCode <> 0 then
+    begin
+      MsgBox('内核驱动没有装上（退出码 ' + IntToStr(ResultCode) + '）。' + #13#10#13#10 +
+             'C2H6O 会以用户态继续运行：扫描、沙箱、回滚都能用，只是没有内核层拦截。' + #13#10 +
+             '日志：C:\C2H6O\data\install-driver.log', mbInformation, MB_OK);
+      DriverSelected := False;
+    end;
+  end;
 
+  if DriverSelected and (not DriverDeferred) then
+  begin
+    { 驱动确实装上了，策略服务必须跟着起来，起不来就是真失败。 }
     RunChecked(PowerShell,
       '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-policy-service.ps1" -AppDir "' +
       AppDir + '"', '注册并启动策略服务');
@@ -227,7 +247,7 @@ begin
     if ResultCode <> 0 then
       RaiseException('注册策略服务失败，退出码 ' + IntToStr(ResultCode) + '。');
 
-    if DriverSelected and DriverDeferred then
+    if IsTaskSelected('driver') and DriverDeferred then
       RunChecked(PowerShell,
         '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\schedule-first-boot.ps1" -AppDir "' +
         AppDir + '"', '登记开机安装驱动');

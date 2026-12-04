@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$AppDir,
     [string]$Mode = 'driver'
 )
@@ -55,13 +55,20 @@ function Get-TestsigningOn {
 }
 
 function Get-SecureBootOn {
+    # 注册表是主路，Confirm-SecureBootUEFI 是兜底：有些固件/精简系统上
+    # SecureBoot\State 键不存在，只看注册表会把"安全启动开着"误判成没开，
+    # 于是 bcdedit 写进去又被固件抹掉，最后只能报一个没头没脑的 exit 3。
     try {
         $v = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' `
                 -Name 'UEFISecureBootEnabled' -ErrorAction Stop).UEFISecureBootEnabled
-        return ([int]$v -eq 1)
-    } catch {
-        return $false
-    }
+        if ([int]$v -eq 1) { return $true }
+    } catch { }
+
+    try {
+        if (Confirm-SecureBootUEFI -ErrorAction Stop) { return $true }
+    } catch { }
+
+    return $false
 }
 
 function Get-FilterLoaded {
@@ -112,8 +119,12 @@ if (Get-TestsigningOn) {
 }
 
 $detail = ($set.Errors + ' ' + $set.Text).Trim()
-if (-not $detail) { $detail = 'bcdedit did not enable testsigning' }
-Write-Log ("testsigning still off: " + $detail)
-Write-Status 'failed' $detail 3
-Write-Host 'testsigning could not be enabled'
-exit 3
+if (-not $detail) { $detail = 'bcdedit reported success but testsigning is still off' }
+
+# bcdedit 返回 0 却读不回来，现实中只有一种常见解释：固件/策略把这次写入吞了
+# （安全启动开着，或者机器受 Intune/组策略的测试签名限制）。这种情况不是"装坏了"，
+# 按"固件阻止"上报，让安装器降级到用户态，而不是把整个安装中断。
+Write-Log ("testsigning still off: " + $detail + " -> treated as firmware-blocked")
+Write-Status 'firmware-blocked' $detail 2
+Write-Host 'firmware-blocked'
+exit 2

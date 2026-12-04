@@ -2,13 +2,13 @@
 ; 本体只有几百 KB：下载 → 校验 SHA-256 → 静默调起离线安装包。
 ;
 ; 编译（CI 里由 workflow 传入真实地址、哈希与体积）：
-;   ISCC.exe /DMyPayloadUrl="https://.../C2H6O-Setup-0.4.0.exe" ^
+;   ISCC.exe /DMyPayloadUrl="https://.../C2H6O-Setup-0.4.1.exe" ^
 ;            /DMyPayloadSha256="<sha256>" /DMyPayloadSize=98504176 installer\c2h6o-online.iss
 ;
 ; 不传宏时按默认地址编译，用于本地试编译。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.4.0"
+#define MyAppVersion "0.4.1"
 #define MyAppPublisher "C2H6O Project"
 ; 与离线包不同的 AppId：在线器本身不注册卸载项，避免和正式产品打架
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F21}"
