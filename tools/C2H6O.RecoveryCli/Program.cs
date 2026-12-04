@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using C2H6O.Service.Recovery;
+using C2H6O.Service.UserMode;
 
 namespace C2H6O.RecoveryCli;
 
@@ -25,6 +26,7 @@ internal static class Program
                 "restore" => Restore(args),
                 "undo" => Undo(args),
                 "selftest" => SelfTest(args),
+                "watch" => Watch(args),
                 _ => Unknown(args[0])
             };
         }
@@ -251,6 +253,51 @@ internal static class Program
         return failures == 0 ? 0 : 40;
     }
 
+    /// <summary>
+    /// 诱饵 oplock 监视：在指定目录放几个诱饵文件并持有独占 oplock，
+    /// 任何进程试图写它们时，我们在写之前收到信号并尽量归因到进程。
+    /// </summary>
+    private static int Watch(string[] args)
+    {
+        var roots = MultiArg(args, "--dir").Select(Path.GetFullPath).ToList();
+        if (roots.Count == 0)
+        {
+            Console.Error.WriteLine("至少给一个 --dir 目录。");
+            return 2;
+        }
+
+        int minutes = int.TryParse(Arg(args, "--minutes"), out int m) ? m : 5;
+        int perRoot = int.TryParse(Arg(args, "--per-root"), out int p) ? p : 3;
+
+        using var watcher = new DecoyOplockWatcher();
+        watcher.Diagnostic += msg => Console.WriteLine($"[诊断] {msg}");
+        watcher.Touched += touch =>
+        {
+            string who = touch.ProcessId is null
+                ? "未归因"
+                : $"PID {touch.ProcessId} ({touch.ProcessName})";
+            Console.WriteLine($"[诱饵触发] {touch.At:HH:mm:ss} {Path.GetFileName(touch.Path)} ← {who}；" +
+                              $"内容已复原={touch.ContentRestored}");
+        };
+
+        var decoys = watcher.CreateDecoys(roots, perRoot);
+        Console.WriteLine($"已放置 {decoys.Count} 个诱饵：");
+        foreach (string decoy in decoys) Console.WriteLine($"  {decoy}");
+
+        watcher.Start();
+        Console.WriteLine($"开始监视，最长 {minutes} 分钟。现在可以试着往诱饵里写点东西。");
+
+        var deadline = DateTime.Now.AddMinutes(minutes);
+        while (DateTime.Now < deadline)
+        {
+            Thread.Sleep(500);
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"监视结束：共捕获 {watcher.TouchCount} 次触碰。");
+        return 0;
+    }
+
     private static int Unknown(string command)
     {
         Console.Error.WriteLine($"未知命令: {command}");
@@ -287,6 +334,7 @@ internal static class Program
               restore   --snapshot <Id> --paths <清单.txt> [--allowed-root 目录]... [--apply]
               undo      --restore <恢复编号> [--data-root 目录]
               selftest  [--dir 测试目录] [--data-root 目录]
+              watch     --dir <目录> [--dir <目录>]... [--minutes 5] [--per-root 3]
 
             说明：
               * plan 只生成预演报告，不写磁盘；restore 默认也是预演，加 --apply 才真正写入。

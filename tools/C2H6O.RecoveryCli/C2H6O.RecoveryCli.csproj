@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../service/C2H6O.Service/Recovery/*.cs" LinkBase="Recovery" />
+    <Compile Include="../../service/C2H6O.Service/UserMode/*.cs" LinkBase="UserMode" />
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
 </Project>
