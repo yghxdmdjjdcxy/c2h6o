@@ -653,6 +653,23 @@ static std::wstring UninstallScript(const std::wstring& appDir) {
     return s;
 }
 
+// 把整份文件读成 UTF-8 文本（清单缓存用，缺文件就当空）
+static std::wstring ReadAllText(const std::wstring& path) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return L"";
+    DWORD size = (DWORD)FileSize(path);
+    std::vector<char> buf(size + 2, 0);
+    DWORD read = 0;
+    BOOL ok = size ? ReadFile(f, buf.data(), size, &read, nullptr) : TRUE;
+    CloseHandle(f);
+    if (!ok || read == 0) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, 0, buf.data(), (int)read, nullptr, 0);
+    std::wstring out(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, buf.data(), (int)read, &out[0], n);
+    return out;
+}
+
 static bool WriteUtf8File(const std::wstring& path, const std::wstring& text) {
     int len = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0, nullptr, nullptr);
     std::string utf8(len, '\0');
@@ -715,6 +732,15 @@ static bool RunApply(const std::wstring& cacheDir, const std::wstring& appDir,
     std::wstring rtErr;
     if (g_manifest.requiresRuntime) {
         if (!EnsureRuntime(cacheDir, rtErr)) { Fail(rtErr); return false; }
+    }
+
+    // 0.5 覆盖安装：先停服务和控制台，正在运行的 exe 是锁死的，7zr 会解不出来
+    {
+        SetStage(L"停止正在运行的实例", L"覆盖安装前先让它退场", 0.44);
+        DWORD sc = 0;
+        RunHidden(L"\"C:\\Windows\\System32\\sc.exe\" stop C2H6OAgent", sc);
+        RunHidden(L"\"C:\\Windows\\System32\\taskkill.exe\" /IM C2H6O.UI.exe /F", sc);
+        Sleep(1200);
     }
 
     // 1. 解包核心：7z（LZMA2 比 zip 小 30% 左右），7zr 直接编在安装器资源里
@@ -1508,6 +1534,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
 
     if (!cacheArg.empty()) g_cacheDir = cacheArg;
     if (!appArg.empty()) g_appDir = appArg;
+    g_ui.sandbox = sandbox;      // 提权后这些都是默认值，得把命令行里的选择带进来
+    g_ui.desktop = desktop;
     EnsureDir(LocalAppDataDir() + L"\\C2H6O");
     EnsureDir(g_cacheDir);
 
@@ -1552,8 +1580,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
         std::wstring text;
         std::wstring err = HttpGetText(g_manifestUrl, text);
         if (!err.empty() || !ParseManifest(text, g_manifest, err)) {
-            Fail(L"清单读取失败：" + (err.empty() ? L"格式错误" : err));
-        } else {
+            // 网又断了就用刚才下载时存下的那份清单，凭它的 sha256 校验缓存
+            std::wstring cached = ReadAllText(g_cacheDir + L"\\manifest.cached.txt");
+            err.clear();
+            if (cached.empty() || !ParseManifest(cached, g_manifest, err)) {
+                Fail(L"清单读取失败：" + (err.empty() ? L"格式错误" : err));
+                return 0;
+            }
+        }
+        {
             {
                 std::lock_guard<std::mutex> lock(g_mu);
                 g_ui.screen = Screen::Working;
