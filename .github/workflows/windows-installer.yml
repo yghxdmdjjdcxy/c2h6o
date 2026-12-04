@@ -244,7 +244,7 @@ jobs:
           & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v $online.FullName
           if ($LASTEXITCODE -ne 0) { throw "online signtool failed: $LASTEXITCODE" }
 
-      - name: Build online payload (core zip + manifest)
+      - name: Build online payload (core 7z + manifest)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -254,47 +254,36 @@ jobs:
           Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force $stage | Out-Null
 
-          # 在线负载只装应用本体：framework-dependent 发布，不再各带一份完整 .NET 运行时。
-          # 运行时由安装器检测后按需补齐（manifest 的 runtime 行）。
-          dotnet publish 'service\C2H6O.Service\C2H6O.Service.csproj' -c Release -r win-x64 --self-contained false `
-            -p:EnableWindowsTargeting=true -p:PublishSingleFile=false -o "$stage\service"
-          if ($LASTEXITCODE -ne 0) { throw "service publish (fx-dependent) failed: $LASTEXITCODE" }
+          # 负载是自包含的：不依赖系统 .NET（有些机器的 dotnet 注册表被清理过，framework-dependent 起不来）
+          Copy-Item 'installer\stage\*' $stage -Recurse
+          Copy-Item 'installer\scripts' $stage -Recurse -Force
+          Copy-Item 'installer\THIRD-PARTY-NOTICES.txt' $stage -Force
+          if (Test-Path 'installer\stage\README-build.txt') { Copy-Item 'installer\stage\README-build.txt' $stage -Force }
 
-          dotnet publish 'gui\C2H6O.UI\C2H6O.UI.csproj' -c Release -r win-x64 --self-contained false `
-            -p:EnableWindowsTargeting=true -p:PublishSingleFile=false -o "$stage\gui"
-          if ($LASTEXITCODE -ne 0) { throw "GUI publish (fx-dependent) failed: $LASTEXITCODE" }
+          # 7zr 32 位单文件，压缩用；同一份也编进了安装器资源里用来解包
+          $zr = "$out\7zr.exe"
+          Invoke-WebRequest -Uri 'https://www.7-zip.org/a/7zr.exe' -OutFile $zr -UseBasicParsing
+          if (-not (Test-Path $zr)) { throw '7zr download failed' }
 
-          # 在线安装器按这个目录结构解包，必须和离线包的安装布局一致
-          Copy-Item 'installer\scripts'               $stage -Recurse
-          Copy-Item 'installer\stage\signatures'     $stage -Recurse
-          Copy-Item 'installer\stage\rules'          $stage -Recurse
-          Copy-Item 'installer\THIRD-PARTY-NOTICES.txt' $stage
-          if (Test-Path 'installer\stage\README-build.txt') { Copy-Item 'installer\stage\README-build.txt' $stage }
-
-          $core = "$out\core-$ver.zip"
-          Compress-Archive -Path "$stage\*" -DestinationPath $core -CompressionLevel Optimal
+          $core = "$out\core-$ver.7z"
+          Push-Location $stage
+          & $zr a -t7z -mx=7 -m0=lzma2 -bd $core '.' | Out-Null
+          Pop-Location
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $core)) { throw '7z compress failed' }
 
           $sandboxie = "$out\sandboxie-1.19.1.exe"
           Copy-Item 'installer\vendor\Sandboxie-Plus-x64-v1.19.1.exe' $sandboxie
 
-          # .NET 8 桌面运行时镜像到自有 VPS：国内直连微软 CDN 经常几十 KB/s
-          $rtName = 'windowsdesktop-runtime-8.0.11-win-x64.exe'
-          $rt = "$out\$rtName"
-          Invoke-WebRequest -Uri "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.11/$rtName" -OutFile $rt -UseBasicParsing
-          if (-not (Test-Path $rt) -or (Get-Item $rt).Length -lt 40000000) { throw 'desktop runtime download failed' }
-
           $coreItem = Get-Item $core
           $sbItem = Get-Item $sandboxie
-          $rtItem = Get-Item $rt
           $lines = @(
             "version=$ver",
             "base=https://c2h6o-antivirus.ccwu.cc/dl/$ver/",
-            "requires_runtime=1",
             "item=core|$($coreItem.Name)|$($coreItem.Length)|$((Get-FileHash $core -Algorithm SHA256).Hash.ToLower())|1",
-            "item=sandbox|$($sbItem.Name)|$($sbItem.Length)|$((Get-FileHash $sandboxie -Algorithm SHA256).Hash.ToLower())|0",
-            "runtime=$($rtItem.Name)|$($rtItem.Length)|$((Get-FileHash $rt -Algorithm SHA256).Hash.ToLower())"
+            "item=sandbox|$($sbItem.Name)|$($sbItem.Length)|$((Get-FileHash $sandboxie -Algorithm SHA256).Hash.ToLower())|0"
           )
           $lines -join "`n" | Out-File "$out\manifest.txt" -Encoding utf8
+          Remove-Item $zr -Force
           Get-Content "$out\manifest.txt"
           Get-ChildItem $out | Format-Table Name,Length -AutoSize
 
