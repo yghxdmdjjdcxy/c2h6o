@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -255,6 +255,8 @@ public partial class MainWindow : Window
         RuleCaption.Text = s.RuleCount == 0
             ? @"规则目录为空，检查 C:\C2H6O\rules"
             : $"YARA 子集 · {s.RuleVersion} · 命中即计入扫描结论";
+        if (RollbackCaption != null && !string.IsNullOrWhiteSpace(s.RollbackStatus))
+            RollbackCaption.Text = s.RollbackStatus;
     }
 
     private void SyncToggles(StateDto s)
@@ -264,6 +266,7 @@ public partial class MainWindow : Window
         SandboxToggle.IsChecked = s.AutoSandbox;
         PreScanToggle.IsChecked = s.PreScanWithDefender;
         if (MlToggle != null) MlToggle.IsChecked = s.MlEnabled;
+        if (RollbackToggle != null) RollbackToggle.IsChecked = s.RollbackEnabled;
     }
 
     /// <summary>进度环用几何路径绘制，按百分比给出精确弧长。</summary>
@@ -403,6 +406,7 @@ public partial class MainWindow : Window
                 "sandbox" => "auto_sandbox",
                 "prescan" => "prescan_defender",
                 "ml" => "ml_enabled",
+                "rollback" => "rollback",
                 _ => "prescan_defender"
             };
             resp = await _pipe.SendAsync(new PipeRequest

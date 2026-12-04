@@ -28,6 +28,10 @@ public sealed class ServiceConfig
     public bool RansomGuardEnabled { get; set; } = true;
     public int RansomBurstFiles { get; set; } = 80;
     public int RansomBurstSeconds { get; set; } = 10;
+    // 文件回滚：服务启动时建卷影快照；可随时关闭，关掉后不再快照也不恢复
+    public bool RollbackEnabled { get; set; } = true;
+    public bool RollbackOnStart { get; set; } = true;
+    public int RollbackKeep { get; set; } = 3;
     // MBR/GPT 完整性看护
     public bool BootGuardEnabled { get; set; } = true;
     public int BootGuardIntervalMinutes { get; set; } = 5;
@@ -130,7 +134,9 @@ public sealed class StateDto
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
     public int GoodCacheCount { get; set; }
-    public string Version { get; set; } = "0.3.1";
+    public bool RollbackEnabled { get; set; } = true;
+    public string RollbackStatus { get; set; } = "";
+    public string Version { get; set; } = "0.4.0";
 }
 
 public sealed class PipeRequest

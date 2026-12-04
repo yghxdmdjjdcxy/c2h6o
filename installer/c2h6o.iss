@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.3.1"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 

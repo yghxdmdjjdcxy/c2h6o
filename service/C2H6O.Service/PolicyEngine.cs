@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,6 +47,8 @@ public sealed class PolicyEngine : IDisposable
             BootGuard.Start(ReportBoot, _configStore.Current.BootGuardIntervalMinutes,
                 _configStore.Current.BootGuardRestoreMbr);
         }
+        var rollback = _configStore.Current;
+        Recovery.RecoveryHost.Apply(rollback.RollbackEnabled, rollback.RollbackOnStart, rollback.RollbackKeep);
         StartDiskGuardPoll();
         DriverClient.Log("policy engine started");
     }
@@ -870,6 +872,8 @@ public sealed class PolicyEngine : IDisposable
             RuleCount = YaraLite.RuleCount,
             RuleVersion = YaraLite.RulesVersion,
             GoodCacheCount = GoodCache.Count,
+            RollbackEnabled = cfg.RollbackEnabled,
+            RollbackStatus = Recovery.RecoveryHost.Status,
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
@@ -961,6 +965,11 @@ public sealed class PolicyEngine : IDisposable
                 break;
             case "rule_engine":
                 _configStore.Update(c => c.RuleEngineEnabled = req.Value == "true");
+                break;
+            case "rollback":
+                _configStore.Update(c => c.RollbackEnabled = req.Value == "true");
+                var rb = _configStore.Current;
+                Recovery.RecoveryHost.Apply(rb.RollbackEnabled, rb.RollbackOnStart, rb.RollbackKeep);
                 break;
             case "prompt_timeout":
                 if (!int.TryParse(req.Value, out int sec))

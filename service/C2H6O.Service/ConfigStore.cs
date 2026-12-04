@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
@@ -56,6 +56,7 @@ public sealed class ConfigStore
         cfg.PromptTimeoutSeconds = Math.Clamp(cfg.PromptTimeoutSeconds, 5, 300);
         cfg.SandboxTimeoutSeconds = Math.Clamp(cfg.SandboxTimeoutSeconds, 10, 600);
         if (string.IsNullOrWhiteSpace(cfg.SandboxBox)) cfg.SandboxBox = "C2H6O_Analysis";
+        cfg.RollbackKeep = Math.Clamp(cfg.RollbackKeep, 1, 10);
         if (string.IsNullOrWhiteSpace(cfg.CloudBaseUrl)) cfg.CloudBaseUrl = "https://154.219.110.51";
         cfg.CloudToken ??= "";
         cfg.CloudTimeoutMs = Math.Clamp(cfg.CloudTimeoutMs <= 0 ? 2500 : cfg.CloudTimeoutMs, 500, 10000);

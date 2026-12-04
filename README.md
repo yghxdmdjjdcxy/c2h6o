@@ -19,7 +19,7 @@
   → 安全：下发路径 allow，关闭沙箱并重新启动样本，继续监控写/改名
 ```
 
-## 内置查杀引擎（0.3.1）
+## 内置查杀引擎（0.4.0）
 
 Windows Defender 不可用（被策略禁用、被卸载、`MpCmdRun.exe` 丢失/被替换）时，不把文件当成干净，而是切到内置引擎：
 
@@ -32,7 +32,7 @@ Windows Defender 不可用（被策略禁用、被卸载、`MpCmdRun.exe` 丢失
 ## 快速使用
 
 1. 安装 Sandboxie-Plus（安装包会检测 `Start.exe`）。
-2. 运行 `C2H6O-Setup-0.3.1.exe`，勾选安装测试证书，完成安装。
+2. 运行 `C2H6O-Setup-0.4.0.exe`，勾选安装测试证书，完成安装。
 3. 打开 `C2H6O 防护中心`，在“设置”切到 `block` 模式，保存。
 4. 把 EICAR 测试文件放到 Downloads 并双击；预期被拦下、Defender/内置签名判危险、进入隔离区并被清除。
 5. 在“隔离区”可执行“重新查杀 / 彻底清除”，在主界面可执行“快速查杀 / 一键消毒”。
@@ -118,7 +118,7 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 
 | 项 | 值 |
 |---|---|
-| 交叉编译器 | `x86_64-w64-mingw32-gcc/g++` → **GCC 10.3.1**（`10-win32 20.2.213`），mingw-w64 runtime 8.0.0 |
+| 交叉编译器 | `x86_64-w64-mingw32-gcc/g++` → **GCC 10.4.0**（`10-win32 20.2.213`），mingw-w64 runtime 8.0.0 |
 | 默认标准 | `__cplusplus = 201402L`（**C++14**，故构建脚本一律显式 `-std=c++17`） |
 | C++20 | 可用（`concepts` / `ranges` 实测通过），但**不作基线** |
 | 产物校验 | `PE32+ executable (console) x86-64`，`-static` 后仅依赖 `KERNEL32.dll` + `msvcrt.dll` |

@@ -1,4 +1,4 @@
-namespace C2H6O.UI;
+﻿namespace C2H6O.UI;
 
 public sealed class PendingDto
 {
@@ -105,6 +105,8 @@ public sealed class StateDto
     public int RuleCount { get; set; }
     public string RuleVersion { get; set; } = "";
     public int GoodCacheCount { get; set; }
+    public bool RollbackEnabled { get; set; } = true;
+    public string RollbackStatus { get; set; } = "";
     public string Version { get; set; } = "";
 }
 

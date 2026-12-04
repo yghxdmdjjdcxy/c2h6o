@@ -9,6 +9,6 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>C2H6O.UI</AssemblyName>
     <RootNamespace>C2H6O.UI</RootNamespace>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 </Project>

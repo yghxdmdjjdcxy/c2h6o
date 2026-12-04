@@ -212,14 +212,43 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
           if (-not $signtool) { throw 'signtool not found' }
-          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.3.1.exe'
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.4.0.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
+
+      - name: Compile online installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-Content 'iscc_path.txt' -Raw
+          $payload = 'dist\installer\C2H6O-Setup-0.4.0.exe'
+          if (-not (Test-Path $payload)) { throw 'offline payload missing' }
+          $sha = (Get-FileHash $payload -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $payload).Length
+          $url = 'https://c2h6o-antivirus.ccwu.cc/dl/C2H6O-Setup-0.4.0.exe'
+          Write-Host "payload: $url ($size bytes, sha256 $sha)"
+          & $iscc /Qp "/DMyPayloadUrl=$url" "/DMyPayloadSha256=$sha" "/DMyPayloadSize=$size" 'installer\c2h6o-online.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC online failed: $LASTEXITCODE" }
+          Get-ChildItem 'dist\installer\C2H6O-Online-*.exe' | Format-List FullName,Length
+
+      - name: Sign online installer
+        shell: pwsh
+        env:
+          C2H6O_SIGNING_PFX_PASSWORD: ${{ secrets.C2H6O_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool not found' }
+          $online = Get-ChildItem 'dist\installer\C2H6O-Online-*.exe' | Select-Object -First 1
+          if (-not $online) { throw 'online installer not found' }
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v $online.FullName
+          if ($LASTEXITCODE -ne 0) { throw "online signtool failed: $LASTEXITCODE" }
 
       - name: Package installer sources for local compile
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.3.1.zip'
+          $zip = 'dist\c2h6o-installer-src-0.4.0.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -233,8 +262,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = 'build-' + ${{ github.run_number }}
-          $exe = Get-ChildItem 'dist\installer\*.exe' | Select-Object -First 1
+          $exe = Get-Item 'dist\installer\C2H6O-Setup-0.4.0.exe'
           if (-not $exe) { throw 'installer exe not found' }
+          $online = Get-Item 'dist\installer\C2H6O-Online-0.4.0.exe' -ErrorAction SilentlyContinue
           $notes = "自动构建 $tag`n`n${{ github.sha }}"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
@@ -244,6 +274,12 @@ jobs:
           gh release upload $tag $exe.FullName --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
           Write-Host "released: $($exe.Name) -> $tag"
+
+          if ($online) {
+            gh release upload $tag $online.FullName --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload online failed: $LASTEXITCODE" }
+            Write-Host "released: $($online.Name) -> $tag"
+          }
 
           $recovery = Get-ChildItem 'dist\recovery\c2h6o-recovery.exe' -ErrorAction SilentlyContinue
           if ($recovery) {
@@ -258,5 +294,5 @@ jobs:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
-            dist/c2h6o-installer-src-0.3.1.zip
+            dist/c2h6o-installer-src-0.4.0.zip
           if-no-files-found: warn
