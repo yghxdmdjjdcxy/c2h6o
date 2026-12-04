@@ -26,6 +26,18 @@
 | `--apply --cache <dir> --app <dir> --sandbox 0|1 --desktop 0|1` | 提权后的第二阶段 |
 | `--shot <png> --screen <welcome\|options\|components\|working\|done\|error>` | 离屏渲染某一屏，用来在没有桌面的环境里比对设计稿 |
 
+## 五屏预览
+
+设计稿（1536×1024，六格）→ 实际渲染（860×640，96 DPI）。下面这几张是 `--shot` 直接出的，不是手绘：
+
+| 欢迎 | 安装方式 | 组件 |
+| --- | --- | --- |
+| ![欢迎](screenshots/welcome.png) | ![安装方式](screenshots/options.png) | ![组件](screenshots/components.png) |
+
+| 安装中 | 完成 | 失败 |
+| --- | --- | --- |
+| ![安装中](screenshots/working.png) | ![完成](screenshots/done.png) | ![失败](screenshots/error.png) |
+
 ## 界面结构
 
 - `PaintScene(Graphics&, W, H)` 是唯一的绘制入口，窗口和 `--shot` 共用同一份代码，所以截图就是真实界面。
