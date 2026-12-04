@@ -1077,8 +1077,8 @@ static Bitmap* BuildLogo(int px) {
 
     // 2) C：粗环带（环厚 ≈ 0.107h，内孔 ≈ 0.113h），缺口朝右上、约 75°
     {
-        float R = h * 0.214f, r = h * 0.104f;
-        const float startA = 345.0f, sweepA = 300.0f;
+        float R = h * 0.222f, r = h * 0.106f;
+        const float startA = 350.0f, sweepA = 290.0f;
         GraphicsPath c;
         c.AddArc(cx - R, cy - R, R * 2, R * 2, startA, sweepA);
         c.AddArc(cx - r, cy - r, r * 2, r * 2, startA + sweepA, -sweepA);
@@ -1088,7 +1088,7 @@ static Bitmap* BuildLogo(int px) {
 
     // 3) 斜杠：从 C 的孔里穿出缺口，末端插进环带，形成 G 字的尾巴
     {
-        const float x1 = -0.04f, y1 = 0.09f, x2 = 0.215f, y2 = -0.215f, bw = 0.092f;
+        const float x1 = -0.055f, y1 = 0.105f, x2 = 0.238f, y2 = -0.252f, bw = 0.100f;
         float mx = (x1 + x2) * 0.5f * h, my = (y1 + y2) * 0.5f * h;
         float L = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) * h;
         float ang = atan2f((y2 - y1), (x2 - x1)) * 180.0f / 3.14159265f;
