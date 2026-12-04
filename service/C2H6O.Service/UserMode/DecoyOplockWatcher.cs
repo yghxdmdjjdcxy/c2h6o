@@ -179,24 +179,29 @@ public sealed class DecoyOplockWatcher : IDisposable
 
                 if (!broke) continue;
 
-                var openers = RestartManagerProbe.QueryOpeners(path)
-                    .Where(pid => pid != Environment.ProcessId)
-                    .ToList();
-
-                string processName = "";
-                int? pidValue = null;
-                if (openers.Count > 0)
-                {
-                    pidValue = openers[0];
-                    try { processName = System.Diagnostics.Process.GetProcessById(pidValue.Value).ProcessName; }
-                    catch { processName = ""; }
-                }
-
-                // 先释放句柄，否则写回会被自己的共享模式挡住
+                // 先释放句柄：对方被挂起的 CreateFile 只有在我们放行之后才会真正落地，
+                // 这时候再去查"谁打开着它"才有意义。
                 CloseQuietly(handle, evt, overlapped);
                 handle = null;
                 evt = IntPtr.Zero;
                 overlapped = IntPtr.Zero;
+
+                string processName = "";
+                int? pidValue = null;
+                for (int attempt = 0; attempt < 6 && pidValue is null; attempt++)
+                {
+                    var openers = RestartManagerProbe.QueryOpeners(path)
+                        .Where(pid => pid != Environment.ProcessId)
+                        .ToList();
+                    if (openers.Count > 0)
+                    {
+                        pidValue = openers[0];
+                        try { processName = System.Diagnostics.Process.GetProcessById(pidValue.Value).ProcessName; }
+                        catch { processName = ""; }
+                        break;
+                    }
+                    Thread.Sleep(150);
+                }
 
                 bool restored = TryRestore(path, pristine);
                 Interlocked.Increment(ref _touchCount);
@@ -240,7 +245,13 @@ public sealed class DecoyOplockWatcher : IDisposable
     {
         try
         {
-            File.WriteAllBytes(path, pristine);
+            // 必须显式放开共享模式：此刻对方可能已经持有该文件的写句柄，
+            // File.WriteAllBytes 默认的 FileShare.Read 会被共享检查直接拒绝。
+            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write,
+                       FileShare.ReadWrite | FileShare.Delete))
+            {
+                stream.Write(pristine, 0, pristine.Length);
+            }
             File.SetAttributes(path, FileAttributes.Hidden | FileAttributes.System);
             return true;
         }
