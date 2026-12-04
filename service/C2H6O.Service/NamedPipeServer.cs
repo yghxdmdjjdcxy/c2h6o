@@ -43,6 +43,8 @@ public sealed class NamedPipeServer : IDisposable
         return security;
     }
 
+    private int _failStreak;
+
     private async Task LoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -50,10 +52,13 @@ public sealed class NamedPipeServer : IDisposable
             NamedPipeServerStream? pipe = null;
             try
             {
+                // MaxAllowedServerInstances：不设上限。旧版写死 10，只要有几个连接卡在
+                // handler 里没释放，第 11 个 CreateNamedPipe 就报 ERROR_PIPE_BUSY，
+                // 之后永久失败，整个服务就再也收不到 GUI 请求。
                 pipe = NamedPipeServerStreamAcl.Create(
                     "C2H6OControl",
                     PipeDirection.InOut,
-                    10,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous,
                     0,
@@ -61,10 +66,14 @@ public sealed class NamedPipeServer : IDisposable
                     CreatePipeSecurity());
 
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                DriverClient.Log("control pipe client accepted");
+                if (_failStreak > 0)
+                {
+                    DriverClient.Log($"control pipe recovered after {_failStreak} failures");
+                    _failStreak = 0;
+                }
                 var client = pipe;
-                _ = Task.Run(() => HandleClientAsync(client, ct), ct);
                 pipe = null; // ownership moved to the handler
+                _ = Task.Run(() => HandleClientAsync(client, ct), CancellationToken.None);
             }
             catch (OperationCanceledException)
             {
@@ -72,8 +81,10 @@ public sealed class NamedPipeServer : IDisposable
             }
             catch (Exception ex)
             {
-                DriverClient.Log("pipe accept failed: " + ex.Message);
-                await Task.Delay(250, ct).ConfigureAwait(false);
+                if (_failStreak++ % 20 == 0)
+                    DriverClient.Log("pipe accept failed: " + ex.Message);
+                try { await Task.Delay(1000, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
             }
             finally
             {
@@ -84,38 +95,49 @@ public sealed class NamedPipeServer : IDisposable
 
     private async Task HandleClientAsync(NamedPipeServerStream pipe, CancellationToken ct)
     {
-        await using (pipe)
+        // 读一行最多等 8 秒；GUI 的读超时是 3 秒，这里留足余量。
+        // 以前这里用的是服务生命周期的 token，一旦客户端连上却不发数据，
+        // 这个 handler 会一直挂着，pipe 永不释放 —— 泄漏 10 个实例就把
+        // 整个服务锁死（日志里的 "所有的管道范例都在使用中"）。
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
         {
+            using var reader = new StreamReader(pipe, System.Text.Encoding.UTF8, false, 4096, leaveOpen: true);
+            using var writer = new StreamWriter(pipe, System.Text.Encoding.UTF8, 4096, leaveOpen: true) { AutoFlush = true };
+            string? line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(line))
+                return;
+
+            PipeResponse response;
+            var started = Environment.TickCount64;
             try
             {
-                using var reader = new StreamReader(pipe, System.Text.Encoding.UTF8);
-                using var writer = new StreamWriter(pipe, System.Text.Encoding.UTF8) { AutoFlush = true };
-                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(line))
-                    return;
-
-                PipeResponse response;
-                var started = Environment.TickCount64;
-                try
-                {
-                    var req = JsonSerializer.Deserialize<PipeRequest>(line, JsonOptions);
-                    DriverClient.Log($"pipe request cmd={req?.Cmd ?? "(null)"}");
-                    response = req == null
-                        ? new PipeResponse { Ok = false, Error = "empty request" }
-                        : _engine.Handle(req);
-                    DriverClient.Log($"pipe request cmd={req?.Cmd} done in {Environment.TickCount64 - started}ms");
-                }
-                catch (Exception ex)
-                {
-                    response = new PipeResponse { Ok = false, Error = "bad json: " + ex.Message };
-                }
-
-                await writer.WriteLineAsync(JsonSerializer.Serialize(response, JsonOptions)).ConfigureAwait(false);
+                var req = JsonSerializer.Deserialize<PipeRequest>(line, JsonOptions);
+                DriverClient.Log($"pipe request cmd={req?.Cmd ?? "(null)"}");
+                response = req == null
+                    ? new PipeResponse { Ok = false, Error = "empty request" }
+                    : _engine.Handle(req);
+                DriverClient.Log($"pipe request cmd={req?.Cmd} done in {Environment.TickCount64 - started}ms");
             }
             catch (Exception ex)
             {
-                DriverClient.Log("pipe client failed: " + ex.Message);
+                response = new PipeResponse { Ok = false, Error = "bad json: " + ex.Message };
             }
+
+            await writer.WriteLineAsync(JsonSerializer.Serialize(response, JsonOptions)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            DriverClient.Log("pipe client timed out waiting for a request line");
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log("pipe client failed: " + ex.Message);
+        }
+        finally
+        {
+            try { pipe.Dispose(); } catch { }
         }
     }
 

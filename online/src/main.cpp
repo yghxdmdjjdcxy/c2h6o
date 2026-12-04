@@ -157,7 +157,7 @@ static std::wstring g_exePath;
 static std::wstring g_manifestUrl = kDefaultManifest;
 static std::wstring g_cacheDir;
 static std::wstring g_appDir;
-static std::wstring g_installerVersion = L"0.5.1";
+static std::wstring g_installerVersion = L"0.5.2";
 
 static Manifest g_manifest;
 static std::mutex g_mu;
@@ -1036,28 +1036,38 @@ static void RoundPoly(GraphicsPath& p, const PointF* pts, int n, float r) {
     p.CloseFigure();
 }
 
-// 盾形：顶部尖、肩部折、两侧竖直、下半贝塞尔弧收到底尖（贴设计稿轮廓）
+// 盾形：六边形盾 —— 斜切平顶（左低右高）+ 右上尖角 + 两侧内收斜边 + 底部 V 形尖。
+// 坐标单位是 Logo 总高，原点在中心，按设计稿 6 倍放大件逐点校准。
 static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale) {
-    float hw = h * 0.379f * scale;
-    float top = cy - h * 0.500f * scale;
-    float bot = cy + h * 0.500f * scale;
-    float sh = cy - h * 0.280f * scale;
-    float wa = cy + h * 0.100f * scale;
-    float q = (bot - wa) * 0.46f;
-    float ym = wa + (bot - wa) * 0.74f;
+    float s = h * scale;
+    auto P = [&](float x, float y) { return PointF(cx + x * s, cy + y * s); };
     p.StartFigure();
-    p.AddLine(PointF(cx, top), PointF(cx + hw * 0.88f, sh));
-    p.AddLine(PointF(cx + hw * 0.88f, sh), PointF(cx + hw, wa));
-    p.AddBezier(PointF(cx + hw, wa), PointF(cx + hw, wa + (bot - wa) * 0.50f),
-                PointF(cx + hw * 0.70f, bot - (bot - wa) * 0.40f), PointF(cx + hw * 0.52f, bot - (bot - wa) * 0.34f));
-    p.AddLine(PointF(cx + hw * 0.52f, bot - (bot - wa) * 0.34f), PointF(cx, bot));
-    p.AddLine(PointF(cx, bot), PointF(cx - hw * 0.52f, bot - (bot - wa) * 0.34f));
-    p.AddBezier(PointF(cx - hw * 0.52f, bot - (bot - wa) * 0.34f), PointF(cx - hw * 0.70f, bot - (bot - wa) * 0.40f),
-                PointF(cx - hw, wa + (bot - wa) * 0.50f), PointF(cx - hw, wa));
-    p.AddLine(PointF(cx - hw, wa), PointF(cx - hw * 0.88f, sh));
-    p.AddLine(PointF(cx - hw * 0.88f, sh), PointF(cx, top));
+    p.AddLine(P(-0.402f, -0.272f), P(0.141f, -0.489f));   // 顶边：左低右高的斜切
+    p.AddLine(P(0.141f, -0.489f), P(0.402f, -0.359f));    // 右上斜面 → 尖角
+    p.AddLine(P(0.402f, -0.359f), P(0.390f, 0.120f));     // 右侧
+    p.AddLine(P(0.390f, 0.120f), P(-0.043f, 0.500f));     // 右下半 → 底尖
+    p.AddLine(P(-0.043f, 0.500f), P(-0.390f, 0.120f));    // 左下半
+    p.AddLine(P(-0.390f, 0.120f), P(-0.402f, -0.272f));   // 左侧
     p.CloseFigure();
 }
+
+// C 形环带：外弧 + 内弧用点列拼成闭合多边形，角度为数学角（0=右，正方向向下），完全可控。
+static void RingArcPath(GraphicsPath& p, float cx, float cy, float R, float r,
+                        float a0deg, float sweepDeg) {
+    const int N = 72;
+    std::vector<PointF> pts;
+    pts.reserve(2 * (N + 1));
+    for (int i = 0; i <= N; ++i) {
+        float a = (a0deg + sweepDeg * i / N) * 3.14159265f / 180.0f;
+        pts.push_back(PointF(cx + R * cosf(a), cy + R * sinf(a)));
+    }
+    for (int i = N; i >= 0; --i) {
+        float a = (a0deg + sweepDeg * i / N) * 3.14159265f / 180.0f;
+        pts.push_back(PointF(cx + r * cosf(a), cy + r * sinf(a)));
+    }
+    p.AddPolygon(pts.data(), (INT)pts.size());
+}
+
 static Bitmap* BuildLogo(int px) {
     Bitmap* bmp = new Bitmap(px, px, PixelFormat32bppARGB);
     Graphics g(bmp);
@@ -1066,35 +1076,28 @@ static Bitmap* BuildLogo(int px) {
     g.Clear(Color(0, 0, 0, 0));
 
     float cx = px * 0.5f, cy = px * 0.5f, h = px * 0.94f;
-    LinearGradientBrush br(RectF(cx - h * 0.40f, cy - h * 0.50f, h * 0.80f, h),
-                           C(0x8E, 0xD2, 0xFF), C(0x08, 0x36, 0x9E),
+    LinearGradientBrush br(RectF(cx - h * 0.45f, cy - h * 0.50f, h * 0.90f, h),
+                           C(0xD4, 0xF1, 0xFF), C(0x3D, 0x9C, 0xFF),
                            LinearGradientModeForwardDiagonal);
 
-    // 1) 盾形环：外轮廓 + 内轮廓，even-odd 挖空。环厚取实测 0.14h
+    // 实心盾，挖空 G 的环带（alternate 填充规则）
     {
-        GraphicsPath shell;
-        HexShield(shell, cx, cy, h, 0.865f);
-        Pen pen(&br, h * 0.118f);
-        pen.SetLineJoin(LineJoinRound);
-        pen.SetStartCap(LineCapRound);
-        pen.SetEndCap(LineCapRound);
-        g.DrawPath(&pen, &shell);
+        float R = h * 0.288f, r = h * 0.148f;
+        const float ox = cx + h * 0.002f, oy = cy + h * 0.055f;
+        // 缺口中心 -25°（右上），宽 46°；弧从 -2° 起扫 314°
+        const float arcStart = -2.0f, arcSweep = 314.0f;
+
+        GraphicsPath all;
+        all.SetFillMode(FillModeAlternate);
+        HexShield(all, cx, cy, h, 0.980f);
+        RingArcPath(all, ox, oy, R, r, arcStart, arcSweep);
+
+        g.FillPath(&br, &all);
     }
 
-    // 2) C：粗环带（环厚 ≈ 0.107h，内孔 ≈ 0.113h），缺口朝右上、约 75°
+    // 亮斜杠：从 G 的孔里穿出缺口，末端冲出盾的右上边界
     {
-        float R = h * 0.213f, r = h * 0.100f;
-        const float startA = 350.0f, sweepA = 290.0f;
-        GraphicsPath c;
-        c.AddArc(cx - R, cy - R, R * 2, R * 2, startA, sweepA);
-        c.AddArc(cx - r, cy - r, r * 2, r * 2, startA + sweepA, -sweepA);
-        c.CloseFigure();
-        g.FillPath(&br, &c);
-    }
-
-    // 3) 斜杠：从 C 的孔里穿出缺口，末端插进环带，形成 G 字的尾巴
-    {
-        const float x1 = -0.055f, y1 = 0.105f, x2 = 0.238f, y2 = -0.252f, bw = 0.100f;
+        const float x1 = -0.055f, y1 = 0.080f, x2 = 0.400f, y2 = -0.208f, bw = 0.112f;
         float mx = (x1 + x2) * 0.5f * h, my = (y1 + y2) * 0.5f * h;
         float L = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) * h;
         float ang = atan2f((y2 - y1), (x2 - x1)) * 180.0f / 3.14159265f;
@@ -1104,9 +1107,11 @@ static Bitmap* BuildLogo(int px) {
         m.RotateAt(ang, PointF(0, 0));
         m.Translate(cx + mx, cy + my, MatrixOrderAppend);
         bar.Transform(&m);
-        g.FillPath(&br, &bar);
+        LinearGradientBrush barBr(RectF(cx - h * 0.5f, cy - h * 0.5f, h, h),
+                                  C(0x9E, 0xE0, 0xFF), C(0x36, 0xA8, 0xFF),
+                                  LinearGradientModeForwardDiagonal);
+        g.FillPath(&barBr, &bar);
     }
-
 
     return bmp;
 }
@@ -1368,7 +1373,7 @@ static void PaintSidebar(Graphics& g, float W, float H) {
     g.ResetClip();
 
     float cx = sideW / 2;
-    DrawLogo(g, cx, S(196), S(104));
+    DrawLogo(g, cx, S(190), S(124));
     Label(g, L"C2H6O", g_fH1, Color(255, 255, 255, 255),
           RectF(0, S(258), sideW, S(40)), StringAlignmentCenter, StringAlignmentCenter);
     Label(g, L"Endpoint Security", g_fSmall, C(0xA9, 0xC6, 0xF2),

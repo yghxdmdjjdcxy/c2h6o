@@ -858,7 +858,7 @@ public sealed class PolicyEngine : IDisposable
         }
         return new StateDto
         {
-            Version = typeof(StateDto).Assembly.GetName().Version?.ToString(3) ?? "0.5.1",
+            Version = typeof(StateDto).Assembly.GetName().Version?.ToString(3) ?? "0.5.2",
             Mode = cfg.Mode,
             DriverConnected = driverConnected,
             AutoSandbox = cfg.AutoSandbox,

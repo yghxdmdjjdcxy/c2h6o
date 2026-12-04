@@ -154,3 +154,29 @@ if (-not $running) {
 
 Write-Log "policy service RUNNING: $serviceName"
 Write-Host "policy service registered and running: $serviceName"
+
+function Test-ControlPipe {
+    # 装完自检一次：服务进程在不在 RUNNING 是一回事，控制管道能不能通是另一回事。
+    # 旧版只看服务状态，管道锁死了也当装好了，用户打开控制台就是"联系不上策略服务"。
+    try {
+        $pipe = [System.IO.Pipes.NamedPipeClientStream]::new('.', 'C2H6OControl', [System.IO.Pipes.PipeDirection]::InOut, [System.IO.Pipes.PipeOptions]::Asynchronous)
+        $pipe.Connect(2000)
+        $writer = [System.IO.StreamWriter]::new($pipe, [System.Text.Encoding]::UTF8)
+        $writer.AutoFlush = $true
+        $writer.WriteLine('{"cmd":"ping"}')
+        $reader = [System.IO.StreamReader]::new($pipe, [System.Text.Encoding]::UTF8)
+        $line = $reader.ReadLine()
+        $writer.Dispose(); $reader.Dispose(); $pipe.Dispose()
+        if ($line -match 'pong') { Write-Log "control pipe ping ok"; return $true }
+        Write-Log ("control pipe answered: " + $line)
+        return $false
+    } catch {
+        Write-Log ("control pipe ping failed: " + $_.Exception.Message)
+        return $false
+    }
+}
+
+for ($i = 0; $i -lt 5; $i++) {
+    if (Test-ControlPipe) { break }
+    Start-Sleep -Milliseconds 800
+}
