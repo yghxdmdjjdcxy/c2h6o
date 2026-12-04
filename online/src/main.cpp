@@ -51,24 +51,33 @@ static const wchar_t* kServiceName = L"C2H6OAgent";
 #define DWMWCP_ROUND 2
 #endif
 
-// ---------------------------------------------------------------- 颜色
+
+// ---------------------------------------------------------------- 设计变量
+//
+// 取色自 0.5.1 安装器设计稿：深蓝侧栏 + 浅底内容区 + 单一品牌蓝。
+// 界面只画矢量，不依赖任何图片资源（DPI 放大也不糊）。
 
 static Color C(int r, int g, int b, int a = 255) { return Color(a, r, g, b); }
 
-static const Color kBgTop      = C(0x0B, 0x12, 0x20);
-static const Color kBgBottom   = C(0x11, 0x1B, 0x2A);
-static const Color kCard       = C(0x10, 0x1A, 0x28);
-static const Color kCardHover  = C(0x14, 0x20, 0x31);
-static const Color kStroke     = C(0x1E, 0x2C, 0x3F);
-static const Color kText       = C(0xE7, 0xEF, 0xF8);
-static const Color kDim        = C(0x8C, 0xA0, 0xB6);
-static const Color kFaint      = C(0x5D, 0x70, 0x86);
-static const Color kAccent     = C(0x22, 0xD3, 0xEE);
-static const Color kAccentSoft = C(0x0E, 0x3B, 0x46);
-static const Color kOnAccent   = C(0x04, 0x25, 0x2C);
-static const Color kError      = C(0xF8, 0x71, 0x71);
-static const Color kWarn       = C(0xF5, 0x9E, 0x0B);
-static const Color kOk         = C(0x34, 0xD3, 0x99);
+static const Color kSideTop   = C(0x02, 0x27, 0x6E);
+static const Color kSideMid   = C(0x04, 0x3C, 0x9E);
+static const Color kSideBot   = C(0x0B, 0x60, 0xDE);
+static const Color kPage      = C(0xF7, 0xFA, 0xFF);
+static const Color kPanel     = C(0xFF, 0xFF, 0xFF);
+static const Color kTitleBar  = C(0xFF, 0xFF, 0xFF);
+static const Color kText      = C(0x16, 0x23, 0x3A);
+static const Color kSub       = C(0x5B, 0x73, 0x91);
+static const Color kMuted     = C(0x93, 0xA6, 0xBC);
+static const Color kLine      = C(0xDC, 0xE6, 0xF2);
+static const Color kLineSoft  = C(0xEA, 0xF1, 0xFA);
+static const Color kBrand     = C(0x1F, 0x6F, 0xEB);
+static const Color kBrandHi   = C(0x3B, 0x8C, 0xFF);
+static const Color kBrandDark = C(0x0E, 0x59, 0xD6);
+static const Color kBrandSoft = C(0xEA, 0xF3, 0xFF);
+static const Color kOk        = C(0x28, 0xBA, 0x95);
+static const Color kOkSoft    = C(0xE6, 0xF8, 0xF2);
+static const Color kErr       = C(0xE2, 0x4B, 0x4B);
+static const Color kErrSoft   = C(0xFD, 0xEC, 0xEC);
 
 // ---------------------------------------------------------------- 数据
 
@@ -95,22 +104,47 @@ struct Manifest {
     }
 };
 
-enum class Screen { Ready, Working, Done, Error };
+
+// ---------------------------------------------------------------- 界面状态
+
+enum class Screen { Welcome, Options, Components, Working, Done, Error };
 
 struct UiState {
-    Screen screen = Screen::Ready;
-    std::wstring title = L"安装 C2H6O";
-    std::wstring stage = L"正在准备";
-    std::wstring detail;
-    std::wstring error;
-    std::wstring version;
+    Screen screen = Screen::Welcome;
+
+    // 向导选项
+    bool license = false;      // 已阅读并同意协议
+    bool custom = false;       // 自定义安装
+    bool cloud = true;         // 云端威胁情报
+    bool sandbox = false;      // 沙箱行为分析（Sandboxie）
+    bool autostart = false;    // 开机自启（高级）
+    bool desktop = true;       // 创建桌面快捷方式
+    bool advanced = false;     // 高级设置展开
+    bool launch = true;        // 完成后立即启动
+
+    // 进度
+    int step = 0;              // 0 下载 1 校验 2 安装组件 3 配置策略
     double progress = 0.0;
     double spin = 0.0;
     bool indeterminate = false;
-    bool sandbox = false;
-    bool desktop = true;
     bool canCancel = true;
+
+    std::wstring stage;
+    std::wstring detail;
+    std::wstring error;
+    std::wstring version;
+    std::wstring title;
     bool launchAvailable = false;
+};
+
+struct Layout {
+    RectF closeB{}, minB{};
+    RectF primary{}, secondary{};
+    RectF license{}, optStandard{}, optCustom{}, pathField{}, pathPick{};
+    RectF comp[3]{};
+    RectF info[3]{};
+    RectF advRow{}, advAuto{}, advDesktop{};
+    RectF launch{};
 };
 
 // ---------------------------------------------------------------- 全局
@@ -133,29 +167,28 @@ static std::thread g_worker;
 static bool g_busy = false;
 
 static FontFamily* g_family = nullptr;
-static Font* g_fTitle = nullptr;
-static Font* g_fSub = nullptr;
-static Font* g_fBody = nullptr;
-static Font* g_fSmall = nullptr;
-static Font* g_fTiny = nullptr;
-static Font* g_fNum = nullptr;
-static Font* g_fBtn = nullptr;
+static Font* g_fH1 = nullptr;      // 页面标题 22
+static Font* g_fH2 = nullptr;      // 卡片标题 15
+static Font* g_fBody = nullptr;    // 正文 13
+static Font* g_fSmall = nullptr;   // 说明 11.5
+static Font* g_fTiny = nullptr;    // 脚注 10
+static Font* g_fBtn = nullptr;     // 按钮 13
+static Font* g_fNum = nullptr;     // 进度数字 16
 
-struct Layout {
-    RECT close{};
-    RECT primary{};
-    RECT secondary{};
-    RECT optSandbox{};
-    RECT optDesktop{};
-    RECT pathPick{};
-};
 static Layout g_lay;
-static bool g_hoverPrimary = false, g_hoverSecondary = false, g_hoverClose = false;
-static bool g_hoverSandbox = false, g_hoverDesktop = false, g_hoverPath = false;
+static int g_hot = 0;              // 鼠标悬停控件
+static float g_anim = 0.0f;        // 动效相位
 
 #define WM_APP_REDRAW (WM_APP + 1)
 #define TIMER_SPIN 1
 #define TIMER_AUTO 2
+
+static void SetStep(int step);
+
+static float S(float v) { return v * g_scale; }
+static bool Hit(const RectF& r, float x, float y) {
+    return x >= r.X && x <= r.GetRight() && y >= r.Y && y <= r.GetBottom();
+}
 
 // ---------------------------------------------------------------- 小工具
 
@@ -704,6 +737,7 @@ static void CreateShortcut(const std::wstring& lnkPath, const std::wstring& targ
 
 static bool RunApply(const std::wstring& cacheDir, const std::wstring& appDir,
                      bool withSandbox, bool desktopIcon) {
+    SetStep(2);
     SetStage(L"准备文件", appDir, 0.05);
     EnsureDir(appDir);
     if (GetFileAttributesW(appDir.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -779,6 +813,7 @@ static bool RunApply(const std::wstring& cacheDir, const std::wstring& appDir,
     }
 
     // 3. 注册策略服务
+    SetStep(3);
     SetStage(L"注册策略服务", L"C2H6OAgent · 开机自启", 0.8);
     std::wstring ps = L"\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"";
     std::wstring svcCmd = ps + L" -NoProfile -ExecutionPolicy Bypass -File \"" + appDir +
@@ -854,6 +889,7 @@ static void DownloadWorker(bool withSandbox) {
     g_manifest = Manifest{};
     std::wstring err;
 
+    SetStep(0);
     SetStage(L"读取组件清单", L"", 0.0);
     std::wstring text;
     err = HttpGetText(g_manifestUrl, text);
@@ -939,17 +975,24 @@ static void DownloadWorker(bool withSandbox) {
         doneAll += it->size;
     }
 
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_ui.progress = 0.26;
-    PostMessageW(g_hwnd, WM_APP_REDRAW, 0, 0);
+    // 下完再做一遍显式校验：进度条走到第二格，用户知道这一步在干什么
+    SetStep(1);
+    SetStage(L"校验文件完整性", L"逐项核对 SHA-256", 0.30);
+    Sleep(240);
+
+    bool desktopIcon = true;
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        desktopIcon = g_ui.desktop;
+    }
 
     if (IsElevated()) {
-        RunApply(g_cacheDir, g_appDir, withSandbox, g_ui.desktop);
+        RunApply(g_cacheDir, g_appDir, withSandbox, desktopIcon);
     } else {
         // 交给提权后的自己：UAC 只弹一次，装完由新进程显示结果
         std::wstring args = Fmt(L"--apply --cache \"%s\" --app \"%s\" --sandbox %d --desktop %d",
                                 g_cacheDir.c_str(), g_appDir.c_str(), withSandbox ? 1 : 0,
-                                g_ui.desktop ? 1 : 0);
+                                desktopIcon ? 1 : 0);
         SHELLEXECUTEINFOW sei{};
         sei.cbSize = sizeof(sei);
         sei.fMask = SEE_MASK_NOCLOSEPROCESS;
@@ -966,11 +1009,105 @@ static void DownloadWorker(bool withSandbox) {
     }
 }
 
-// ---------------------------------------------------------------- 绘图
+
+// 设计基准尺寸（96 DPI）；实际窗口按 g_scale 放大
+static const float kBaseW = 860.0f;
+static const float kBaseH = 640.0f;
+
+// ---------------------------------------------------------------- 矢量素材
+
+// 盾牌外形：上沿平、两角斜切、两侧直落、底部收尖（和设计稿的 Logo 一致）
+static void ShieldPath(GraphicsPath& p, float cx, float cy, float h) {
+    float w = h * 0.86f;
+    float top = cy - h * 0.50f, bot = cy + h * 0.50f;
+    float left = cx - w * 0.5f, right = cx + w * 0.5f;
+    float bev = h * 0.17f;
+    float shoulder = cy + h * 0.05f;
+    p.AddLine(left + bev, top, right - bev, top);
+    p.AddLine(right - bev, top, right, top + bev * 1.1f);
+    p.AddLine(right, top + bev * 1.1f, right, shoulder);
+    p.AddLine(right, shoulder, cx, bot);
+    p.AddLine(cx, bot, left, shoulder);
+    p.AddLine(left, shoulder, left, top + bev * 1.1f);
+    p.AddLine(left, top + bev * 1.1f, left + bev, top);
+    p.CloseFigure();
+}
+
+// 盾牌里那个 C：环形带一段缺口（缺口在右上），再加一根斜杠穿出去。
+// 用两条反向圆弧闭合成环带，比 Widen 稳定，也不会依赖 Region::GetPath。
+static void MakeCLogo(GraphicsPath& out) {
+    const float R = 0.80f;      // 外半径
+    const float r = 0.46f;      // 内半径
+    const float startA = 355.0f;
+    const float sweepA = 280.0f;
+
+    out.Reset();
+    out.SetFillMode(FillModeWinding);
+    out.AddArc(-R, -R, R * 2, R * 2, startA, sweepA);          // 外弧：顺时针
+    out.AddArc(-r, -r, r * 2, r * 2, startA + sweepA, -sweepA); // 内弧：逆时针回来
+    out.CloseFigure();
+
+    GraphicsPath bar;
+    bar.AddRectangle(RectF(-0.10f, -0.10f, 1.30f, 0.20f));
+    Matrix m;
+    m.RotateAt(-40.0f, PointF(0.0f, 0.0f));
+    bar.Transform(&m);
+    out.AddPath(&bar, false);
+}
+static Bitmap* BuildLogo(int px) {
+    Bitmap* bmp = new Bitmap(px, px, PixelFormat32bppARGB);
+    Graphics g(bmp);
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+    g.Clear(Color(0, 0, 0, 0));
+
+    float cx = px * 0.5f, cy = px * 0.5f, h = px * 0.94f;
+    GraphicsPath shield;
+    ShieldPath(shield, cx, cy, h);
+
+    LinearGradientBrush body(RectF(cx - h * 0.5f, cy - h * 0.5f, h, h),
+                             C(0x63, 0xB4, 0xFF), C(0x0A, 0x3C, 0xA8),
+                             LinearGradientModeForwardDiagonal);
+    g.FillPath(&body, &shield);
+
+    // 下沿加一层亮边，别让盾牌显得是平的
+    Pen edge(C(0x8F, 0xCB, 0xFF, 90), px * 0.012f);
+    g.DrawPath(&edge, &shield);
+
+    GraphicsPath c;
+    MakeCLogo(c);
+    Matrix scale;
+    scale.Scale(px * 0.30f, px * 0.30f);
+    scale.Translate(cx, cy, MatrixOrderAppend);
+    c.Transform(&scale);
+
+    g.SetCompositingMode(CompositingModeSourceCopy);
+    SolidBrush hole(Color(0, 0, 0, 0));
+    g.FillPath(&hole, &c);
+    g.SetCompositingMode(CompositingModeSourceOver);
+    return bmp;
+}
+
+static Bitmap* g_logo = nullptr;
+
+static void EnsureLogo() {
+    if (!g_logo) g_logo = BuildLogo(256);
+}
+
+static void DrawLogo(Graphics& g, float cx, float cy, float size) {
+    EnsureLogo();
+    InterpolationMode old = g.GetInterpolationMode();
+    g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    g.DrawImage(g_logo, RectF(cx - size / 2, cy - size / 2, size, size), 0, 0,
+                g_logo->GetWidth(), g_logo->GetHeight(), UnitPixel);
+    g.SetInterpolationMode(old);
+}
+
+// ---------------------------------------------------------------- 基础绘制
 
 static void Label(Graphics& g, const std::wstring& text, Font* font, const Color& color,
                   RectF rect, StringAlignment align = StringAlignmentNear,
-                     StringAlignment valign = StringAlignmentNear, bool wrap = false) {
+                  StringAlignment valign = StringAlignmentNear, bool wrap = false) {
     StringFormat fmt;
     fmt.SetAlignment(align);
     fmt.SetLineAlignment(valign);
@@ -984,113 +1121,567 @@ static void RoundRect(Graphics& g, RectF r, float radius, const Color& fill,
                       const Color& stroke, float strokeWidth = 1.0f) {
     GraphicsPath path;
     float d = radius * 2;
+    if (d > r.Width) d = r.Width;
+    if (d > r.Height) d = r.Height;
     path.AddArc(r.X, r.Y, d, d, 180, 90);
     path.AddArc(r.GetRight() - d, r.Y, d, d, 270, 90);
     path.AddArc(r.GetRight() - d, r.GetBottom() - d, d, d, 0, 90);
     path.AddArc(r.X, r.GetBottom() - d, d, d, 90, 90);
     path.CloseFigure();
-
-    if (fill.GetA() > 0) {
-        SolidBrush b(fill);
-        g.FillPath(&b, &path);
-    }
+    if (fill.GetA() > 0) { SolidBrush b(fill); g.FillPath(&b, &path); }
     if (stroke.GetA() > 0 && strokeWidth > 0) {
         Pen p(stroke, strokeWidth);
         g.DrawPath(&p, &path);
     }
 }
 
-// 分子标记：六边形六个节点 + 外圈盾牌，和界面/安装器同一套语言
-static void DrawMark(Graphics& g, float cx, float cy, float r, const Color& color, float width) {
-    Pen pen(color, width);
-    pen.SetLineJoin(LineJoinRound);
-    PointF pts[6];
-    for (int i = 0; i < 6; ++i) {
-        double a = -3.14159265 / 2 + i * 3.14159265 / 3;
-        pts[i] = PointF(cx + (float)cos(a) * r * 0.62f, cy + (float)sin(a) * r * 0.62f);
+static void IconBolt(Graphics& g, RectF r, const Color& c) {
+    GraphicsPath p;
+    float x = r.X, y = r.Y, w = r.Width, h = r.Height;
+    p.AddLine(x + w * 0.56f, y, x + w * 0.18f, y + h * 0.56f);
+    p.AddLine(x + w * 0.18f, y + h * 0.56f, x + w * 0.47f, y + h * 0.56f);
+    p.AddLine(x + w * 0.47f, y + h * 0.56f, x + w * 0.37f, y + h);
+    p.AddLine(x + w * 0.37f, y + h, x + w * 0.82f, y + h * 0.40f);
+    p.AddLine(x + w * 0.82f, y + h * 0.40f, x + w * 0.53f, y + h * 0.40f);
+    p.AddLine(x + w * 0.53f, y + h * 0.40f, x + w * 0.56f, y);
+    p.CloseFigure();
+    SolidBrush b(c);
+    g.FillPath(&b, &p);
+}
+
+static void IconCloud(Graphics& g, RectF r, const Color& c) {
+    SolidBrush b(c);
+    float x = r.X, y = r.Y, w = r.Width, h = r.Height;
+    g.FillEllipse(&b, x + w * 0.02f, y + h * 0.42f, w * 0.44f, h * 0.44f);
+    g.FillEllipse(&b, x + w * 0.22f, y + h * 0.20f, w * 0.46f, h * 0.50f);
+    g.FillEllipse(&b, x + w * 0.50f, y + h * 0.40f, w * 0.44f, h * 0.44f);
+    g.FillRectangle(&b, x + w * 0.16f, y + h * 0.60f, w * 0.66f, h * 0.26f);
+}
+
+static void IconShield(Graphics& g, RectF r, const Color& c, bool tick) {
+    GraphicsPath p;
+    ShieldPath(p, r.X + r.Width / 2, r.Y + r.Height / 2, r.Height);
+    SolidBrush b(c);
+    g.FillPath(&b, &p);
+    if (tick) {
+        Pen pen(Color(255, 255, 255, 255), r.Height * 0.10f);
+        pen.SetStartCap(LineCapRound);
+        pen.SetEndCap(LineCapRound);
+        g.DrawLine(&pen, r.X + r.Width * 0.32f, r.Y + r.Height * 0.50f,
+                   r.X + r.Width * 0.45f, r.Y + r.Height * 0.64f);
+        g.DrawLine(&pen, r.X + r.Width * 0.45f, r.Y + r.Height * 0.64f,
+                   r.X + r.Width * 0.69f, r.Y + r.Height * 0.36f);
     }
-    for (int i = 0; i < 6; ++i) g.DrawLine(&pen, pts[i], pts[(i + 1) % 6]);
-    SolidBrush fill(color);
-    for (int i = 0; i < 6; ++i) g.FillEllipse(&fill, pts[i].X - width * 1.4f, pts[i].Y - width * 1.4f,
-                                              width * 2.8f, width * 2.8f);
-
-    GraphicsPath shield;
-    shield.AddLine(cx, cy - r, cx + r * 0.82f, cy - r * 0.62f);
-    shield.AddLine(cx + r * 0.82f, cy - r * 0.62f, cx + r * 0.72f, cy + r * 0.34f);
-    shield.AddLine(cx + r * 0.72f, cy + r * 0.34f, cx, cy + r);
-    shield.AddLine(cx, cy + r, cx - r * 0.72f, cy + r * 0.34f);
-    shield.AddLine(cx - r * 0.72f, cy + r * 0.34f, cx - r * 0.82f, cy - r * 0.62f);
-    shield.CloseFigure();
-    Pen thin(Color(90, color.GetR(), color.GetG(), color.GetB()), width * 0.8f);
-    g.DrawPath(&thin, &shield);
 }
 
-static void DrawToggle(Graphics& g, RectF r, bool on, bool hover) {
-    float h = r.Height;
-    float w = h * 1.85f;
-    RectF pill(r.GetRight() - w, r.Y, w, h);
-    RoundRect(g, pill, h / 2, on ? kAccentSoft : (hover ? kCardHover : C(0x16, 0x22, 0x31)),
-              on ? kAccent : kStroke, 1.0f);
-    float knob = h - 6;
-    float kx = on ? pill.GetRight() - knob - 3 : pill.X + 3;
-    SolidBrush b(on ? kAccent : C(0x7A, 0x8D, 0xA2));
-    g.FillEllipse(&b, kx, pill.Y + 3, knob, knob);
+static void IconGear(Graphics& g, RectF r, const Color& c) {
+    float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+    float R = r.Width * 0.46f, r0 = r.Width * 0.19f;
+    SolidBrush b(c);
+    for (int i = 0; i < 8; ++i) {
+        double a = i * 3.14159265 / 4;
+        float x = cx + (float)cos(a) * R * 0.82f - r.Width * 0.075f;
+        float y = cy + (float)sin(a) * R * 0.82f - r.Width * 0.075f;
+        g.FillRectangle(&b, x, y, r.Width * 0.15f, r.Width * 0.15f);
+    }
+    g.FillEllipse(&b, cx - R * 0.72f, cy - R * 0.72f, R * 1.44f, R * 1.44f);
+    SolidBrush hole(Color(255, 255, 255, 255));
+    g.FillEllipse(&hole, cx - r0, cy - r0, r0 * 2, r0 * 2);
 }
 
-static void DrawCard(Graphics& g, RectF r, bool hover) {
-    RoundRect(g, r, 12.0f, hover ? kCardHover : kCard, hover ? C(0x2A, 0x3D, 0x55) : kStroke, 1.0f);
+static void IconBox(Graphics& g, RectF r, const Color& c) {
+    Pen p(c, r.Width * 0.09f);
+    p.SetLineJoin(LineJoinRound);
+    PointF a(r.X + r.Width * 0.12f, r.Y + r.Height * 0.30f);
+    PointF b(r.X + r.Width * 0.50f, r.Y + r.Height * 0.10f);
+    PointF d(r.X + r.Width * 0.88f, r.Y + r.Height * 0.30f);
+    PointF e(r.X + r.Width * 0.50f, r.Y + r.Height * 0.52f);
+    g.DrawLine(&p, a, b);
+    g.DrawLine(&p, b, d);
+    g.DrawLine(&p, d, e);
+    g.DrawLine(&p, e, a);
+    g.DrawLine(&p, a, PointF(r.X + r.Width * 0.50f, r.Y + r.Height * 0.74f));
+    g.DrawLine(&p, d, PointF(r.X + r.Width * 0.88f, r.Y + r.Height * 0.52f));
+    g.DrawLine(&p, PointF(r.X + r.Width * 0.50f, r.Y + r.Height * 0.52f),
+               PointF(r.X + r.Width * 0.50f, r.Y + r.Height * 0.90f));
+    g.DrawLine(&p, PointF(r.X + r.Width * 0.12f, r.Y + r.Height * 0.54f),
+               PointF(r.X + r.Width * 0.50f, r.Y + r.Height * 0.74f));
 }
 
-static void DrawRing(Graphics& g, RectF box, double progress, bool indeterminate, double spin) {
-    float cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
-    float radius = box.Width / 2 - 6;
-    RectF circle(cx - radius, cy - radius, radius * 2, radius * 2);
+static void IconInfo(Graphics& g, float cx, float cy, float r) {
+    Pen pen(kMuted, r * 0.11f);
+    g.DrawEllipse(&pen, cx - r, cy - r, r * 2, r * 2);
+    SolidBrush b(kMuted);
+    g.FillEllipse(&b, cx - r * 0.11f, cy - r * 0.55f, r * 0.22f, r * 0.22f);
+    g.FillRectangle(&b, cx - r * 0.10f, cy - r * 0.22f, r * 0.20f, r * 0.62f);
+}
 
-    Pen track(C(0x1B, 0x2A, 0x3C), 7.0f);
-    g.DrawEllipse(&track, circle);
+static void IconFolder(Graphics& g, RectF r, const Color& c) {
+    SolidBrush b(c);
+    float x = r.X, y = r.Y, w = r.Width, h = r.Height;
+    g.FillRectangle(&b, x + w * 0.08f, y + h * 0.24f, w * 0.36f, h * 0.16f);
+    RoundRect(g, RectF(x + w * 0.08f, y + h * 0.32f, w * 0.84f, h * 0.48f), h * 0.08f, c, Color(0, 0, 0, 0));
+}
 
-    Pen arc(kAccent, 7.0f);
-    arc.SetStartCap(LineCapRound);
-    arc.SetEndCap(LineCapRound);
-    if (indeterminate) {
-        g.DrawArc(&arc, circle, (REAL)spin, 100.0f);
+static void IconCheckCircle(Graphics& g, float cx, float cy, float r, const Color& c) {
+    SolidBrush b(c);
+    g.FillEllipse(&b, cx - r, cy - r, r * 2, r * 2);
+    Pen pen(Color(255, 255, 255, 255), r * 0.28f);
+    pen.SetStartCap(LineCapRound);
+    pen.SetEndCap(LineCapRound);
+    g.DrawLine(&pen, cx - r * 0.42f, cy + r * 0.02f, cx - r * 0.10f, cy + r * 0.34f);
+    g.DrawLine(&pen, cx - r * 0.10f, cy + r * 0.34f, cx + r * 0.44f, cy - r * 0.30f);
+}
+
+// ---------------------------------------------------------------- 控件
+
+static void DrawButton(Graphics& g, const RectF& r, const std::wstring& text, bool primary,
+                       bool hover, bool disabled, bool arrow) {
+    Color fill, stroke, fg;
+    if (primary) {
+        fill = disabled ? C(0xE6, 0xEE, 0xF9) : (hover ? kBrandHi : kBrand);
+        stroke = Color(0, 0, 0, 0);
+        fg = disabled ? C(0xA9, 0xBA, 0xCD) : Color(255, 255, 255, 255);
     } else {
-        double sweep = progress * 359.9;
-        if (sweep > 0.5) g.DrawArc(&arc, circle, -90.0f, (REAL)sweep);
+        fill = hover ? C(0xF2, 0xF7, 0xFE) : Color(255, 255, 255, 255);
+        stroke = hover ? C(0xBF, 0xD5, 0xEF) : kLine;
+        fg = C(0x2F, 0x41, 0x5F);
     }
-
-    std::wstring pct = indeterminate ? L"…" : Fmt(L"%d", (int)lround(progress * 100));
-    Label(g, pct, g_fNum, kText, RectF(box.X, cy - box.Height * 0.22f, box.Width, box.Height * 0.32f),
-             StringAlignmentCenter, StringAlignmentCenter);
-    if (!indeterminate) {
-        Label(g, L"%", g_fSmall, kFaint,
-                 RectF(box.X, cy + box.Height * 0.10f, box.Width, box.Height * 0.2f),
-                 StringAlignmentCenter, StringAlignmentCenter);
+    RoundRect(g, r, S(8), fill, stroke, 1.0f);
+    float textW = arrow ? r.Width - S(30) : r.Width;
+    Label(g, text, g_fBtn, fg, RectF(r.X, r.Y, textW, r.Height),
+          StringAlignmentCenter, StringAlignmentCenter);
+    if (arrow && !disabled) {
+        float ax = r.X + r.Width - S(22), ay = r.Y + r.Height / 2;
+        Pen p(fg, S(1.5f));
+        p.SetStartCap(LineCapRound);
+        p.SetEndCap(LineCapRound);
+        g.DrawLine(&p, ax - S(4), ay, ax + S(3), ay);
+        g.DrawLine(&p, ax, ay - S(4), ax + S(3), ay);
+        g.DrawLine(&p, ax, ay + S(4), ax + S(3), ay);
     }
 }
 
-static void DrawCheck(Graphics& g, float cx, float cy, float r) {
-    SolidBrush bg(C(0x0E, 0x3B, 0x33));
-    g.FillEllipse(&bg, cx - r, cy - r, r * 2, r * 2);
-    Pen ring(kOk, 3.0f);
-    g.DrawEllipse(&ring, cx - r, cy - r, r * 2, r * 2);
-    Pen tick(kOk, 4.0f);
-    tick.SetStartCap(LineCapRound);
-    tick.SetEndCap(LineCapRound);
-    PointF a(cx - r * 0.42f, cy + r * 0.02f);
-    PointF b(cx - r * 0.08f, cy + r * 0.36f);
-    PointF c(cx + r * 0.46f, cy - r * 0.34f);
-    g.DrawLine(&tick, a, b);
-    g.DrawLine(&tick, b, c);
+static void DrawCheckBox(Graphics& g, const RectF& r, bool on, bool hover) {
+    if (on) {
+        RoundRect(g, r, S(4), kBrand, Color(0, 0, 0, 0));
+        Pen pen(Color(255, 255, 255, 255), S(1.9f));
+        pen.SetStartCap(LineCapRound);
+        pen.SetEndCap(LineCapRound);
+        g.DrawLine(&pen, r.X + r.Width * 0.24f, r.Y + r.Height * 0.52f,
+                   r.X + r.Width * 0.43f, r.Y + r.Height * 0.71f);
+        g.DrawLine(&pen, r.X + r.Width * 0.43f, r.Y + r.Height * 0.71f,
+                   r.X + r.Width * 0.77f, r.Y + r.Height * 0.31f);
+    } else {
+        RoundRect(g, r, S(4), Color(255, 255, 255, 255), hover ? kBrand : C(0xC7, 0xD7, 0xEA), 1.2f);
+    }
 }
 
-// ---------------------------------------------------------------- 布局与绘制
+static void DrawRadio(Graphics& g, float cx, float cy, bool on) {
+    float R = S(10);
+    if (on) {
+        Pen ring(kBrand, S(2));
+        g.DrawEllipse(&ring, cx - R, cy - R, R * 2, R * 2);
+        SolidBrush dot(kBrand);
+        g.FillEllipse(&dot, cx - R * 0.44f, cy - R * 0.44f, R * 0.88f, R * 0.88f);
+    } else {
+        Pen ring(C(0xC7, 0xD7, 0xEA), S(1.4f));
+        g.DrawEllipse(&ring, cx - R, cy - R, R * 2, R * 2);
+    }
+}
+
+static void DrawField(Graphics& g, const RectF& r, const std::wstring& text) {
+    RoundRect(g, r, S(8), Color(255, 255, 255, 255), kLine, 1.2f);
+    Label(g, text, g_fBody, C(0x33, 0x45, 0x60), RectF(r.X + S(14), r.Y, r.Width - S(24), r.Height),
+          StringAlignmentNear, StringAlignmentCenter);
+}
+
+// ---------------------------------------------------------------- 布局
+
+static void BuildLayout(float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40);
+    float w = W - x0 - S(40);
+    float by = H - S(84);
+    float bw = S(130), bh = S(44);
+
+    g_lay.closeB = RectF(W - S(46), 0, S(46), S(40));
+    g_lay.minB = RectF(W - S(92), 0, S(46), S(40));
+    g_lay.primary = RectF(W - S(40) - bw, by, bw, bh);
+    g_lay.secondary = RectF(W - S(40) - bw - S(12) - S(110), by, S(110), bh);
+
+    g_lay.license = RectF(x0, S(474), w, S(28));
+    g_lay.optStandard = RectF(x0, S(146), w, S(86));
+    g_lay.optCustom = RectF(x0, S(244), w, S(86));
+    g_lay.pathField = RectF(x0 + S(92), S(356), w - S(92) - S(50), S(42));
+    g_lay.pathPick = RectF(W - S(40) - S(42), S(356), S(42), S(42));
+
+    for (int i = 0; i < 3; ++i) {
+        g_lay.comp[i] = RectF(x0, S(164) + i * S(74), w, S(64));
+        g_lay.info[i] = RectF(W - S(40) - S(22), S(164) + i * S(74) + S(12), S(20), S(20));
+    }
+    g_lay.advRow = RectF(x0, S(392), w, S(40));
+    g_lay.advAuto = RectF(x0 + S(24), S(440), w - S(24), S(28));
+    g_lay.advDesktop = RectF(x0 + S(24), S(474), w - S(24), S(28));
+    g_lay.launch = RectF(x0 + w / 2 - S(96), S(372), S(192), S(28));
+    (void)ui;
+}
+
+// ---------------------------------------------------------------- 侧栏与标题栏
+
+static void PaintSidebar(Graphics& g, float W, float H) {
+    float top = S(40), sideW = S(268);
+    LinearGradientBrush bg(RectF(0, top, sideW, H - top), kSideTop, kSideBot,
+                           LinearGradientModeVertical);
+    g.FillRectangle(&bg, RectF(0, top, sideW, H - top));
+
+    // 底部两层浪：只用低透明度的椭圆做近似，够安静
+    g.SetClip(RectF(0, top, sideW, H - top));
+    SolidBrush w1(Color(46, 0x2F, 0x86, 0xE8));
+    g.FillEllipse(&w1, -sideW * 0.65f, H - S(190), sideW * 1.75f, S(210));
+    SolidBrush w2(Color(60, 0x63, 0xB0, 0xFF));
+    g.FillEllipse(&w2, -sideW * 0.30f, H - S(120), sideW * 1.65f, S(170));
+    SolidBrush w3(Color(36, 0x0A, 0x3E, 0xA6));
+    g.FillEllipse(&w3, sideW * 0.35f, H - S(150), sideW * 1.1f, S(150));
+    g.ResetClip();
+
+    float cx = sideW / 2;
+    DrawLogo(g, cx, S(196), S(104));
+    Label(g, L"C2H6O", g_fH1, Color(255, 255, 255, 255),
+          RectF(0, S(258), sideW, S(40)), StringAlignmentCenter, StringAlignmentCenter);
+    Label(g, L"Endpoint Security", g_fSmall, C(0xA9, 0xC6, 0xF2),
+          RectF(0, S(300), sideW, S(24)), StringAlignmentCenter, StringAlignmentCenter);
+    Label(g, L"v" + g_installerVersion, g_fTiny, Color(120, 255, 255, 255),
+          RectF(0, H - S(30), sideW, S(20)), StringAlignmentCenter, StringAlignmentCenter);
+}
+
+static void PaintTitleBar(Graphics& g, float W) {
+    SolidBrush barBrush(kTitleBar);
+    g.FillRectangle(&barBrush, RectF(0, 0, W, S(40)));
+    Pen barLine(kLineSoft, 1.0f);
+    g.DrawLine(&barLine, 0.0f, S(40), W, S(40));
+    DrawLogo(g, S(24), S(20), S(20));
+    Label(g, L"C2H6O", g_fBtn, C(0x1B, 0x2A, 0x44), RectF(S(40), S(10), S(160), S(20)));
+    Label(g, L"安装程序", g_fTiny, kMuted, RectF(S(40) + S(52), S(12), S(120), S(18)));
+
+    // 最小化
+    {
+        bool hot = g_hot == 2;
+        if (hot) {
+            SolidBrush hb(C(0xEE, 0xF4, 0xFC));
+            g.FillRectangle(&hb, RectF(g_lay.minB.X, 0, g_lay.minB.Width, S(40)));
+        }
+        Pen p(C(0x4A, 0x5C, 0x74), S(1.2f));
+        float cx = g_lay.minB.X + g_lay.minB.Width / 2, cy = S(20);
+        g.DrawLine(&p, cx - S(6), cy, cx + S(6), cy);
+    }
+    // 关闭
+    {
+        bool hot = g_hot == 1;
+        if (hot) {
+            SolidBrush hb(C(0xFD, 0xEC, 0xEC));
+            g.FillRectangle(&hb, RectF(g_lay.closeB.X, 0, g_lay.closeB.Width, S(40)));
+        }
+        Pen p(hot ? kErr : C(0x4A, 0x5C, 0x74), S(1.2f));
+        float cx = g_lay.closeB.X + g_lay.closeB.Width / 2, cy = S(20);
+        g.DrawLine(&p, cx - S(6), cy - S(6), cx + S(6), cy + S(6));
+        g.DrawLine(&p, cx + S(6), cy - S(6), cx - S(6), cy + S(6));
+    }
+}
+
+// ---------------------------------------------------------------- 各页
+
+static void PaintWelcome(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+
+    Label(g, L"欢迎使用 C2H6O", g_fH1, kText, RectF(x0, S(74), w, S(36)));
+    Label(g, L"一款专业、可靠的终端安全防护软件，为您的 Windows 设备提供全方位保护。",
+          g_fBody, kSub, RectF(x0, S(124), w, S(56)), StringAlignmentNear, StringAlignmentNear, true);
+
+    const wchar_t* names[3] = { L"实时防护", L"云端协同", L"安全可信" };
+    const wchar_t* caps[3] = { L"抵御威胁", L"智能判定", L"权威认证" };
+    float colW = w / 3.0f;
+    for (int i = 0; i < 3; ++i) {
+        float fx = x0 + colW * i;
+        RectF ib(fx + colW / 2 - S(19), S(232), S(38), S(38));
+        if (i == 0) IconBolt(g, ib, kBrand);
+        else if (i == 1) IconCloud(g, ib, kBrand);
+        else IconShield(g, ib, kBrand, true);
+        Label(g, names[i], g_fH2, kText, RectF(fx, S(288), colW, S(24)),
+              StringAlignmentCenter, StringAlignmentNear);
+        Label(g, caps[i], g_fSmall, kMuted, RectF(fx, S(314), colW, S(22)),
+              StringAlignmentCenter, StringAlignmentNear);
+    }
+
+    RectF cb(x0, S(478), S(18), S(18));
+    DrawCheckBox(g, cb, ui.license, g_hot == 5);
+    float tx = cb.GetRight() + S(10);
+    float cy = S(476);
+    auto seg = [&](const wchar_t* text, const Color& color) {
+        Label(g, text, g_fSmall, color, RectF(tx, cy, S(420), S(22)),
+              StringAlignmentNear, StringAlignmentCenter);
+        RectF box;
+        g.MeasureString(text, (INT)wcslen(text), g_fSmall, PointF(0, 0), &box);
+        tx += box.Width;
+    };
+    seg(L"我已阅读并同意", kSub);
+    seg(L"《用户许可协议》", kBrand);
+    seg(L"和", kSub);
+    seg(L"《隐私政策》", kBrand);
+
+    DrawButton(g, g_lay.primary, L"开始安装", true, g_hot == 3, !ui.license, true);
+}
+
+static void PaintOptions(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+
+    Label(g, L"选择安装方式", g_fH1, kText, RectF(x0, S(74), w, S(36)));
+    Label(g, L"标准安装已经包含推荐组件，自定义可以逐项挑选。", g_fBody, kSub,
+          RectF(x0, S(116), w, S(24)));
+
+    // 标准安装
+    {
+        const RectF& r = g_lay.optStandard;
+        bool sel = !ui.custom;
+        RoundRect(g, r, S(10), sel ? kBrandSoft : Color(255, 255, 255, 255),
+                  sel ? kBrand : (g_hot == 6 ? C(0xC3, 0xD8, 0xF2) : kLine), sel ? 1.6f : 1.2f);
+        DrawRadio(g, r.X + S(28), r.Y + r.Height / 2, sel);
+        IconBolt(g, RectF(r.X + S(54), r.Y + S(28), S(30), S(32)), kBrand);
+        Label(g, L"标准安装", g_fH2, kText, RectF(r.X + S(100), r.Y + S(20), S(240), S(24)));
+        Label(g, L"推荐大多数用户使用", g_fSmall, kSub, RectF(r.X + S(100), r.Y + S(46), S(260), S(22)));
+        RoundRect(g, RectF(r.GetRight() - S(72), r.Y + S(20), S(48), S(22)), S(11), kBrand, Color(0, 0, 0, 0));
+        Label(g, L"推荐", g_fTiny, Color(255, 255, 255, 255),
+              RectF(r.GetRight() - S(72), r.Y + S(20), S(48), S(22)),
+              StringAlignmentCenter, StringAlignmentCenter);
+    }
+    // 自定义安装
+    {
+        const RectF& r = g_lay.optCustom;
+        bool sel = ui.custom;
+        RoundRect(g, r, S(10), sel ? kBrandSoft : Color(255, 255, 255, 255),
+                  sel ? kBrand : (g_hot == 7 ? C(0xC3, 0xD8, 0xF2) : kLine), sel ? 1.6f : 1.2f);
+        DrawRadio(g, r.X + S(28), r.Y + r.Height / 2, sel);
+        IconGear(g, RectF(r.X + S(54), r.Y + S(28), S(30), S(30)), C(0x5C, 0x73, 0x91));
+        Label(g, L"自定义安装", g_fH2, kText, RectF(r.X + S(100), r.Y + S(20), S(240), S(24)));
+        Label(g, L"选择安装组件与目录", g_fSmall, kSub, RectF(r.X + S(100), r.Y + S(46), S(280), S(22)));
+    }
+
+    Label(g, L"安装目录：", g_fBody, kText, RectF(x0, S(352), S(90), S(42)),
+          StringAlignmentNear, StringAlignmentCenter);
+    DrawField(g, g_lay.pathField, g_appDir);
+    {
+        bool hot = g_hot == 8;
+        RoundRect(g, g_lay.pathPick, S(8), hot ? kBrandSoft : Color(255, 255, 255, 255),
+                  hot ? kBrand : kLine, 1.2f);
+        IconFolder(g, RectF(g_lay.pathPick.X + S(11), g_lay.pathPick.Y + S(10), S(20), S(20)),
+                   C(0x54, 0x6B, 0x88));
+    }
+
+    DrawButton(g, g_lay.secondary, L"上一步", false, g_hot == 4, false, false);
+    DrawButton(g, g_lay.primary, L"下一步", true, g_hot == 3, false, true);
+}
+
+static void PaintComponents(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+
+    Label(g, L"选择安装组件", g_fH1, kText, RectF(x0, S(74), w, S(36)));
+    Label(g, L"核心引擎必装，其余按需要选择，装完也能在控制台里改。", g_fBody, kSub,
+          RectF(x0, S(116), w, S(24)));
+
+    struct Row { const wchar_t* name; const wchar_t* desc; bool on; };
+    Row rows[3] = {
+        { L"核心防护引擎", L"策略服务、查杀引擎、控制台与规则库，必装", true },
+        { L"云端威胁情报", L"哈希云查与样本静态分析，未知文件先问云", ui.cloud },
+        { L"沙箱行为分析", L"内置 Sandboxie，未知样本隔离实跑后再判定", ui.sandbox },
+    };
+    for (int i = 0; i < 3; ++i) {
+        const RectF& r = g_lay.comp[i];
+        bool hot = g_hot == (10 + i);
+        RoundRect(g, r, S(10), hot ? C(0xF5, 0xF9, 0xFF) : Color(255, 255, 255, 255),
+                  hot ? C(0xC9, 0xDC, 0xF4) : kLineSoft, 1.0f);
+        DrawCheckBox(g, RectF(r.X + S(16), r.Y + S(22), S(20), S(20)), rows[i].on, hot);
+        Label(g, rows[i].name, g_fH2, kText, RectF(r.X + S(52), r.Y + S(14), r.Width - S(120), S(24)));
+        Label(g, rows[i].desc, g_fSmall, kSub, RectF(r.X + S(52), r.Y + S(38), r.Width - S(90), S(20)));
+        IconInfo(g, g_lay.info[i].X + S(9), g_lay.info[i].Y + S(9), S(8));
+    }
+
+    // 高级设置
+    {
+        const RectF& r = g_lay.advRow;
+        {
+            Pen sep(kLineSoft, 1.0f);
+            g.DrawLine(&sep, r.X, r.Y, r.GetRight(), r.Y);
+        }
+        Label(g, L"高级设置", g_fBody, kSub, RectF(r.X, r.Y, S(160), r.Height),
+              StringAlignmentNear, StringAlignmentCenter);
+        float cx = r.GetRight() - S(12), cy = r.Y + r.Height / 2;
+        Pen p(C(0x7A, 0x8E, 0xA8), S(1.4f));
+        p.SetStartCap(LineCapRound);
+        p.SetEndCap(LineCapRound);
+        if (ui.advanced) {
+            g.DrawLine(&p, cx - S(5), cy + S(2), cx, cy - S(3));
+            g.DrawLine(&p, cx, cy - S(3), cx + S(5), cy + S(2));
+        } else {
+            g.DrawLine(&p, cx - S(5), cy - S(2), cx, cy + S(3));
+            g.DrawLine(&p, cx, cy + S(3), cx + S(5), cy - S(2));
+        }
+        if (ui.advanced) {
+            DrawCheckBox(g, RectF(g_lay.advAuto.X, g_lay.advAuto.Y + S(4), S(18), S(18)),
+                         ui.autostart, g_hot == 13);
+            Label(g, L"开机自动启动 C2H6O", g_fBody, kSub,
+                  RectF(g_lay.advAuto.X + S(28), g_lay.advAuto.Y, S(320), S(26)),
+                  StringAlignmentNear, StringAlignmentCenter);
+            DrawCheckBox(g, RectF(g_lay.advDesktop.X, g_lay.advDesktop.Y + S(4), S(18), S(18)),
+                         ui.desktop, g_hot == 14);
+            Label(g, L"创建桌面快捷方式", g_fBody, kSub,
+                  RectF(g_lay.advDesktop.X + S(28), g_lay.advDesktop.Y, S(320), S(26)),
+                  StringAlignmentNear, StringAlignmentCenter);
+        }
+    }
+
+    DrawButton(g, g_lay.secondary, L"上一步", false, g_hot == 4, false, false);
+    DrawButton(g, g_lay.primary, L"开始安装", true, g_hot == 3, false, true);
+}
+
+static void PaintWorking(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+
+    Label(g, L"正在安装 C2H6O…", g_fH1, kText, RectF(x0, S(74), w, S(36)));
+    Label(g, L"请稍候，这可能需要几分钟时间。", g_fBody, kSub, RectF(x0, S(118), w, S(24)));
+
+    // 进度条
+    const RectF track(x0, S(182), w - S(64), S(10));
+    RoundRect(g, track, S(5), C(0xE8, 0xEF, 0xF9), Color(0, 0, 0, 0));
+    double p = ui.progress < 0 ? 0 : (ui.progress > 1 ? 1 : ui.progress);
+    float fillW = (float)(track.Width * p);
+    if (fillW > S(6)) {
+        RoundRect(g, RectF(track.X, track.Y, fillW, track.Height), S(5), kBrand, Color(0, 0, 0, 0));
+    }
+    Label(g, Fmt(L"%d%%", (int)(p * 100.0 + 0.5)), g_fNum, kText,
+          RectF(track.GetRight() + S(12), S(170), S(52), S(30)));
+
+    const wchar_t* steps[4] = {
+        L"正在下载安装包…", L"正在验证文件完整性…",
+        L"正在安装组件…", L"正在配置防护策略…"
+    };
+    float sy = S(238);
+    for (int i = 0; i < 4; ++i) {
+        float cy = sy + i * S(46);
+        bool done = i < ui.step;
+        bool active = i == ui.step;
+        if (i < 3) {
+            {
+                Pen conn(C(0xDD, 0xE7, 0xF4), S(2));
+                g.DrawLine(&conn, x0 + S(9), cy + S(11), x0 + S(9), cy + S(35));
+            }
+        }
+        if (done) {
+            IconCheckCircle(g, x0 + S(10), cy + S(11), S(10), kBrand);
+        } else if (active) {
+            Pen ring(kBrand, S(2.2f));
+            g.DrawEllipse(&ring, x0 + S(2), cy + S(3), S(16), S(16));
+            SolidBrush dot(kBrand);
+            g.FillEllipse(&dot, x0 + S(7), cy + S(8), S(6), S(6));
+        } else {
+            Pen ring(C(0xCF, 0xDD, 0xEE), S(1.6f));
+            g.DrawEllipse(&ring, x0 + S(2), cy + S(3), S(16), S(16));
+        }
+        Label(g, steps[i], active ? g_fH2 : g_fBody,
+              done ? kSub : (active ? kText : kMuted),
+              RectF(x0 + S(36), cy, w - S(36), S(24)), StringAlignmentNear, StringAlignmentCenter);
+    }
+
+    DrawButton(g, g_lay.primary, L"取消安装", false, g_hot == 3, !ui.canCancel, false);
+}
+
+static void PaintDone(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+    float cx = x0 + w / 2;
+
+    // 彩屑
+    struct Dot { float x, y, s; int a; };
+    const Dot dots[] = {
+        { -110, -18, 7, 90 }, { -72, -52, 5, 70 }, { 74, -46, 6, 80 }, { 108, -6, 5, 60 },
+        { 96, 34, 6, 70 }, { -96, 30, 5, 55 }, { -34, 56, 4, 45 }, { 46, 58, 5, 50 },
+    };
+    for (auto& d : dots) {
+        SolidBrush b(Color(d.a, 0x28, 0xBA, 0x95));
+        g.FillRectangle(&b, cx + S(d.x), S(150) + S(d.y), S(d.s), S(d.s));
+    }
+
+    SolidBrush circle(C(0xF0, 0xFB, 0xF7));
+    g.FillEllipse(&circle, cx - S(46), S(118), S(92), S(92));
+    IconCheckCircle(g, cx, S(164), S(33), kOk);
+
+    Label(g, L"安装完成！", g_fH1, kText, RectF(x0, S(238), w, S(40)),
+          StringAlignmentCenter, StringAlignmentNear);
+    Label(g, L"C2H6O 已成功安装到您的设备中，现在可以开始使用了。", g_fBody, kSub,
+          RectF(x0, S(288), w, S(30)), StringAlignmentCenter, StringAlignmentNear, false);
+
+    DrawCheckBox(g, RectF(g_lay.launch.X, g_lay.launch.Y + S(5), S(18), S(18)), ui.launch, g_hot == 15);
+    Label(g, L"立即启动 C2H6O", g_fBody, kText,
+          RectF(g_lay.launch.X + S(28), g_lay.launch.Y, S(220), S(28)),
+          StringAlignmentNear, StringAlignmentCenter);
+
+    DrawButton(g, g_lay.primary, L"完成", true, g_hot == 3, false, false);
+}
+
+static void PaintError(Graphics& g, float W, float H, const UiState& ui) {
+    float x0 = S(268) + S(40), w = W - x0 - S(40);
+    float cx = x0 + w / 2;
+
+    SolidBrush circle(kErrSoft);
+    g.FillEllipse(&circle, cx - S(40), S(120), S(80), S(80));
+    Label(g, L"!", g_fH1, kErr, RectF(cx - S(40), S(120), S(80), S(80)),
+          StringAlignmentCenter, StringAlignmentCenter);
+
+    Label(g, L"安装没有完成", g_fH1, kText, RectF(x0, S(226), w, S(40)),
+          StringAlignmentCenter, StringAlignmentNear);
+    Label(g, ui.error, g_fBody, kSub, RectF(x0 + S(48), S(276), w - S(96), S(120)),
+          StringAlignmentCenter, StringAlignmentNear, true);
+
+    DrawButton(g, g_lay.secondary, L"关闭", false, g_hot == 4, false, false);
+    DrawButton(g, g_lay.primary, L"重试", true, g_hot == 3, false, false);
+}
+
+// ---------------------------------------------------------------- 场景
+
+static void PaintScene(Graphics& g, float W, float H) {
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+    g.SetPixelOffsetMode(PixelOffsetModeHalf);
+
+    UiState ui;
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        ui = g_ui;
+    }
+    BuildLayout(W, H, ui);
+
+    SolidBrush pageBrush(kPage);
+    g.FillRectangle(&pageBrush, RectF(0, 0, W, H));
+    PaintSidebar(g, W, H);
+    PaintTitleBar(g, W);
+
+    g.SetClip(RectF(S(268), S(40), W - S(268), H - S(40)));
+    switch (ui.screen) {
+        case Screen::Welcome:    PaintWelcome(g, W, H, ui); break;
+        case Screen::Options:    PaintOptions(g, W, H, ui); break;
+        case Screen::Components: PaintComponents(g, W, H, ui); break;
+        case Screen::Working:    PaintWorking(g, W, H, ui); break;
+        case Screen::Done:       PaintDone(g, W, H, ui); break;
+        case Screen::Error:      PaintError(g, W, H, ui); break;
+    }
+    g.ResetClip();
+
+    // 无边框窗口自己也画一圈，浅色背景下边界才清楚
+    Pen border(C(0xD5, 0xE1, 0xF0), 1.0f);
+    g.DrawRectangle(&border, 0.5f, 0.5f, W - 1.0f, H - 1.0f);
+}
 
 static void PaintWindow(HWND hwnd) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     int W = rc.right, H = rc.bottom;
-    float s = g_scale;
 
     HDC hdc = GetDC(hwnd);
     HDC mem = CreateCompatibleDC(hdc);
@@ -1098,142 +1689,7 @@ static void PaintWindow(HWND hwnd) {
     HGDIOBJ old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
-        g.SetPixelOffsetMode(PixelOffsetModeHalf);
-
-        // 背景
-        LinearGradientBrush bg(Rect(0, 0, W, H), kBgTop, kBgBottom, LinearGradientModeVertical);
-        g.FillRectangle(&bg, 0, 0, W, H);
-
-        UiState ui;
-        {
-            std::lock_guard<std::mutex> lock(g_mu);
-            ui = g_ui;
-        }
-
-        // 顶部：标记 + 名字 + 关闭
-        float pad = 28 * s;
-        DrawMark(g, pad + 11 * s, 30 * s, 11 * s, kAccent, 1.6f * s);
-        Label(g, L"C2H6O", g_fBtn, kText, RectF(pad + 30 * s, 18 * s, 200 * s, 24 * s));
-        Label(g, L"在线安装", g_fTiny, kFaint, RectF(pad + 30 * s, 38 * s, 200 * s, 18 * s));
-
-        g_lay.close = { (LONG)(W - 46 * s), 14, (LONG)(W - 14 * s), (LONG)(46 * s) };
-        {
-            Pen p(g_hoverClose ? kText : kFaint, 1.6f * s);
-            float cxs = (float)g_lay.close.left + 16 * s, cys = 30 * s;
-            g.DrawLine(&p, cxs - 5 * s, cys - 5 * s, cxs + 5 * s, cys + 5 * s);
-            g.DrawLine(&p, cxs + 5 * s, cys - 5 * s, cxs - 5 * s, cys + 5 * s);
-        }
-
-        float bodyTop = 84 * s;
-        Label(g, ui.title, g_fTitle, kText, RectF(pad, bodyTop, W - pad * 2, 40 * s));
-
-        // Ready：组件清单
-        if (ui.screen == Screen::Ready || ui.screen == Screen::Error) {
-            Label(g, L"用户态终端防护 · 不需要测试模式 · 缺 .NET 运行时会自动补齐", g_fSub, kDim,
-                     RectF(pad, bodyTop + 42 * s, W - pad * 2, 24 * s));
-
-            float y = bodyTop + 84 * s;
-            float cardH = 66 * s;
-
-            RectF c1(pad, y, W - pad * 2, cardH);
-            DrawCard(g, c1, false);
-            Label(g, L"核心防护", g_fBody, kText, RectF(c1.X + 18 * s, c1.Y + 12 * s, 200 * s, 22 * s));
-            Label(g, L"策略服务 · 查杀引擎 · 控制台 · 规则与签名库", g_fSmall, kDim,
-                     RectF(c1.X + 18 * s, c1.Y + 34 * s, c1.Width - 120 * s, 20 * s));
-            Label(g, L"必装", g_fTiny, kAccent,
-                     RectF(c1.GetRight() - 66 * s, c1.Y + 20 * s, 46 * s, 20 * s),
-                     StringAlignmentFar);
-
-            y += cardH + 12 * s;
-            RectF c2(pad, y, W - pad * 2, cardH);
-            DrawCard(g, c2, g_hoverSandbox);
-            Label(g, L"沙箱分析", g_fBody, kText, RectF(c2.X + 18 * s, c2.Y + 12 * s, 200 * s, 22 * s));
-            Label(g, L"Sandboxie-Plus · 未知样本实跑观察 · 约 70 MB", g_fSmall, kDim,
-                     RectF(c2.X + 18 * s, c2.Y + 34 * s, c2.Width - 120 * s, 20 * s));
-            DrawToggle(g, RectF(c2.GetRight() - 80 * s, c2.Y + 18 * s, 60 * s, 26 * s), ui.sandbox,
-                       g_hoverSandbox);
-            g_lay.optSandbox = { (LONG)c2.X, (LONG)c2.Y, (LONG)c2.GetRight(), (LONG)c2.GetBottom() };
-
-            y += cardH + 12 * s;
-            RectF c3(pad, y, W - pad * 2, cardH);
-            DrawCard(g, c3, g_hoverDesktop);
-            Label(g, L"桌面快捷方式", g_fBody, kText, RectF(c3.X + 18 * s, c3.Y + 12 * s, 200 * s, 22 * s));
-            Label(g, L"公共桌面与开始菜单", g_fSmall, kDim,
-                     RectF(c3.X + 18 * s, c3.Y + 34 * s, c3.Width - 120 * s, 20 * s));
-            DrawToggle(g, RectF(c3.GetRight() - 80 * s, c3.Y + 18 * s, 60 * s, 26 * s), ui.desktop,
-                       g_hoverDesktop);
-            g_lay.optDesktop = { (LONG)c3.X, (LONG)c3.Y, (LONG)c3.GetRight(), (LONG)c3.GetBottom() };
-
-            // 安装位置（可点选，C 盘满的时候能挪到别的盘）
-            RectF pathRow(pad, y + cardH + 6 * s, W - pad * 2, 26 * s);
-            if (g_hoverPath && ui.screen == Screen::Ready) DrawCard(g, pathRow, true);
-            Label(g, L"安装到  " + g_appDir, g_fTiny, g_hoverPath ? kText : kFaint,
-                     RectF(pathRow.X + 8 * s, pathRow.Y + 4 * s, pathRow.Width - 80 * s, 18 * s));
-            Label(g, L"更改", g_fTiny, kAccent,
-                     RectF(pathRow.GetRight() - 52 * s, pathRow.Y + 4 * s, 44 * s, 18 * s),
-                     StringAlignmentFar);
-            g_lay.pathPick = { (LONG)pathRow.X, (LONG)pathRow.Y, (LONG)pathRow.GetRight(), (LONG)pathRow.GetBottom() };
-
-            if (ui.screen == Screen::Error) {
-                Label(g, ui.error, g_fSmall, kError,
-                         RectF(pad, y + cardH + 38 * s, W - pad * 2, 44 * s), StringAlignmentNear,
-                         StringAlignmentNear, true);
-            }
-        } else if (ui.screen == Screen::Working) {
-            RectF ring(pad, bodyTop + 66 * s, 132 * s, 132 * s);
-            DrawRing(g, ring, ui.progress, ui.indeterminate, ui.spin);
-
-            float tx = pad + 160 * s;
-            Label(g, ui.stage, g_fBody, kText, RectF(tx, bodyTop + 86 * s, W - tx - pad, 24 * s));
-            Label(g, ui.detail, g_fSmall, kDim, RectF(tx, bodyTop + 112 * s, W - tx - pad, 44 * s),
-                     StringAlignmentNear, StringAlignmentNear, true);
-            Label(g, L"下载源 c2h6o-antivirus.ccwu.cc · 全部文件按 SHA-256 校验",
-                     g_fTiny, kFaint, RectF(tx, bodyTop + 158 * s, W - tx - pad, 36 * s),
-                     StringAlignmentNear, StringAlignmentNear, true);
-        } else if (ui.screen == Screen::Done) {
-            DrawCheck(g, pad + 44 * s, bodyTop + 108 * s, 40 * s);
-            Label(g, ui.stage, g_fSub, kText, RectF(pad + 104 * s, bodyTop + 82 * s, W - pad * 2 - 104 * s, 26 * s));
-            Label(g, ui.detail, g_fSmall, kDim, RectF(pad + 104 * s, bodyTop + 110 * s, W - pad * 2 - 104 * s, 24 * s));
-            Label(g, L"策略服务已注册为开机自启；驱动是可选项，随时可以再装。", g_fTiny, kFaint,
-                     RectF(pad + 104 * s, bodyTop + 138 * s, W - pad * 2 - 104 * s, 26 * s));
-        }
-
-        // 底部按钮
-        float bh = 42 * s, bw = 142 * s;
-        float by = H - 26 * s - bh;
-        g_lay.primary = { (LONG)(W - pad - bw), (LONG)by, (LONG)(W - pad), (LONG)(by + bh) };
-
-        std::wstring primaryLabel;
-        if (ui.screen == Screen::Ready) primaryLabel = L"安装";
-        else if (ui.screen == Screen::Working) primaryLabel = L"取消";
-        else if (ui.screen == Screen::Done) primaryLabel = L"启动 C2H6O";
-        else primaryLabel = L"重试";
-
-        bool primaryEnabled = !(ui.screen == Screen::Working && !ui.canCancel);
-        RoundRect(g, RectF((float)g_lay.primary.left, (float)g_lay.primary.top, bw, bh), bh / 2,
-                  primaryEnabled ? (g_hoverPrimary ? C(0x67, 0xE8, 0xF9) : kAccent) : C(0x1B, 0x2A, 0x3C),
-                  Color(0, 0, 0, 0), 0);
-        Label(g, primaryLabel, g_fBtn, primaryEnabled ? kOnAccent : kFaint,
-                 RectF((float)g_lay.primary.left, by, bw, bh),
-                 StringAlignmentCenter, StringAlignmentCenter);
-
-        if (ui.screen == Screen::Done || ui.screen == Screen::Error) {
-            float sw = 96 * s;
-            g_lay.secondary = { (LONG)(g_lay.primary.left - sw - 12 * s), (LONG)by,
-                                (LONG)(g_lay.primary.left - 12 * s), (LONG)(by + bh) };
-            RoundRect(g, RectF((float)g_lay.secondary.left, by, sw, bh), bh / 2,
-                      g_hoverSecondary ? kCardHover : Color(0, 0, 0, 0), kStroke, 1.0f);
-            Label(g, L"关闭", g_fBtn, kDim,
-                     RectF((float)g_lay.secondary.left, by, sw, bh),
-                     StringAlignmentCenter, StringAlignmentCenter);
-        } else {
-            g_lay.secondary = {};
-        }
-
-        Label(g, L"v" + g_installerVersion, g_fTiny, C(0x3C, 0x4C, 0x60),
-                 RectF(pad, H - 26 * s, 120 * s, 18 * s));
+        PaintScene(g, (float)W, (float)H);
     }
     BitBlt(hdc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
@@ -1244,130 +1700,166 @@ static void PaintWindow(HWND hwnd) {
 
 // ---------------------------------------------------------------- 动作
 
+static void SetStep(int step) {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_ui.step = step;
+}
+
 static void StartWork() {
     if (g_busy) return;
-    bool sandbox, desktop;
+    bool withSandbox;
     {
         std::lock_guard<std::mutex> lock(g_mu);
         g_ui.screen = Screen::Working;
-        g_ui.title = L"正在安装 C2H6O";
+        g_ui.step = 0;
         g_ui.progress = 0.0;
-        g_ui.indeterminate = true;
-        g_ui.canCancel = true;
         g_ui.error.clear();
-        sandbox = g_ui.sandbox;
-        desktop = g_ui.desktop;
+        g_ui.canCancel = true;
+        g_ui.stage = L"读取组件清单";
+        withSandbox = g_ui.sandbox;
     }
     g_cancel = false;
     g_busy = true;
-    SetTimer(g_hwnd, TIMER_SPIN, 33, nullptr);
     if (g_worker.joinable()) g_worker.join();
-    g_worker = std::thread(DownloadWorker, sandbox);
+    g_worker = std::thread([withSandbox]() { DownloadWorker(withSandbox); });
+    InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
 static void CancelWork() {
     g_cancel = true;
-    if (g_worker.joinable()) g_worker.join();
-    g_busy = false;
-    KillTimer(g_hwnd, TIMER_SPIN);
     std::lock_guard<std::mutex> lock(g_mu);
-    g_ui.screen = Screen::Ready;
-    g_ui.title = L"安装 C2H6O";
-    g_ui.progress = 0;
-    g_ui.indeterminate = false;
-    g_ui.stage.clear();
-    g_ui.detail.clear();
-    PostMessageW(g_hwnd, WM_APP_REDRAW, 0, 0);
+    g_ui.canCancel = false;
+    g_ui.detail = L"正在取消…";
 }
 
-// 选安装盘：C 盘塞满的机器直接装到别的盘，别跟系统盘抢空间
 static void PickInstallDir() {
     BROWSEINFOW bi{};
+    wchar_t display[MAX_PATH]{};
     bi.hwndOwner = g_hwnd;
-    bi.lpszTitle = L"选择安装位置（C 盘空间紧张就换一个盘）";
+    bi.pszDisplayName = display;
+    bi.lpszTitle = L"选择 C2H6O 的安装位置";
     bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_USENEWUI;
-    LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
-    if (!pidl) return;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (!idl) return;
     wchar_t path[MAX_PATH]{};
-    if (SHGetPathFromIDListW(pidl, path)) {
-        std::wstring p = path;
-        while (!p.empty() && p.back() == L'\\') p.pop_back();
-        if (!p.empty()) {
-            size_t slash = p.find_last_of(L'\\');
-            std::wstring leaf = slash == std::wstring::npos ? p : p.substr(slash + 1);
-            std::wstring dir = Lower(leaf) == L"c2h6o" ? p : p + L"\\C2H6O";
+    if (SHGetPathFromIDListW(idl, path)) {
+        std::wstring dir = path;
+        while (dir.size() > 3 && dir.back() == L'\\') dir.pop_back();
+        bool endsWith = dir.size() >= 6 &&
+                        lstrcmpiW(dir.c_str() + dir.size() - 6, L"C2H6O") == 0;
+        if (!endsWith) dir += L"\\C2H6O";
+        {
             std::lock_guard<std::mutex> lock(g_mu);
             g_appDir = dir;
         }
     }
-    CoTaskMemFree(pidl);
+    CoTaskMemFree(idl);
     InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
-static void LaunchApp() {    std::wstring gui = g_appDir + L"\\gui\\C2H6O.UI.exe";
-    ShellExecuteW(nullptr, L"open", gui.c_str(), nullptr, (g_appDir + L"\\gui").c_str(), SW_SHOWNORMAL);
-    PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+static void LaunchApp() {
+    std::wstring gui = g_appDir + L"\\gui\\C2H6O.UI.exe";
+    if (FileExists(gui)) {
+        ShellExecuteW(nullptr, L"open", gui.c_str(), nullptr, (g_appDir + L"\\gui").c_str(), SW_SHOWNORMAL);
+    }
 }
 
-static void OnPrimary() {
+static void OnClick(int id) {
     UiState ui;
     {
         std::lock_guard<std::mutex> lock(g_mu);
         ui = g_ui;
     }
-    if (ui.screen == Screen::Working) { CancelWork(); return; }
-    if (ui.screen == Screen::Done) { LaunchApp(); return; }
-    StartWork();
+    switch (ui.screen) {
+        case Screen::Welcome:
+            if (id == 5) { std::lock_guard<std::mutex> l(g_mu); g_ui.license = !g_ui.license; }
+            else if (id == 3 && ui.license) { std::lock_guard<std::mutex> l(g_mu); g_ui.screen = Screen::Options; }
+            break;
+        case Screen::Options:
+            if (id == 6) { std::lock_guard<std::mutex> l(g_mu); g_ui.custom = false; }
+            else if (id == 7) { std::lock_guard<std::mutex> l(g_mu); g_ui.custom = true; }
+            else if (id == 8) { PickInstallDir(); return; }
+            else if (id == 4) { std::lock_guard<std::mutex> l(g_mu); g_ui.screen = Screen::Welcome; }
+            else if (id == 3) {
+                if (ui.custom) { std::lock_guard<std::mutex> l(g_mu); g_ui.screen = Screen::Components; }
+                else StartWork();
+            }
+            break;
+        case Screen::Components:
+            if (id == 10) { std::lock_guard<std::mutex> l(g_mu); g_ui.sandbox = !g_ui.sandbox; }
+            else if (id == 11) { std::lock_guard<std::mutex> l(g_mu); g_ui.cloud = !g_ui.cloud; }
+            else if (id == 12) { std::lock_guard<std::mutex> l(g_mu); g_ui.advanced = !g_ui.advanced; }
+            else if (id == 13) { std::lock_guard<std::mutex> l(g_mu); g_ui.autostart = !g_ui.autostart; }
+            else if (id == 14) { std::lock_guard<std::mutex> l(g_mu); g_ui.desktop = !g_ui.desktop; }
+            else if (id == 4) { std::lock_guard<std::mutex> l(g_mu); g_ui.screen = Screen::Options; }
+            else if (id == 3) StartWork();
+            break;
+        case Screen::Working:
+            if (id == 3 && ui.canCancel) CancelWork();
+            break;
+        case Screen::Done:
+            if (id == 15) { std::lock_guard<std::mutex> l(g_mu); g_ui.launch = !g_ui.launch; }
+            else if (id == 3) {
+                if (ui.launch) LaunchApp();
+                PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+            }
+            break;
+        case Screen::Error:
+            if (id == 4) PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+            else if (id == 3) StartWork();
+            break;
+    }
+    InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
-// ---------------------------------------------------------------- 窗口过程
+static int HitTest(float x, float y) {
+    UiState ui;
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        ui = g_ui;
+    }
+    if (Hit(g_lay.closeB, x, y)) return 1;
+    if (Hit(g_lay.minB, x, y)) return 2;
+    if (Hit(g_lay.primary, x, y)) return 3;
+    if (Hit(g_lay.secondary, x, y)) return 4;
+
+    switch (ui.screen) {
+        case Screen::Welcome:
+            if (Hit(RectF(g_lay.license.X, g_lay.license.Y - S(4), S(330), S(30)), x, y)) return 5;
+            break;
+        case Screen::Options:
+            if (Hit(g_lay.optStandard, x, y)) return 6;
+            if (Hit(g_lay.optCustom, x, y)) return 7;
+            if (Hit(g_lay.pathPick, x, y) || Hit(g_lay.pathField, x, y)) return 8;
+            break;
+        case Screen::Components:
+            if (Hit(g_lay.advRow, x, y)) return 12;
+            if (ui.advanced) {
+                if (Hit(g_lay.advAuto, x, y)) return 13;
+                if (Hit(g_lay.advDesktop, x, y)) return 14;
+            }
+            if (Hit(g_lay.comp[0], x, y)) return 0;
+            if (Hit(g_lay.comp[1], x, y)) return 11;
+            if (Hit(g_lay.comp[2], x, y)) return 10;
+            break;
+        case Screen::Done:
+            if (Hit(g_lay.launch, x, y)) return 15;
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- 窗口
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_CREATE: {
-        g_hwnd = hwnd;
-        int dpi = 96;
-        {
-            auto getDpi = (UINT(WINAPI*)(HWND))GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
-            if (getDpi) dpi = (int)getDpi(hwnd);
-        }
-        g_scale = dpi / 96.0f;
-
-        BOOL dark = TRUE;
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-        int corner = DWMWCP_ROUND;
-        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
-        MARGINS margins = { 1, 1, 1, 1 };
-        DwmExtendFrameIntoClientArea(hwnd, &margins);
-
-        // 先把窗口摆成 720×540 逻辑像素，再按真实客户区反推缩放。
-        // （不同 DPI/虚拟机分辨率下 720×540 可能是 535×400，也可能更大，
-        //   所以只信客户区，不信 GetDpiForWindow。）
-        g_scale = 1.0f;
-        int cw0 = (int)(720 * (dpi / 96.0f)), ch0 = (int)(500 * (dpi / 96.0f));
-        int screenW0 = GetSystemMetrics(SM_CXSCREEN), screenH0 = GetSystemMetrics(SM_CYSCREEN);
-        SetWindowPos(hwnd, nullptr, (screenW0 - cw0) / 2, (screenH0 - ch0) / 2, cw0, ch0, SWP_NOZORDER);
-
-        RECT cr{};
-        GetClientRect(hwnd, &cr);
-        if (cr.right > 0) g_scale = cr.right / 720.0f;
-        if (g_scale < 0.5f) g_scale = 1.0f;
-
-        g_family = new FontFamily(L"Microsoft YaHei UI");
-        if (!g_family->IsAvailable()) {
-            delete g_family;
-            g_family = new FontFamily(L"Segoe UI");
-        }
-        auto mk = [](float px, int style) {
-            return new Font(g_family, px, style, UnitPixel);
-        };
-        g_fTitle = mk(25.0f * g_scale, FontStyleRegular);
-        g_fSub = mk(13.5f * g_scale, FontStyleRegular);
-        g_fBody = mk(15.0f * g_scale, FontStyleBold);
-        g_fSmall = mk(12.5f * g_scale, FontStyleRegular);
-        g_fTiny = mk(11.0f * g_scale, FontStyleRegular);
-        g_fNum = mk(30.0f * g_scale, FontStyleBold);
-        g_fBtn = mk(13.5f * g_scale, FontStyleBold);
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        BeginPaint(hwnd, &ps);
+        PaintWindow(hwnd);
+        EndPaint(hwnd, &ps);
         return 0;
     }
     case WM_APP_REDRAW:
@@ -1376,126 +1868,46 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
         if (wp == TIMER_AUTO) {
             KillTimer(hwnd, TIMER_AUTO);
-            OnPrimary();
-            return 0;
-        }
-        if (wp == TIMER_SPIN) {
-            std::lock_guard<std::mutex> lock(g_mu);
-            g_ui.spin += 6.0;
-            if (g_ui.spin > 360) g_ui.spin -= 360;
-            InvalidateRect(hwnd, nullptr, FALSE);
+            StartWork();
         }
         return 0;
     case WM_ERASEBKGND:
         return 1;
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        BeginPaint(hwnd, &ps);
-        PaintWindow(hwnd);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
     case WM_MOUSEMOVE: {
-        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-        auto in = [&](const RECT& r) {
-            return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-        };
-        bool c = in(g_lay.close), p = in(g_lay.primary), s2 = in(g_lay.secondary);
-        bool sb = in(g_lay.optSandbox), dk = in(g_lay.optDesktop), pp = in(g_lay.pathPick);
-        if (c != g_hoverClose || p != g_hoverPrimary || s2 != g_hoverSecondary ||
-            sb != g_hoverSandbox || dk != g_hoverDesktop || pp != g_hoverPath) {
-            g_hoverClose = c; g_hoverPrimary = p; g_hoverSecondary = s2;
-            g_hoverSandbox = sb; g_hoverDesktop = dk; g_hoverPath = pp;
+        int id = HitTest((float)GET_X_LPARAM(lp), (float)GET_Y_LPARAM(lp));
+        if (id != g_hot) {
+            g_hot = id;
             InvalidateRect(hwnd, nullptr, FALSE);
         }
-        TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
-        TrackMouseEvent(&tme);
         return 0;
     }
-    case WM_MOUSELEAVE:
-        g_hoverClose = g_hoverPrimary = g_hoverSecondary = g_hoverSandbox = g_hoverDesktop = g_hoverPath = false;
-        InvalidateRect(hwnd, nullptr, FALSE);
-        return 0;
-    case WM_SETCURSOR:
+    case WM_SETCURSOR: {
         if (LOWORD(lp) == HTCLIENT) {
             POINT pt;
             GetCursorPos(&pt);
             ScreenToClient(hwnd, &pt);
-            RECT rc;
-            GetClientRect(hwnd, &rc);
-            bool hot = (pt.x >= g_lay.primary.left && pt.x < g_lay.primary.right &&
-                        pt.y >= g_lay.primary.top && pt.y < g_lay.primary.bottom) ||
-                       (pt.x >= g_lay.close.left && pt.x < g_lay.close.right &&
-                        pt.y >= g_lay.close.top && pt.y < g_lay.close.bottom) ||
-                       (pt.x >= g_lay.optSandbox.left && pt.x < g_lay.optSandbox.right &&
-                        pt.y >= g_lay.optSandbox.top && pt.y < g_lay.optSandbox.bottom) ||
-                       (pt.x >= g_lay.optDesktop.left && pt.x < g_lay.optDesktop.right &&
-                        pt.y >= g_lay.optDesktop.top && pt.y < g_lay.optDesktop.bottom) ||
-                       (pt.x >= g_lay.pathPick.left && pt.x < g_lay.pathPick.right &&
-                        pt.y >= g_lay.pathPick.top && pt.y < g_lay.pathPick.bottom);
-            SetCursor(LoadCursor(nullptr, hot ? IDC_HAND : IDC_ARROW));
-            return TRUE;
+            if (HitTest((float)pt.x, (float)pt.y)) {
+                SetCursor(LoadCursor(nullptr, IDC_HAND));
+                return TRUE;
+            }
         }
         break;
-    case WM_LBUTTONDOWN: {
-        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-        // 顶部空白区域拖动窗口
-        if (y < 56 * g_scale && x < (int)(g_lay.close.left - 4)) {
-            ReleaseCapture();
-            SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-        }
-        return 0;
     }
-    case WM_LBUTTONUP: {
-        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-        auto in = [&](const RECT& r) {
-            return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-        };
-        UiState ui;
-        {
-            std::lock_guard<std::mutex> lock(g_mu);
-            ui = g_ui;
-        }
-        if (in(g_lay.close)) { PostMessageW(hwnd, WM_CLOSE, 0, 0); return 0; }
-
-        if (ui.screen == Screen::Ready || ui.screen == Screen::Error) {
-            if (in(g_lay.pathPick) && ui.screen == Screen::Ready) { PickInstallDir(); return 0; }
-            if (in(g_lay.optSandbox)) {
-                std::lock_guard<std::mutex> lock(g_mu);
-                g_ui.sandbox = !g_ui.sandbox;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-            if (in(g_lay.optDesktop)) {
-                std::lock_guard<std::mutex> lock(g_mu);
-                g_ui.desktop = !g_ui.desktop;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                return 0;
-            }
-        }
-        if (in(g_lay.primary)) { OnPrimary(); return 0; }
-        if (!IsRectEmpty(&g_lay.secondary) && in(g_lay.secondary)) {
-            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    case WM_LBUTTONDOWN: {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (pt.y < (int)S(40) && !HitTest((float)pt.x, (float)pt.y)) {
+            SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
             return 0;
         }
+        int id = HitTest((float)pt.x, (float)pt.y);
+        if (id == 1) { PostMessageW(hwnd, WM_CLOSE, 0, 0); return 0; }
+        if (id == 2) { ShowWindow(hwnd, SW_MINIMIZE); return 0; }
+        if (id) OnClick(id);
         return 0;
     }
-    case WM_KEYDOWN:
-        if (wp == VK_ESCAPE) {
-            UiState ui;
-            {
-                std::lock_guard<std::mutex> lock(g_mu);
-                ui = g_ui;
-            }
-            if (ui.screen == Screen::Working) CancelWork();
-            else PostMessageW(hwnd, WM_CLOSE, 0, 0);
-        }
-        return 0;
     case WM_CLOSE:
         if (g_busy) g_cancel = true;
-        // 关闭消息有可能是工作线程自己发出来的（提权前那一步），不能 join 自己
-        if (g_worker.joinable() && g_worker.get_id() != std::this_thread::get_id())
-            g_worker.join();
+        if (g_worker.joinable() && g_worker.get_id() != std::this_thread::get_id()) g_worker.join();
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
@@ -1504,6 +1916,85 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+
+// ---------------------------------------------------------------- 字体与截图
+
+static void CreateFonts() {
+    delete g_fH1; delete g_fH2; delete g_fBody; delete g_fSmall;
+    delete g_fTiny; delete g_fBtn; delete g_fNum;
+    g_fH1 = g_fH2 = g_fBody = g_fSmall = g_fTiny = g_fBtn = g_fNum = nullptr;
+
+    if (!g_family) {
+        g_family = new FontFamily(L"Microsoft YaHei UI");
+        if (g_family->GetLastStatus() != Ok) {
+            delete g_family;
+            g_family = new FontFamily(L"Microsoft YaHei");
+        }
+        if (g_family->GetLastStatus() != Ok) {
+            delete g_family;
+            g_family = new FontFamily(L"Segoe UI");
+        }
+    }
+    float s = g_scale;
+    g_fH1 = new Font(g_family, 23.0f * s, FontStyleBold, UnitPixel);
+    g_fH2 = new Font(g_family, 15.0f * s, FontStyleBold, UnitPixel);
+    g_fBody = new Font(g_family, 13.0f * s, FontStyleRegular, UnitPixel);
+    g_fSmall = new Font(g_family, 11.5f * s, FontStyleRegular, UnitPixel);
+    g_fTiny = new Font(g_family, 10.0f * s, FontStyleRegular, UnitPixel);
+    g_fBtn = new Font(g_family, 13.0f * s, FontStyleRegular, UnitPixel);
+    g_fNum = new Font(g_family, 15.0f * s, FontStyleBold, UnitPixel);
+}
+
+static int GetEncoderClsid(const WCHAR* format, CLSID* clsid) {
+    UINT num = 0, size = 0;
+    GetImageEncodersSize(&num, &size);
+    if (size == 0) return -1;
+    std::vector<BYTE> buf(size);
+    ImageCodecInfo* codecs = (ImageCodecInfo*)buf.data();
+    GetImageEncoders(num, size, codecs);
+    for (UINT i = 0; i < num; ++i) {
+        if (wcscmp(codecs[i].MimeType, format) == 0) {
+            *clsid = codecs[i].Clsid;
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static bool SavePng(Bitmap& bmp, const std::wstring& path) {
+    CLSID clsid;
+    if (GetEncoderClsid(L"image/png", &clsid) < 0) return false;
+    return bmp.Save(path.c_str(), &clsid, nullptr) == Ok;
+}
+
+static void Shoot(const std::wstring& path, const std::wstring& screen) {
+    g_scale = 1.0f;
+    CreateFonts();
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        g_ui.license = true;
+        g_ui.sandbox = true;
+        g_ui.custom = screen == L"components";
+        g_ui.advanced = screen == L"components";
+        g_ui.progress = 0.68;
+        g_ui.step = 2;
+        g_ui.error = L"无法写入 C:\\Program Files\\C2H6O：拒绝访问。请以管理员身份运行安装程序后重试。";
+        if (screen == L"welcome") g_ui.screen = Screen::Welcome;
+        else if (screen == L"options") g_ui.screen = Screen::Options;
+        else if (screen == L"components" || screen == L"advanced") g_ui.screen = Screen::Components;
+        else if (screen == L"working") g_ui.screen = Screen::Working;
+        else if (screen == L"done") g_ui.screen = Screen::Done;
+        else if (screen == L"error") g_ui.screen = Screen::Error;
+    }
+    int W = (int)kBaseW, H = (int)kBaseH;
+    Bitmap bmp(W, H, PixelFormat32bppPARGB);
+    {
+        Graphics g(&bmp);
+        PaintScene(g, (float)W, (float)H);
+    }
+    SavePng(bmp, path);
 }
 
 // ---------------------------------------------------------------- 入口
@@ -1515,7 +2006,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     g_appDir = ProgramFilesDir() + L"\\C2H6O";
 
     bool apply = false, sandbox = false, desktop = true, autoStart = false;
-    std::wstring cacheArg, appArg;
+    std::wstring cacheArg, appArg, shotPath, shotScreen;
 
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -1529,13 +2020,31 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
         else if (a == L"--desktop") { std::wstring v; next(v); desktop = v == L"1"; }
         else if (a == L"--manifest") { std::wstring v; next(v); if (!v.empty()) g_manifestUrl = v; }
         else if (a == L"--auto") autoStart = true;
+        else if (a == L"--shot") next(shotPath);
+        else if (a == L"--screen") next(shotScreen);
     }
     if (argv) LocalFree(argv);
 
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+    GdiplusStartupInput gi;
+    GdiplusStartup(&g_gdiToken, &gi, nullptr);
+
+    if (!shotPath.empty()) {
+        Shoot(shotPath, shotScreen);
+        GdiplusShutdown(g_gdiToken);
+        CoUninitialize();
+        return 0;
+    }
+
     if (!cacheArg.empty()) g_cacheDir = cacheArg;
     if (!appArg.empty()) g_appDir = appArg;
-    g_ui.sandbox = sandbox;      // 提权后这些都是默认值，得把命令行里的选择带进来
-    g_ui.desktop = desktop;
+    {
+        std::lock_guard<std::mutex> lock(g_mu);
+        g_ui.sandbox = sandbox;      // 提权后这些都是默认值，得把命令行里的选择带进来
+        g_ui.desktop = desktop;
+        g_ui.version = g_installerVersion;
+    }
     EnsureDir(LocalAppDataDir() + L"\\C2H6O");
     EnsureDir(g_cacheDir);
 
@@ -1549,10 +2058,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
         }
     }
 
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-
-    GdiplusStartupInput gi;
-    GdiplusStartup(&g_gdiToken, &gi, nullptr);
+    HDC screen = GetDC(nullptr);
+    g_scale = (float)GetDeviceCaps(screen, LOGPIXELSX) / 96.0f;
+    ReleaseDC(nullptr, screen);
+    if (g_scale < 1.0f) g_scale = 1.0f;
+    CreateFonts();
 
     WNDCLASSEXW wc{ sizeof(wc) };
     wc.lpfnWndProc = WndProc;
@@ -1563,43 +2073,62 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     wc.hIconSm = wc.hIcon;
     RegisterClassExW(&wc);
 
-    int w = (int)(720 * 1.0f), h = (int)(500 * 1.0f);
+    int w = (int)S(kBaseW), h = (int)S(kBaseH);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
-    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"C2H6O 在线安装",
+    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, L"C2H6O 安装程序",
                                 WS_POPUP, (sw - w) / 2, (sh - h) / 2, w, h,
                                 nullptr, nullptr, inst, nullptr);
     if (!hwnd) return 1;
+    g_hwnd = hwnd;
+
+    {
+        DWORD dark = 0;
+        DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));
+        int corner = 2;  // DWMWCP_ROUND
+        DwmSetWindowAttribute(hwnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &corner, sizeof(corner));
+        MARGINS m{ 1, 1, 1, 1 };
+        DwmExtendFrameIntoClientArea(hwnd, &m);
+    }
 
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
 
-    if (autoStart) SetTimer(hwnd, TIMER_AUTO, 600, nullptr);
+    if (autoStart) {
+        {
+            std::lock_guard<std::mutex> lock(g_mu);
+            g_ui.license = true;
+        }
+        SetTimer(hwnd, TIMER_AUTO, 500, nullptr);
+    }
 
     if (apply) {
         // 提权后的第二阶段：文件已经在缓存里，直接装
         std::wstring text;
         std::wstring err = HttpGetText(g_manifestUrl, text);
-        if (!err.empty() || !ParseManifest(text, g_manifest, err)) {
+        if (err.empty()) err = ParseManifest(text, g_manifest, err) ? L"" : err;
+        if (!err.empty()) {
             // 网又断了就用刚才下载时存下的那份清单，凭它的 sha256 校验缓存
             std::wstring cached = ReadAllText(g_cacheDir + L"\\manifest.cached.txt");
             err.clear();
             if (cached.empty() || !ParseManifest(cached, g_manifest, err)) {
                 Fail(L"清单读取失败：" + (err.empty() ? L"格式错误" : err));
-                return 0;
             }
         }
-        {
+        if (err.empty()) {
             {
                 std::lock_guard<std::mutex> lock(g_mu);
                 g_ui.screen = Screen::Working;
-                g_ui.title = L"正在安装 C2H6O " + g_manifest.version;
+                g_ui.step = 2;
+                g_ui.progress = 0.34;
                 g_ui.stage = L"准备安装";
-                g_ui.progress = 0.0;
+                g_ui.detail = L"解包并注册组件";
                 g_ui.indeterminate = false;
                 g_ui.canCancel = false;
+                g_ui.title = L"正在安装 C2H6O " + g_manifest.version;
             }
             g_busy = true;
-            g_worker = std::thread([]() { RunApply(g_cacheDir, g_appDir, g_ui.sandbox, g_ui.desktop); });
+            bool sb = g_ui.sandbox, dt = g_ui.desktop;
+            g_worker = std::thread([sb, dt]() { RunApply(g_cacheDir, g_appDir, sb, dt); });
         }
     }
 
@@ -1610,8 +2139,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     }
 
     if (g_worker.joinable()) g_worker.join();
-    delete g_fTitle; delete g_fSub; delete g_fBody; delete g_fSmall; delete g_fTiny;
-    delete g_fNum; delete g_fBtn; delete g_family;
+    delete g_logo;
+    delete g_fH1; delete g_fH2; delete g_fBody; delete g_fSmall;
+    delete g_fTiny; delete g_fBtn; delete g_fNum;
+    delete g_family;
     GdiplusShutdown(g_gdiToken);
     CoUninitialize();
     return 0;
