@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
@@ -136,7 +136,7 @@ public sealed class StateDto
     public int GoodCacheCount { get; set; }
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
-    public string Version { get; set; } = "0.4.1";
+    public string Version { get; set; } = "0.5.0";
 }
 
 public sealed class PipeRequest

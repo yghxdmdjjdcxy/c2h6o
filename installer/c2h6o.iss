@@ -1,4 +1,4 @@
-﻿; C2H6O installer — Inno Setup 7 (ISCC 7.x, x64 edition recommended)
+; C2H6O installer — Inno Setup 7 (ISCC 7.x, x64 edition recommended)
 ; Build from repo root with:
 ;   "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
 ;
@@ -10,7 +10,7 @@
 ;   installer\stage\gui\...
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.4.1"
+#define MyAppVersion "0.5.0"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 

@@ -1,4 +1,4 @@
-﻿name: windows-installer-build
+name: windows-installer-build
 
 on:
   workflow_dispatch:
@@ -212,7 +212,7 @@ jobs:
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
           if (-not $signtool) { throw 'signtool not found' }
-          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.4.1.exe'
+          & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.5.0.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
 
       - name: Compile online installer
@@ -220,11 +220,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $iscc = Get-Content 'iscc_path.txt' -Raw
-          $payload = 'dist\installer\C2H6O-Setup-0.4.1.exe'
+          $payload = 'dist\installer\C2H6O-Setup-0.5.0.exe'
           if (-not (Test-Path $payload)) { throw 'offline payload missing' }
           $sha = (Get-FileHash $payload -Algorithm SHA256).Hash.ToLower()
           $size = (Get-Item $payload).Length
-          $url = 'https://c2h6o-antivirus.ccwu.cc/dl/C2H6O-Setup-0.4.1.exe'
+          $url = 'https://c2h6o-antivirus.ccwu.cc/dl/C2H6O-Setup-0.5.0.exe'
           Write-Host "payload: $url ($size bytes, sha256 $sha)"
           & $iscc /Qp "/DMyPayloadUrl=$url" "/DMyPayloadSha256=$sha" "/DMyPayloadSize=$size" 'installer\c2h6o-online.iss'
           if ($LASTEXITCODE -ne 0) { throw "ISCC online failed: $LASTEXITCODE" }
@@ -248,15 +248,23 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $ver = '0.4.1'
+          $ver = '0.5.0'
           $out = 'dist\online'
           $stage = "$out\stage"
           Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force $stage | Out-Null
 
+          # 在线负载只装应用本体：framework-dependent 发布，不再各带一份完整 .NET 运行时。
+          # 运行时由安装器检测后按需补齐（manifest 的 runtime 行）。
+          dotnet publish 'service\C2H6O.Service\C2H6O.Service.csproj' -c Release -r win-x64 --self-contained false `
+            -p:EnableWindowsTargeting=true -p:PublishSingleFile=false -o "$stage\service"
+          if ($LASTEXITCODE -ne 0) { throw "service publish (fx-dependent) failed: $LASTEXITCODE" }
+
+          dotnet publish 'gui\C2H6O.UI\C2H6O.UI.csproj' -c Release -r win-x64 --self-contained false `
+            -p:EnableWindowsTargeting=true -p:PublishSingleFile=false -o "$stage\gui"
+          if ($LASTEXITCODE -ne 0) { throw "GUI publish (fx-dependent) failed: $LASTEXITCODE" }
+
           # 在线安装器按这个目录结构解包，必须和离线包的安装布局一致
-          Copy-Item 'installer\stage\service'        $stage -Recurse
-          Copy-Item 'installer\stage\gui'            $stage -Recurse
           Copy-Item 'installer\scripts'               $stage -Recurse
           Copy-Item 'installer\stage\signatures'     $stage -Recurse
           Copy-Item 'installer\stage\rules'          $stage -Recurse
@@ -269,13 +277,22 @@ jobs:
           $sandboxie = "$out\sandboxie-1.19.1.exe"
           Copy-Item 'installer\vendor\Sandboxie-Plus-x64-v1.19.1.exe' $sandboxie
 
+          # .NET 8 桌面运行时镜像到自有 VPS：国内直连微软 CDN 经常几十 KB/s
+          $rtName = 'windowsdesktop-runtime-8.0.11-win-x64.exe'
+          $rt = "$out\$rtName"
+          Invoke-WebRequest -Uri "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.11/$rtName" -OutFile $rt -UseBasicParsing
+          if (-not (Test-Path $rt) -or (Get-Item $rt).Length -lt 40000000) { throw 'desktop runtime download failed' }
+
           $coreItem = Get-Item $core
           $sbItem = Get-Item $sandboxie
+          $rtItem = Get-Item $rt
           $lines = @(
             "version=$ver",
             "base=https://c2h6o-antivirus.ccwu.cc/dl/$ver/",
+            "requires_runtime=1",
             "item=core|$($coreItem.Name)|$($coreItem.Length)|$((Get-FileHash $core -Algorithm SHA256).Hash.ToLower())|1",
-            "item=sandbox|$($sbItem.Name)|$($sbItem.Length)|$((Get-FileHash $sandboxie -Algorithm SHA256).Hash.ToLower())|0"
+            "item=sandbox|$($sbItem.Name)|$($sbItem.Length)|$((Get-FileHash $sandboxie -Algorithm SHA256).Hash.ToLower())|0",
+            "runtime=$($rtItem.Name)|$($rtItem.Length)|$((Get-FileHash $rt -Algorithm SHA256).Hash.ToLower())"
           )
           $lines -join "`n" | Out-File "$out\manifest.txt" -Encoding utf8
           Get-Content "$out\manifest.txt"
@@ -285,7 +302,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $zip = 'dist\c2h6o-installer-src-0.4.1.zip'
+          $zip = 'dist\c2h6o-installer-src-0.5.0.zip'
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path 'installer','build-installer.bat' `
             -DestinationPath $zip -CompressionLevel Optimal
@@ -299,9 +316,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = 'build-' + ${{ github.run_number }}
-          $exe = Get-Item 'dist\installer\C2H6O-Setup-0.4.1.exe'
+          $exe = Get-Item 'dist\installer\C2H6O-Setup-0.5.0.exe'
           if (-not $exe) { throw 'installer exe not found' }
-          $online = Get-Item 'dist\installer\C2H6O-Online-0.4.1.exe' -ErrorAction SilentlyContinue
+          $online = Get-Item 'dist\installer\C2H6O-Online-0.5.0.exe' -ErrorAction SilentlyContinue
           $notes = "自动构建 $tag`n`n${{ github.sha }}"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
@@ -338,5 +355,5 @@ jobs:
           path: |
             dist/installer/*.exe
             dist/online/*
-            dist/c2h6o-installer-src-0.4.1.zip
+            dist/c2h6o-installer-src-0.5.0.zip
           if-no-files-found: warn

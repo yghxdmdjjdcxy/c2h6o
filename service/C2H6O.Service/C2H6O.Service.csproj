@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -7,7 +7,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>C2H6O.Service</AssemblyName>
     <RootNamespace>C2H6O.Service</RootNamespace>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
+    <!-- 装了 .NET 9/10 也能跑，缺 8.x 时安装器会补一份桌面运行时 -->
+    <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Pipes.AccessControl" Version="5.0.0" />

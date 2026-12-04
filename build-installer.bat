@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal
 set ROOT=%~dp0
 set ISS=%ROOT%installer\c2h6o.iss
@@ -23,5 +23,5 @@ if not exist %ISCC% (
 %ISCC% "%ISS%"
 if errorlevel 1 exit /b %errorlevel%
 echo.
-echo Output: %ROOT%dist\installer\C2H6O-Setup-0.4.1.exe
+echo Output: %ROOT%dist\installer\C2H6O-Setup-0.5.0.exe
 endlocal
