@@ -7,8 +7,8 @@ if not exist "%ISS%" (
   echo missing installer script: %ISS%
   exit /b 1
 )
-if not exist "%ROOT%installer\stage\driver\C2H6O.sys" (
-  echo missing staged driver. Run the CI build or stage the files first.
+if not exist "%ROOT%installer\stage\service\C2H6O.Service.exe" (
+  echo missing staged service. Run the CI build or dotnet publish first.
   exit /b 1
 )
 
@@ -23,5 +23,5 @@ if not exist %ISCC% (
 %ISCC% "%ISS%"
 if errorlevel 1 exit /b %errorlevel%
 echo.
-echo Output: %ROOT%dist\installer\C2H6O-Setup-0.5.0.exe
+echo Output: %ROOT%dist\installer\C2H6O-Setup-0.5.1.exe
 endlocal

@@ -2,15 +2,17 @@
 ; Build from repo root with:
 ;   "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
 ;
-; Required staging layout (created by the CI workflow or build-installer.ps1):
-;   installer\stage\driver\C2H6O.sys
-;   installer\stage\driver\C2H6O.inf
-;   installer\stage\driver\C2H6O-test.cer
-;   installer\stage\service\...
-;   installer\stage\gui\...
+; Required staging layout (created by the CI workflow or build-installer.bat):
+;   installer\stage\service\...   自包含策略服务
+;   installer\stage\gui\...       自包含控制台
+;   installer\stage\signatures\  特征库（带签名）
+;   installer\stage\rules\       YARA 子集
+;
+; 0.5.1 起不再分发内核驱动：Windows 只接受微软回签的 .sys，没有 EV 证书就装不上，
+; 产品改为纯用户态（检测 / 隔离 / 回滚 / 沙箱）。driver\ 源码保留，将来签得动再接回。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.5.0"
+#define MyAppVersion "0.5.1"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -46,14 +48,8 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
 Name: "startup"; Description: "登录时自动启动 C2H6O 防护中心"; GroupDescription: "附加任务："
 Name: "sandboxie"; Description: "安装内置 Sandboxie-Plus 1.19.1（仅在未检测到时）"; GroupDescription: "依赖组件："
-Name: "driver"; Description: "我需要驱动及防护（自动开启测试模式，重启后安装内核驱动）"; GroupDescription: "防护模式："; Flags: unchecked
-Name: "installcert"; Description: "安装 C2H6O 测试证书（驱动模式会自动安装）"; GroupDescription: "测试签名："; Flags: unchecked
 
 [Files]
-Source: "stage\driver\C2H6O.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
-Source: "stage\driver\C2H6ODiskGuard.sys"; DestDir: "{app}\driver"; Flags: ignoreversion
-Source: "stage\driver\C2H6O.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
-Source: "stage\driver\C2H6O-test.cer"; DestDir: "{app}\driver"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\signatures\*"; DestDir: "{app}\signatures"; Flags: ignoreversion
 Source: "stage\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -137,11 +133,8 @@ begin
     RaiseException(StepName + ' 无法启动。');
   if ResultCode <> 0 then
     RaiseException(StepName + ' 失败，退出码 ' + IntToStr(ResultCode) +
-      '。请查看 C:\C2H6O\data 下的 install-driver.log / install-service.log / service.log。');
+      '。请查看 C:\C2H6O\data 下的 install-service.log / service.log。');
 end;
-
-var
-  DriverDeferred: Boolean;
 
 function RunPowerShellScript(const AppDir, ScriptName, ExtraArgs: String; var ExitCode: Integer): Boolean;
 var
@@ -159,11 +152,9 @@ procedure InstallRuntime;
 var
   PowerShell, AppDir, SandboxieSetup: String;
   ResultCode: Integer;
-  DriverSelected: Boolean;
 begin
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   AppDir := ExpandConstant('{app}');
-  DriverDeferred := False;
 
   if IsTaskSelected('sandboxie') and not SandboxieInstalled then
   begin
@@ -177,81 +168,18 @@ begin
     if not SandboxieInstalled then
       RaiseException('Sandboxie-Plus 安装完成但没有找到 Start.exe；请检查内置安装器是否被安全软件拦截。');
     if ResultCode = 3010 then
-      MsgBox('Sandboxie-Plus 已安装，需要重启后其驱动才会完全生效。', mbInformation, MB_OK);
+      MsgBox('Sandboxie-Plus 已安装，需要重启后才会完全生效。', mbInformation, MB_OK);
   end;
 
-  DriverSelected := IsTaskSelected('driver');
-
-  { 驱动模式：0/11=可以直接装；10=刚开启需重启；2=安全启动阻拦；3=其他失败。 }
-  if DriverSelected then
-  begin
-    if not RunPowerShellScript(AppDir, 'protection-mode.ps1', '-Mode driver', ResultCode) then
-      RaiseException('无法启动测试签名检测脚本。');
-
-    if ResultCode = 2 then
-    begin
-      if MsgBox('这台机器启用了安全启动（Secure Boot），Windows 不允许开启测试模式，内核驱动无法加载。'
-                + #13#10 + #13#10 +
-                '继续安装：只启用用户态防护，沙箱和扫描可用，但无法在内核层拦截 I/O。' + #13#10 +
-                '取消安装：先去 BIOS/UEFI 关闭安全启动，再重新运行安装程序。' + #13#10 + #13#10 +
-                '要继续安装吗？', mbConfirmation, MB_YESNO) = IDNO then
-        RaiseException('已按用户选择取消：使用内核驱动需先关闭安全启动。');
-      DriverSelected := False;
-    end
-    else if ResultCode = 3 then
-    begin
-      { 驱动是可选件：任何一步失败都不能把整个安装掀翻，否则用户装完是个
-        没有服务的空壳（0.3.x 就栽在这里）。降级到纯用户态，继续装。 }
-      MsgBox('开启测试签名失败，详见 C:\C2H6O\data\protection-mode.json。' + #13#10#13#10 +
-             '继续安装：C2H6O 以用户态运行，扫描、沙箱、回滚都可用，只是没有内核层拦截。',
-             mbInformation, MB_OK);
-      DriverSelected := False;
-    end
-    else if ResultCode = 10 then
-      DriverDeferred := True;
-  end;
-
-  if DriverSelected or IsTaskSelected('installcert') then
-    RunChecked(PowerShell,
-      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-cert.ps1" -CerPath "' +
-      AppDir + '\driver\C2H6O-test.cer"', '安装测试证书');
-
-  if DriverSelected and (not DriverDeferred) then
-  begin
-    if not RunPowerShellScript(AppDir, 'install-driver.ps1', '', ResultCode) then
-    begin
-      MsgBox('驱动安装脚本无法启动，继续以用户态安装。', mbError, MB_OK);
-      DriverSelected := False;
-    end
-    else if ResultCode <> 0 then
-    begin
-      MsgBox('内核驱动没有装上（退出码 ' + IntToStr(ResultCode) + '）。' + #13#10#13#10 +
-             'C2H6O 会以用户态继续运行：扫描、沙箱、回滚都能用，只是没有内核层拦截。' + #13#10 +
-             '日志：C:\C2H6O\data\install-driver.log', mbInformation, MB_OK);
-      DriverSelected := False;
-    end;
-  end;
-
-  if DriverSelected and (not DriverDeferred) then
-  begin
-    { 驱动确实装上了，策略服务必须跟着起来，起不来就是真失败。 }
-    RunChecked(PowerShell,
-      '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\install-policy-service.ps1" -AppDir "' +
-      AppDir + '"', '注册并启动策略服务');
-  end
-  else
-  begin
-    { 只装用户态，或驱动要等重启：先建策略服务，驱动缺失时允许服务起不来但要把原因写进日志。 }
-    if not RunPowerShellScript(AppDir, 'install-policy-service.ps1', '-AllowStartFailure', ResultCode) then
-      RaiseException('策略服务脚本无法启动。');
-    if ResultCode <> 0 then
-      RaiseException('注册策略服务失败，退出码 ' + IntToStr(ResultCode) + '。');
-
-    if IsTaskSelected('driver') and DriverDeferred then
-      RunChecked(PowerShell,
-        '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\schedule-first-boot.ps1" -AppDir "' +
-        AppDir + '"', '登记开机安装驱动');
-  end;
+  { 0.5.1 起只做用户态：不装内核驱动、不碰测试签名，装完即可用。
+    策略服务就是产品的全部，起不来必须让用户看见，而不是装完一个空壳。 }
+  if not RunPowerShellScript(AppDir, 'install-policy-service.ps1', '', ResultCode) then
+    RaiseException('策略服务脚本无法启动。');
+  if ResultCode <> 0 then
+    MsgBox('策略服务没能起来（退出码 ' + IntToStr(ResultCode) + '）。' + #13#10#13#10 +
+           '文件已经装好，但实时防护不可用。日志：C:\C2H6O\data\install-service.log' + #13#10 +
+           '可以重新运行安装程序，或手动执行 scripts\install-policy-service.ps1。',
+           mbError, MB_OK);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -260,15 +188,5 @@ begin
     StopRunningPolicy;
 
   if CurStep = ssPostInstall then
-  begin
     InstallRuntime;
-    if DriverDeferred then
-      MsgBox('已开启测试签名，内核驱动与防护将在下次开机时自动安装。' + #13#10 +
-             '重启前 C2H6O 运行在用户态模式：能扫描和处置，但不能在内核层拦截 I/O。',
-             mbInformation, MB_OK);
-    if FileExists('C:\C2H6O\data\reboot-required.txt') then
-      MsgBox('驱动文件已暂存，但当前有驱动正在使用，需重启后完成替换。' + #13#10 +
-             '重启前旧驱动仍会继续运行，策略服务可以正常使用。',
-             mbInformation, MB_OK);
-  end;
 end;

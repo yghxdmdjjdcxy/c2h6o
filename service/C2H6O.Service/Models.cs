@@ -6,6 +6,9 @@ namespace C2H6O.Service;
 public sealed class ServiceConfig
 {
     public string Mode { get; set; } = "block";
+    // 0.5.1 起产品只做用户态。内核驱动源码还在 driver\，签得动的那天把这里改 true 再接回；
+    // 默认关掉可以省掉每 2 秒一次的 FilterConnectCommunicationPort 失败重试（那会把日志刷爆）。
+    public bool LegacyDriver { get; set; } = false;
     public bool AutoSandbox { get; set; } = true;
     // 分析不出结果 / 沙箱不可用时是否按"拒绝"处理（fail-closed）
     public bool FailClosed { get; set; } = true;
@@ -136,7 +139,7 @@ public sealed class StateDto
     public int GoodCacheCount { get; set; }
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
-    public string Version { get; set; } = "0.5.0";
+    public string Version { get; set; } = "0.5.1";
 }
 
 public sealed class PipeRequest

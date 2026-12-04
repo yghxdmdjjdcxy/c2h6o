@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -74,10 +74,10 @@ public partial class MainWindow : Window
         HeroTitle.Text = "联系不上策略服务";
         HeroSubtitle.Text = "没有状态可读，防护处于 fail-open：拦不住，也不记录。";
         HeroShield.Fill = Bad();
-        HeroDriverText.Text = "驱动 未知";
+        HeroEngineText.Text = "引擎 未运行";
         HeroServiceText.Text = "服务 离线";
-        RailDriverText.Text = "未知";
-        RailDriverText.Foreground = Dim();
+        RailEngineText.Text = "未运行";
+        RailEngineText.Foreground = Dim();
         RailServiceText.Text = "离线";
         RailServiceText.Foreground = Bad();
         HeroServiceText.Foreground = Bad();
@@ -86,9 +86,9 @@ public partial class MainWindow : Window
         ModePill.Background = BadSoft();
         VerdictSubtitle.Text = "策略服务未连接";
         QuarantineSubtitle.Text = "策略服务未连接，读不到隔离区";
-        DriverChipText.Text = "未知";
-        DriverChipText.Foreground = Dim();
-        DriverChip.Background = Panel2();
+        EngineChipText.Text = "未运行";
+        EngineChipText.Foreground = Dim();
+        EngineChip.Background = Panel2();
         EventEmpty.Text = "策略服务未连接，读不到事件。";
         EventEmpty.Visibility = Visibility.Visible;
         ScanPhaseText.Text = "策略服务未连接";
@@ -103,13 +103,8 @@ public partial class MainWindow : Window
         ModePill.Background = s.Mode == "block" ? AccentSoft() : WarnSoft();
         VersionText.Text = "v" + s.Version;
 
-        if (!s.DriverConnected)
-        {
-            HeroTitle.Text = "驱动未连接";
-            HeroSubtitle.Text = "策略服务在线，但事件端口没有握手。磁盘扫描仍可用，实时防护不生效。";
-            HeroShield.Fill = Warn();
-        }
-        else if (s.Mode == "block")
+        // 0.5.1 起只有用户态：健康度不再看内核驱动，能连上策略服务就算在防护
+        if (s.Mode == "block")
         {
             HeroTitle.Text = "此设备已受保护";
             HeroSubtitle.Text = "执行门禁已开启，未知程序在启动前会被拦下，可疑文件先进沙箱。";
@@ -122,11 +117,11 @@ public partial class MainWindow : Window
             HeroShield.Fill = Warn();
         }
 
-        HeroDriverText.Text = s.DriverConnected ? "驱动 已连接" : "驱动 未连接";
-        HeroDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
+        HeroEngineText.Text = "引擎 用户态";
+        HeroEngineText.Foreground = Accent();
         HeroServiceText.Text = "服务 在线";
-        RailDriverText.Text = s.DriverConnected ? "已连接" : "未连接";
-        RailDriverText.Foreground = s.DriverConnected ? Accent() : Bad();
+        RailEngineText.Text = "用户态";
+        RailEngineText.Foreground = Accent();
         RailServiceText.Text = "在线";
         RailServiceText.Foreground = Accent();
         RailVersionText.Text = "v" + s.Version;
@@ -136,7 +131,7 @@ public partial class MainWindow : Window
         StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
         StatPending.Text = s.Pending.Count.ToString();
         NavVerdictCount.Text = s.Pending.Count.ToString();
-        HomeEventHint.Text = s.Recent.Count == 0 ? "驱动开始上报后出现在这里" : $"最近 {s.Recent.Count} 条";
+        HomeEventHint.Text = s.Recent.Count == 0 ? "事件会实时出现在这里" : $"最近 {s.Recent.Count} 条";
 
         EventList.ItemsSource = s.Recent;
         EventEmpty.Visibility = s.Recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -153,13 +148,13 @@ public partial class MainWindow : Window
         QuarantineList.ItemsSource = s.Quarantine;
         EmptyQuarantine.Visibility = s.Quarantine.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        DriverChipText.Text = s.DriverConnected ? "已连接" : "未连接";
-        DriverChipText.Foreground = s.DriverConnected ? Accent() : Bad();
-        DriverChip.Background = s.DriverConnected ? AccentSoft() : BadSoft();
+        EngineChipText.Text = "运行中";
+        EngineChipText.Foreground = Accent();
+        EngineChip.Background = AccentSoft();
 
         AboutText.Text =
             $"版本 {s.Version}（C2H6O.UI）\n" +
-            "策略服务 C2H6OAgent（LocalSystem）· 驱动服务 C2H6O（FSFilter, Altitude 321000）\n" +
+            "策略服务 C2H6OAgent（LocalSystem）· 纯用户态，不加载内核驱动\n" +
             "控制管道 \\\\.\\pipe\\C2H6OControl · 数据目录 C:\\C2H6O\n" +
             $"内置引擎 {s.SignatureVersion} · Defender {(s.DefenderAvailable ? "可用" : "不可用")}";
 
@@ -485,7 +480,7 @@ public partial class MainWindow : Window
         sb.AppendLine("C2H6O 运行日志");
         sb.AppendLine($"导出时间 {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         if (_lastState != null)
-            sb.AppendLine($"版本 {_lastState.Version} · 模式 {_lastState.Mode} · 驱动 {(_lastState.DriverConnected ? "已连接" : "未连接")} · 签名 {_lastState.SignatureVersion}");
+            sb.AppendLine($"版本 {_lastState.Version} · 模式 {_lastState.Mode} · 用户态引擎 · 签名 {_lastState.SignatureVersion}");
         sb.AppendLine(new string('-', 72));
         foreach (var ev in _lastState?.Recent ?? new List<RecentDto>())
             sb.AppendLine($"[{ev.Time:yyyy-MM-dd HH:mm:ss}] | {(ev.Blocked ? "BLOCK" : "INFO ")} | {ev.Kind} | {ev.Subject} | {ev.Path}");

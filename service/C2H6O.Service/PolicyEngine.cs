@@ -38,10 +38,18 @@ public sealed class PolicyEngine : IDisposable
     {
         _driver.EventReceived += OnEvent;
         _driver.ConnectionChanged += OnConnectionChanged;
-        _driver.Start();
+        var bootCfg = _configStore.Current;
+        if (bootCfg.LegacyDriver)
+        {
+            _driver.Start();
+            ApplyModeToDriver();
+        }
+        else
+        {
+            DriverClient.Log("userland only: driver port client disabled");
+        }
         _pipe = new NamedPipeServer(this);
         _pipe.Start();
-        ApplyModeToDriver();
         if (_configStore.Current.BootGuardEnabled)
         {
             BootGuard.Start(ReportBoot, _configStore.Current.BootGuardIntervalMinutes,
@@ -850,7 +858,7 @@ public sealed class PolicyEngine : IDisposable
         }
         return new StateDto
         {
-            Version = typeof(StateDto).Assembly.GetName().Version?.ToString(3) ?? "0.5.0",
+            Version = typeof(StateDto).Assembly.GetName().Version?.ToString(3) ?? "0.5.1",
             Mode = cfg.Mode,
             DriverConnected = driverConnected,
             AutoSandbox = cfg.AutoSandbox,

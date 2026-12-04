@@ -211,8 +211,8 @@
                             <Border Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="驱动" Style="{StaticResource MicroLabel}" FontSize="10.5"/>
-                                        <TextBlock x:Name="RailDriverText" Text="未知" FontSize="10.5" HorizontalAlignment="Right" Foreground="{StaticResource DimBrush}"/>
+                                        <TextBlock Text="引擎" Style="{StaticResource MicroLabel}" FontSize="10.5"/>
+                                        <TextBlock x:Name="RailEngineText" Text="未知" FontSize="10.5" HorizontalAlignment="Right" Foreground="{StaticResource DimBrush}"/>
                                     </Grid>
                                     <Grid Margin="0,3,0,0">
                                         <TextBlock Text="策略服务" Style="{StaticResource MicroLabel}" FontSize="10.5"/>
@@ -220,7 +220,7 @@
                                     </Grid>
                                 </StackPanel>
                             </Border>
-                            <TextBlock x:Name="RailVersionText" Text="v0.5.0" Style="{StaticResource MicroLabel}" FontSize="10.5" Margin="2,0,0,0"/>
+                            <TextBlock x:Name="RailVersionText" Text="v0.5.1" Style="{StaticResource MicroLabel}" FontSize="10.5" Margin="2,0,0,0"/>
                         </StackPanel>
 
                         <StackPanel>
@@ -301,15 +301,15 @@
                             </Grid>
                             <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="HeroTitle" Text="正在连接策略服务…" FontSize="22" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="HeroSubtitle" Text="读取驱动与服务状态" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="HeroSubtitle" Text="读取防护与服务状态" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                     <Border Background="{StaticResource Panel2Brush}" CornerRadius="9" Padding="10,4">
-                                        <TextBlock x:Name="HeroDriverText" Text="驱动 未知" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        <TextBlock x:Name="HeroEngineText" Text="引擎 —" FontSize="11" Foreground="{StaticResource DimBrush}"/>
                                     </Border>
                                     <Border Background="{StaticResource Panel2Brush}" CornerRadius="9" Padding="10,4" Margin="8,0,0,0">
                                         <TextBlock x:Name="HeroServiceText" Text="服务 离线" FontSize="11" Foreground="{StaticResource DimBrush}"/>
                                     </Border>
-                                    <TextBlock x:Name="VersionText" Text="v0.5.0" Style="{StaticResource MicroLabel}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="VersionText" Text="v0.5.1" Style="{StaticResource MicroLabel}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -373,7 +373,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="实时事件" Style="{StaticResource SectionTitle}" FontSize="14"/>
-                                    <TextBlock x:Name="HomeEventHint" Text="驱动开始上报后出现在这里" Style="{StaticResource Caption}" FontSize="11" Margin="10,2,0,0"/>
+                                    <TextBlock x:Name="HomeEventHint" Text="事件会实时出现在这里" Style="{StaticResource Caption}" FontSize="11" Margin="10,2,0,0"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="重新读取" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="11" Click="Refresh_Click"/>
                             </Grid>
@@ -584,11 +584,11 @@
                                     <Grid Margin="16,14,16,14">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="驱动防护" FontSize="13.5" FontWeight="SemiBold"/>
-                                            <TextBlock Text="由策略服务开机加载 minifilter，界面只读" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                                            <TextBlock Text="用户态监控" FontSize="13.5" FontWeight="SemiBold"/>
+                                            <TextBlock Text="ETW 事件 + 目录监听 + 进程守卫，策略服务常驻" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <Border Grid.Column="1" x:Name="DriverChip" Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
-                                            <TextBlock x:Name="DriverChipText" Text="未连接" FontSize="11" Foreground="{StaticResource DimBrush}"/>
+                                        <Border Grid.Column="1" x:Name="EngineChip" Background="{StaticResource Panel2Brush}" CornerRadius="10" Padding="10,3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="EngineChipText" Text="—" FontSize="11" Foreground="{StaticResource DimBrush}"/>
                                         </Border>
                                     </Grid>
                                 </StackPanel>

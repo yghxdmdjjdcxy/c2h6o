@@ -123,7 +123,7 @@ static std::wstring g_exePath;
 static std::wstring g_manifestUrl = kDefaultManifest;
 static std::wstring g_cacheDir;
 static std::wstring g_appDir;
-static std::wstring g_installerVersion = L"0.5.0";
+static std::wstring g_installerVersion = L"0.5.1";
 
 static Manifest g_manifest;
 static std::mutex g_mu;

@@ -1,25 +1,32 @@
-﻿# C2H6O 自动沙箱防护 MVP
+# C2H6O 用户态防护
 
-> **定位**：Windows 文件执行门禁 + 自动沙箱 + 行为判定 + Defender 查杀/隔离/消毒。
-> 未知可执行文件在真实系统被拦下，原程序不启动；样本送 Sandboxie-Plus 隔离运行并采集行为，按危险 / 未知 / 安全三态处理。
->
-> **状态**：驱动、策略服务、WPF 控制台和 Inno Setup 7 安装包均已实现；`dotnet build` 通过，Windows CI 产出安装包。当前驱动覆盖 `Desktop / Downloads / Temp / Windows\Temp` 下的 `.exe/.scr/.com/.pif` 执行门禁；脚本、DLL、注册表、网络、进程级覆盖仍未实现。
+> **定位**：Windows 用户态威胁检测与处置——本地特征库 / YARA / 模型 + 云查 + Sandboxie 实跑 + 隔离 + 目录级回滚。
+> **0.5.1 起不再分发内核驱动**：Windows 只接受微软回签的 `.sys`，没有 EV 证书就装不进正常系统。`driver\` 源码保留，签得动的那天再接回。
 
-## 防护流程
+## 为什么是用户态
+
+内核态能做"打开前拒绝"，用户态不能——这是必须承认的边界。换来的是**在正常系统上真的能装、能跑**：
+
+- 没有测试模式、没有桌面水印、不需要重启
+- 不依赖任何驱动签名绕过
+- 安装包 1.8 MB，装完即用
+
+代价是处置方式变了：不是"拦住它"，而是"发现它、终止它、把改动退回去"。产品叙事也就从拦截型杀软变成检测+处置型 EDR。
+
+## 处理流程
 
 ```text
-未知 .exe 启动
-  → 驱动 PreCreate 拒绝 FILE_EXECUTE（返回 STATUS_ACCESS_DENIED）
-  → 服务收到 blocked 事件，计算 SHA-256
-  → Windows Defender 预查杀（可在设置里关闭；EICAR 有内置签名兜底）
-  → 未命中 → Sandboxie-Plus 隔离运行 /silent /wait
-  → 对比沙箱文件变更并评分
-  → 危险：移入隔离区，调用 MpCmdRun 复扫，确认威胁后删除（消毒）
-  → 未知：GUI 弹窗四选一（阻止 / 仅本次 / 始终允许 / 继续观察）
-  → 安全：下发路径 allow，关闭沙箱并重新启动样本，继续监控写/改名
+文件落地 / 手动扫描 / 计划扫描
+  → 本地特征库（SHA-256 名单 + YARA 子集 + 轻量模型）判定
+  → 未命中 → 云查（哈希优先，2.5s 超时，结果缓存 10 分钟）
+  → 仍未命中且可疑 → 上传样本做云端静态分析（PE 头/节区/导入表/IOC）
+  → 需要实跑 → Sandboxie-Plus 隔离运行，比对文件与进程行为后评分
+  → 危险：移入隔离区，Defender 复扫确认后删除
+  → 未知：控制台弹窗四选一（阻止 / 仅本次 / 始终允许 / 继续观察）
+  → 已发生的改动：按快照逐文件预演，确认后写回
 ```
 
-## 内置查杀引擎（0.4.0）
+## 内置查杀引擎
 
 Windows Defender 不可用（被策略禁用、被卸载、`MpCmdRun.exe` 丢失/被替换）时，不把文件当成干净，而是切到内置引擎：
 
@@ -29,26 +36,31 @@ Windows Defender 不可用（被策略禁用、被卸载、`MpCmdRun.exe` 丢失
 - **状态呈现**：GUI 设置页显示 Defender 可用性和内置签名库版本；`unknown` 不会被显示成 `clean`。
 - 签名库可放在 `C:\C2H6O\signatures`（用户更新）或安装目录 `signatures`；只加载签名数据，不执行其中的代码。
 
-## 两种安装包（0.4.0）
+## 安装包
 
-| 包 | 体积 | 适合 |
+| 包 | 体积 | 说明 |
 | --- | --- | --- |
-| `C2H6O-Online-0.4.0.exe` | 约 3 MB | 在线安装。先取回主体，校验 SHA-256 再静默调起离线安装包；校验不过不落盘、不安装 |
-| `C2H6O-Setup-0.4.0.exe` | 约 94 MB | 离线安装。断网环境、机房批量部署 |
+| `C2H6O-Online-0.5.1.exe` | 1.8 MB | 自绘界面的在线安装器。启动只取 `/dl/manifest.txt`，按需从自有 VPS 下核心负载，边下边算 SHA-256；装到哪块盘可以点选 |
+| `C2H6O-Setup-0.5.1.exe` | 94 MB | 离线整包，断网环境用；内容与在线装出来的完全一致 |
 
-在线包不是"少装东西"的简化版：它下载的就是同一个离线包，装出来的东西一模一样，只是把 94 MB 挪到了安装时。
-下载走 Inno 的原生下载页（有进度条和取消按钮），失败会给一次镜像重试，再失败提示改用离线包。
+在线安装器不是 Inno 标准向导：窗口、进度环、开关全是自己画的（原生 Win32 + GDI+，静态链接，不依赖 .NET）。
+清单是行式文本，故意不用 JSON——安装器要能在最破的环境里解析：
+
+```
+version=0.5.1
+base=https://c2h6o-antivirus.ccwu.cc/dl/0.5.1/
+item=core|core-0.5.1.7z|71808742|<sha256>|1
+```
 
 ## 快速使用
 
-1. 安装 Sandboxie-Plus（安装包会检测 `Start.exe`）。
-2. 运行 `C2H6O-Online-0.4.0.exe` 或 `C2H6O-Setup-0.4.0.exe`，勾选安装测试证书，完成安装。
-3. 打开 `C2H6O 防护中心`，在“设置”切到 `block` 模式，保存。
-4. 把 EICAR 测试文件放到 Downloads 并双击；预期被拦下、Defender/内置签名判危险、进入隔离区并被清除。
-5. 在“隔离区”可执行“重新查杀 / 彻底清除”，在主界面可执行“快速查杀 / 一键消毒”。
+1. 运行 `C2H6O-Online-0.5.1.exe`，选安装位置，点开始。
+2. 打开 `C2H6O 防护中心`，左下角应显示「引擎 用户态 / 服务 在线」。
+3. 把 EICAR 测试文件放到 Downloads，在控制台点「快速查杀」。
+4. 预期：本地特征库命中 `malicious`，进隔离区；点「彻底清除」删掉样本。
+5. 未知样本会先走云查，再进 Sandboxie 实跑，控制台给出四选一。
 
-> 详细构建、安装和已知限制见 `installer/README-build.txt` 与 `docs/`。旧版离线分析引擎仍在 `engine/`、`ui/`，不属于本轮防护链路。
-
+> 驱动不再参与安装：没有测试模式、没有证书导入、不需要重启。
 
 ## 为什么这样分层
 
@@ -77,11 +89,11 @@ c2h6o/
     win/             Windows 版入口（mingw 交叉编译目标）
   scanner/           ClamAV 集成预留（接口 + stub；当前不参与分析器定位）
   sandbox/           Sandboxie Plus 编排设计参考（只描述如何调用，无编排代码）
-  driver/            观察型 Minifilter MVP（VS/WDK 工程、事件端口、consumer）
+  driver/            冻结的内核驱动源码（VS/WDK 工程）；0.5.1 起不再分发，签得动再接回
   ui/                攻击链可视化静态占位（硬编码样例，未连接引擎）
   scripts/           构建、交叉编译、Windows 侧签名提交说明（说明性，非可执行）
   docs/              架构、威胁模型、回滚设计、Windows 测试机接入
-  .github/workflows/ CI 占位：Linux 用户态 job 与 Windows 驱动 job **分离**
+  .github/workflows/ Windows 构建：服务 + 控制台 + 安装包 + 在线负载（不再编译驱动）
 ```
 
 ## 构建
@@ -135,9 +147,9 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 
 ## 当前限制
 
-- 驱动执行门禁只覆盖 `\Users\` 下的 Desktop / Downloads / Temp / `AppData\Local\Temp` 以及 `\Windows\Temp` 的 `.exe/.scr/.com/.pif`；`\C2H6O\`、`\Sandbox\` 排除。
-- 脚本（`.ps1/.bat` 等）、DLL 加载、注册表、网络、进程级覆盖尚未实现。
-- 驱动在策略服务断开时 fail-open，避免服务崩溃锁死整机。
-- 签名状态仍是 `unchecked`，没有 WinVerifyTrust；“安全”主要来自 allowlist / 已知安全缓存。
-- 策略服务已改为 SCM 管理的 Windows Service `C2H6OAgent`（LocalSystem）；Sandboxie 由服务使用当前控制台用户令牌在用户会话中启动。
-- 不实现任何驱动签名绕过；测试签名仅用于本地验证。
+- **没有事前拦截**：用户态拿不到文件系统 veto，只能事后终止、隔离、回滚。唯一的"事前"点是 AMSI，只覆盖脚本与 .NET 加载。
+- **回滚要有事前快照**：VSS 建快照需要管理员；非管理员只能回滚已经纳入快照的目录，做不到任意路径。
+- **自保护有限**：受保护进程（PPL）同样要签名，管理员仍可结束进程；靠 SCM 服务 + 看门狗 + 重启恢复兜底。
+- 脚本（`.ps1/.bat`）、DLL 劫持、驱动级 rootkit 的覆盖仍不完整。
+- 签名状态仍是 `unchecked`，没有 WinVerifyTrust；"安全"主要来自 allowlist / 已知安全缓存。
+- 策略服务是 SCM 管理的 `C2H6OAgent`（LocalSystem）；Sandboxie 由服务用当前控制台用户令牌在用户会话中启动。
