@@ -1044,7 +1044,8 @@ static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale)
     p.StartFigure();
     p.AddLine(P(-0.402f, -0.272f), P(0.141f, -0.489f));   // 顶边：左低右高的斜切
     p.AddLine(P(0.141f, -0.489f), P(0.402f, -0.359f));    // 右上斜面 → 尖角
-    p.AddBezier(P(0.402f, -0.359f), P(0.450f, -0.070f), P(0.310f, 0.330f), P(-0.043f, 0.470f)); // 右侧外凸弧 → 底尖
+    p.AddLine(P(0.402f, -0.359f), P(0.416f, -0.152f));    // 尖角下沿短直线，保住尖
+    p.AddBezier(P(0.416f, -0.152f), P(0.402f, 0.150f), P(0.270f, 0.360f), P(-0.043f, 0.470f)); // 右侧弧 → 底尖
     p.AddBezier(P(-0.043f, 0.470f), P(-0.310f, 0.330f), P(-0.450f, -0.070f), P(-0.402f, -0.272f)); // 左侧外凸弧
     p.CloseFigure();
 }
@@ -1083,7 +1084,7 @@ static Bitmap* BuildLogo(int px) {
         float R = h * 0.292f, r = h * 0.156f;
         const float ox = cx + h * 0.002f, oy = cy + h * 0.055f;
         // 缺口中心 -25°（右上），宽 46°；弧从 -2° 起扫 314°
-        const float arcStart = -2.0f, arcSweep = 314.0f;
+        const float arcStart = 3.0f, arcSweep = 314.0f;
 
         GraphicsPath all;
         all.SetFillMode(FillModeAlternate);
@@ -1095,7 +1096,7 @@ static Bitmap* BuildLogo(int px) {
 
     // 亮斜杠：从 G 的孔里穿出缺口，末端冲出盾的右上边界
     {
-        const float x1 = -0.055f, y1 = 0.080f, x2 = 0.400f, y2 = -0.208f, bw = 0.112f;
+        const float x1 = -0.050f, y1 = 0.060f, x2 = 0.420f, y2 = -0.130f, bw = 0.112f;
         float mx = (x1 + x2) * 0.5f * h, my = (y1 + y2) * 0.5f * h;
         float L = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) * h;
         float ang = atan2f((y2 - y1), (x2 - x1)) * 180.0f / 3.14159265f;
