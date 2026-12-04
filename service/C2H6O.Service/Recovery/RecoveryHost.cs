@@ -12,15 +12,17 @@ public static class RecoveryHost
     private static volatile string _status = "未初始化";
     private static volatile bool _enabled;
     private static bool _startedOnce;
+    private static string _dataRoot = "";
 
     public static bool Enabled => _enabled;
     public static string Status => _status;
 
-    public static void Apply(bool enabled, bool snapshotOnStart, int keep)
+    public static void Apply(bool enabled, bool snapshotOnStart, int keep, string dataRoot)
     {
         lock (Gate)
         {
             _enabled = enabled;
+            _dataRoot = dataRoot;
             if (!enabled)
             {
                 _status = "已关闭";
@@ -38,27 +40,28 @@ public static class RecoveryHost
             _status = "正在创建启动快照";
         }
 
+        var root = _dataRoot;
         Task.Run(() =>
         {
             try
             {
-                var record = Create(keep, "服务启动自动快照");
+                var record = Create(keep, "服务启动自动快照", root);
                 _status = $"已就绪 · 最近快照 {record.CreatedAt:MM-dd HH:mm}";
             }
             catch (Exception ex)
             {
                 _status = "快照失败：" + ex.Message;
-                DriverClient.Log("recovery snapshot failed: " + ex.Message);
+                System.Diagnostics.Trace.WriteLine("recovery snapshot failed: " + ex);
             }
         });
     }
 
-    public static SnapshotRecord Create(int keep, string reason)
+    public static SnapshotRecord Create(int keep, string reason, string dataRoot)
     {
-        var store = new SnapshotStore(ConfigStore.DataDir);
+        var store = new SnapshotStore(dataRoot);
         var provider = new VssSnapshotProvider(store, "C:", Math.Clamp(keep, 1, 10));
         return provider.Create(reason);
     }
 
-    public static IReadOnlyList<SnapshotRecord> List() => new SnapshotStore(ConfigStore.DataDir).Load();
+    public static IReadOnlyList<SnapshotRecord> List(string dataRoot) => new SnapshotStore(dataRoot).Load();
 }

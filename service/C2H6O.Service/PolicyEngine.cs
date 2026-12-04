@@ -48,7 +48,7 @@ public sealed class PolicyEngine : IDisposable
                 _configStore.Current.BootGuardRestoreMbr);
         }
         var rollback = _configStore.Current;
-        Recovery.RecoveryHost.Apply(rollback.RollbackEnabled, rollback.RollbackOnStart, rollback.RollbackKeep);
+        Recovery.RecoveryHost.Apply(rollback.RollbackEnabled, rollback.RollbackOnStart, rollback.RollbackKeep, ConfigStore.DataDir);
         StartDiskGuardPoll();
         DriverClient.Log("policy engine started");
     }
@@ -969,7 +969,7 @@ public sealed class PolicyEngine : IDisposable
             case "rollback":
                 _configStore.Update(c => c.RollbackEnabled = req.Value == "true");
                 var rb = _configStore.Current;
-                Recovery.RecoveryHost.Apply(rb.RollbackEnabled, rb.RollbackOnStart, rb.RollbackKeep);
+                Recovery.RecoveryHost.Apply(rb.RollbackEnabled, rb.RollbackOnStart, rb.RollbackKeep, ConfigStore.DataDir);
                 break;
             case "prompt_timeout":
                 if (!int.TryParse(req.Value, out int sec))
