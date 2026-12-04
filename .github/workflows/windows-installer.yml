@@ -265,7 +265,8 @@ jobs:
           Invoke-WebRequest -Uri 'https://www.7-zip.org/a/7zr.exe' -OutFile $zr -UseBasicParsing
           if (-not (Test-Path $zr)) { throw '7zr download failed' }
 
-          $core = "$out\core-$ver.7z"
+          $core = Join-Path (Resolve-Path $out).Path "core-$ver.7z"
+          $zr = (Resolve-Path $zr).Path
           Push-Location $stage
           & $zr a -t7z -mx=7 -m0=lzma2 -bd $core '.' | Out-Null
           Pop-Location
