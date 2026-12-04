@@ -840,6 +840,29 @@ static void DownloadWorker(bool withSandbox) {
         g_ui.title = L"安装 C2H6O " + g_manifest.version;
     }
 
+    // C 盘常年吃紧：缓存默认在 %LOCALAPPDATA%，空间不够就挪到目标盘，别下到一半报 112
+    {
+        ULONGLONG need = 0;
+        auto addNeed = [&](const Item* it) { if (it) need += (ULONGLONG)it->size; };
+        addNeed(g_manifest.find(L"core"));
+        if (withSandbox) addNeed(g_manifest.find(L"sandbox"));
+        need = need * 100 / 85 + 200ull * 1024 * 1024;   // 解包余量 + 缓冲
+        if (FreeBytesOn(g_cacheDir) < need) {
+            std::wstring drive = g_appDir.size() >= 2 ? g_appDir.substr(0, 2) : L"C:";
+            std::wstring alt = drive + L"\\C2H6O-setup";
+            if (_wcsicmp(drive.c_str(), L"C:") != 0) {
+                EnsureDir(alt);
+                if (FreeBytesOn(alt) > FreeBytesOn(g_cacheDir)) {
+                    {
+                        std::lock_guard<std::mutex> lock(g_mu);
+                        g_cacheDir = alt;
+                    }
+                    EnsureDir(g_cacheDir);
+                }
+            }
+        }
+    }
+
     std::vector<const Item*> queue;
     const Item* core = g_manifest.find(L"core");
     if (!core) { Fail(L"清单缺少 core 组件"); return; }
