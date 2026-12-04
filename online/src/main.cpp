@@ -33,6 +33,8 @@
 #include <cstdarg>
 #include <cmath>
 
+#include "logo_data.h"   // 内嵌 PNG 徽标（320x320 RGBA），按设计稿重绘后烘焙
+
 using namespace Gdiplus;
 
 // ---------------------------------------------------------------- 常量
@@ -157,7 +159,7 @@ static std::wstring g_exePath;
 static std::wstring g_manifestUrl = kDefaultManifest;
 static std::wstring g_cacheDir;
 static std::wstring g_appDir;
-static std::wstring g_installerVersion = L"0.5.2";
+static std::wstring g_installerVersion = L"0.5.3";
 
 static Manifest g_manifest;
 static std::mutex g_mu;
@@ -818,9 +820,33 @@ static bool RunApply(const std::wstring& cacheDir, const std::wstring& appDir,
     std::wstring ps = L"\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"";
     std::wstring svcCmd = ps + L" -NoProfile -ExecutionPolicy Bypass -File \"" + appDir +
                           L"\\scripts\\install-policy-service.ps1\" -AppDir \"" + appDir + L"\" -AllowStartFailure";
-    if (!RunHidden(svcCmd, code) || code != 0) {
-        Fail(Fmt(L"策略服务注册失败（退出码 %lu）。\n日志：C:\\C2H6O\\data\\install-service.log", code));
-        return false;
+    // 120 秒足够建服务和自检了。旧版走默认 15 分钟，脚本一旦卡在管道自检上，
+    // 用户就得对着"正在配置防护策略"干等一刻钟，最后还只看到一个退出码 -1。
+    bool svcRan = RunHidden(svcCmd, code, 120 * 1000);
+    if (!svcRan || code != 0) {
+        // 脚本没回来 / 报错，但服务本身很可能已经 RUNNING 了（自检卡住不影响服务）。
+        // 先把话问清楚：sc query 找出 RUNNING 就当装好，别让用户白折腾一遍。
+        DWORD qc = 1;
+        RunHidden(L"\"C:\\Windows\\System32\\cmd.exe\" /c \"\"C:\\Windows\\System32\\sc.exe\" query C2H6OAgent"
+                  L" | \"C:\\Windows\\System32\\findstr.exe\" RUNNING\"", qc, 10000);
+        bool svcUp = (qc == 0);
+        if (!svcUp) {
+            if (!svcRan) {
+                Fail(L"策略服务注册超时（120 秒未返回），服务也没有起来。\n"
+                     L"日志：C:\\C2H6O\\data\\install-service.log");
+            } else if (code == 0xFFFFFFFFu) {
+                Fail(L"策略服务注册脚本被强制终止（拿不到退出码）。\n"
+                     L"日志：C:\\C2H6O\\data\\install-service.log");
+            } else {
+                Fail(Fmt(L"策略服务注册失败（退出码 %lu）。\n"
+                         L"日志：C:\\C2H6O\\data\\install-service.log", code));
+            }
+            return false;
+        }
+        {
+            std::lock_guard<std::mutex> lock(g_mu);
+            g_ui.detail = L"服务已在运行，控制管道自检未通过，继续完成安装";
+        }
     }
 
     // 4. 卸载脚本与登记
@@ -1042,11 +1068,12 @@ static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale)
     float s = h * scale;
     auto P = [&](float x, float y) { return PointF(cx + x * s, cy + y * s); };
     p.StartFigure();
-    p.AddLine(P(-0.402f, -0.272f), P(0.141f, -0.489f));   // 顶边：左低右高的斜切
-    p.AddLine(P(0.141f, -0.489f), P(0.402f, -0.359f));    // 右上斜面 → 尖角
-    p.AddLine(P(0.402f, -0.359f), P(0.416f, -0.152f));    // 尖角下沿短直线，保住尖
-    p.AddBezier(P(0.416f, -0.152f), P(0.402f, 0.150f), P(0.270f, 0.360f), P(-0.043f, 0.470f)); // 右侧弧 → 底尖
-    p.AddBezier(P(-0.043f, 0.470f), P(-0.310f, 0.330f), P(-0.450f, -0.070f), P(-0.402f, -0.272f)); // 左侧外凸弧
+    p.AddLine(P(-0.352f, -0.272f), P(0.060f, -0.480f));   // 顶边左段：陡斜向上
+    p.AddLine(P(0.060f, -0.480f), P(0.352f, -0.408f));    // 顶边右段：缓降
+    p.AddLine(P(0.352f, -0.408f), P(0.460f, -0.300f));    // 右上折角 → 尖
+    p.AddLine(P(0.460f, -0.300f), P(0.446f, -0.120f));    // 尖角下沿
+    p.AddBezier(P(0.446f, -0.120f), P(0.436f, 0.150f), P(0.290f, 0.370f), P(-0.040f, 0.480f)); // 右侧弧 → 底尖
+    p.AddBezier(P(-0.040f, 0.480f), P(-0.300f, 0.340f), P(-0.420f, -0.060f), P(-0.352f, -0.272f)); // 左侧弧
     p.CloseFigure();
 }
 
@@ -1076,13 +1103,13 @@ static Bitmap* BuildLogo(int px) {
 
     float cx = px * 0.5f, cy = px * 0.5f, h = px * 0.94f;
     LinearGradientBrush br(RectF(cx - h * 0.45f, cy - h * 0.50f, h * 0.90f, h),
-                           C(0xD4, 0xF1, 0xFF), C(0x3D, 0x9C, 0xFF),
+                           C(0xEC, 0xFB, 0xFF), C(0x0E, 0x46, 0xBE),
                            LinearGradientModeForwardDiagonal);
 
     // 实心盾，挖空 G 的环带（alternate 填充规则）
     {
-        float R = h * 0.292f, r = h * 0.156f;
-        const float ox = cx + h * 0.002f, oy = cy + h * 0.055f;
+        float R = h * 0.288f, r = h * 0.178f;
+        const float ox = cx + h * 0.004f, oy = cy + h * 0.060f;
         // 缺口中心 -25°（右上），宽 46°；弧从 -2° 起扫 314°
         const float arcStart = 3.0f, arcSweep = 314.0f;
 
@@ -1118,7 +1145,17 @@ static Bitmap* BuildLogo(int px) {
 static Bitmap* g_logo = nullptr;
 
 static void EnsureLogo() {
-    if (!g_logo) g_logo = BuildLogo(256);
+    if (g_logo) return;
+    IStream* st = SHCreateMemStream(kLogoPng, kLogoPngLen);
+    if (st) {
+        g_logo = Bitmap::FromStream(st);
+        st->Release();
+        if (g_logo && g_logo->GetLastStatus() != Ok) {
+            delete g_logo;
+            g_logo = nullptr;
+        }
+    }
+    if (!g_logo) g_logo = BuildLogo(256);   // 资源异常时回落到矢量绘制
 }
 
 static void DrawLogo(Graphics& g, float cx, float cy, float size) {
@@ -1372,7 +1409,7 @@ static void PaintSidebar(Graphics& g, float W, float H) {
     g.ResetClip();
 
     float cx = sideW / 2;
-    DrawLogo(g, cx, S(190), S(124));
+    DrawLogo(g, cx, S(190), S(146));
     Label(g, L"C2H6O", g_fH1, Color(255, 255, 255, 255),
           RectF(0, S(258), sideW, S(40)), StringAlignmentCenter, StringAlignmentCenter);
     Label(g, L"Endpoint Security", g_fSmall, C(0xA9, 0xC6, 0xF2),

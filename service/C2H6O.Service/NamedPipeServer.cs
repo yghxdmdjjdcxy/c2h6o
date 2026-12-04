@@ -45,7 +45,25 @@ public sealed class NamedPipeServer : IDisposable
 
     private int _failStreak;
 
+    // 常驻 4 个 accept 实例。旧版是"接一个再建一个"：某个 handler 处理慢一点，
+    // 这中间就没有空闲实例，客户端 CreateFile 立刻拿到 ERROR_PIPE_BUSY，
+    // .NET 的 Connect 会一直等到下一个实例出现，等不到就挂死
+    // （安装脚本卡在"配置防护策略"、退出码 -1 就是这么来的）。
+    private const int AcceptWorkers = 4;
+
     private async Task LoopAsync(CancellationToken ct)
+    {
+        var workers = new Task[AcceptWorkers];
+        for (int i = 0; i < AcceptWorkers; i++)
+        {
+            int id = i;
+            workers[i] = Task.Run(() => AcceptWorkerAsync(id, ct), ct);
+        }
+        try { await Task.WhenAll(workers).ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task AcceptWorkerAsync(int workerId, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -71,6 +89,7 @@ public sealed class NamedPipeServer : IDisposable
                     DriverClient.Log($"control pipe recovered after {_failStreak} failures");
                     _failStreak = 0;
                 }
+                DriverClient.Log($"control pipe client connected (w{workerId})");
                 var client = pipe;
                 pipe = null; // ownership moved to the handler
                 _ = Task.Run(() => HandleClientAsync(client, ct), CancellationToken.None);
@@ -82,7 +101,7 @@ public sealed class NamedPipeServer : IDisposable
             catch (Exception ex)
             {
                 if (_failStreak++ % 20 == 0)
-                    DriverClient.Log("pipe accept failed: " + ex.Message);
+                    DriverClient.Log($"pipe accept failed (w{workerId}): " + ex.Message);
                 try { await Task.Delay(1000, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
             }
