@@ -1016,44 +1016,44 @@ static const float kBaseH = 640.0f;
 
 // ---------------------------------------------------------------- 矢量素材
 
-// 盾牌外形：上沿平、两角斜切、两侧直落、底部收尖（和设计稿的 Logo 一致）
-static void ShieldPath(GraphicsPath& p, float cx, float cy, float h) {
-    float w = h * 0.86f;
-    float top = cy - h * 0.50f, bot = cy + h * 0.50f;
-    float left = cx - w * 0.5f, right = cx + w * 0.5f;
-    float bev = h * 0.17f;
-    float shoulder = cy + h * 0.05f;
-    p.AddLine(left + bev, top, right - bev, top);
-    p.AddLine(right - bev, top, right, top + bev * 1.1f);
-    p.AddLine(right, top + bev * 1.1f, right, shoulder);
-    p.AddLine(right, shoulder, cx, bot);
-    p.AddLine(cx, bot, left, shoulder);
-    p.AddLine(left, shoulder, left, top + bev * 1.1f);
-    p.AddLine(left, top + bev * 1.1f, left + bev, top);
+// 盾形六边形：上尖、两肩、两侧直边、下尖。scale 用来生成内轮廓。
+// 圆角多边形：每个角用二次贝塞尔收一下，视觉上是圆角，代码比圆弧拼角简单
+static void RoundPoly(GraphicsPath& p, const PointF* pts, int n, float r) {
+    p.StartFigure();
+    for (int i = 0; i < n; ++i) {
+        PointF prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n];
+        float v1x = prev.X - cur.X, v1y = prev.Y - cur.Y;
+        float v2x = next.X - cur.X, v2y = next.Y - cur.Y;
+        float l1 = sqrtf(v1x * v1x + v1y * v1y), l2 = sqrtf(v2x * v2x + v2y * v2y);
+        float t = r;
+        if (t > l1 * 0.45f) t = l1 * 0.45f;
+        if (t > l2 * 0.45f) t = l2 * 0.45f;
+        PointF a(cur.X + v1x / l1 * t, cur.Y + v1y / l1 * t);
+        PointF bpt(cur.X + v2x / l2 * t, cur.Y + v2y / l2 * t);
+        if (i == 0) p.AddLine(a, a);
+        p.AddBezier(a, cur, cur, bpt);
+    }
     p.CloseFigure();
 }
 
-// 盾牌里那个 C：环形带一段缺口（缺口在右上），再加一根斜杠穿出去。
-// 用两条反向圆弧闭合成环带，比 Widen 稳定，也不会依赖 Region::GetPath。
-static void MakeCLogo(GraphicsPath& out) {
-    const float R = 0.80f;      // 外半径
-    const float r = 0.46f;      // 内半径
-    const float startA = 355.0f;
-    const float sweepA = 280.0f;
-
-    out.Reset();
-    out.SetFillMode(FillModeWinding);
-    out.AddArc(-R, -R, R * 2, R * 2, startA, sweepA);          // 外弧：顺时针
-    out.AddArc(-r, -r, r * 2, r * 2, startA + sweepA, -sweepA); // 内弧：逆时针回来
-    out.CloseFigure();
-
-    GraphicsPath bar;
-    bar.AddRectangle(RectF(-0.10f, -0.10f, 1.30f, 0.20f));
-    Matrix m;
-    m.RotateAt(-40.0f, PointF(0.0f, 0.0f));
-    bar.Transform(&m);
-    out.AddPath(&bar, false);
+// 盾形：上尖、两肩、两侧直边、下尖，六个角都收圆
+static void HexShield(GraphicsPath& p, float cx, float cy, float h, float scale) {
+    float w = h * 0.76f * scale;
+    float top = cy - h * 0.50f * scale;
+    float bot = cy + h * 0.50f * scale;
+    float sh = cy - h * 0.20f * scale;
+    float wa = cy + h * 0.15f * scale;
+    PointF pts[6] = {
+        PointF(cx, top),
+        PointF(cx + w * 0.5f, sh),
+        PointF(cx + w * 0.5f, wa),
+        PointF(cx, bot),
+        PointF(cx - w * 0.5f, wa),
+        PointF(cx - w * 0.5f, sh),
+    };
+    RoundPoly(p, pts, 6, h * 0.038f * scale);
 }
+
 static Bitmap* BuildLogo(int px) {
     Bitmap* bmp = new Bitmap(px, px, PixelFormat32bppARGB);
     Graphics g(bmp);
@@ -1062,29 +1062,46 @@ static Bitmap* BuildLogo(int px) {
     g.Clear(Color(0, 0, 0, 0));
 
     float cx = px * 0.5f, cy = px * 0.5f, h = px * 0.94f;
-    GraphicsPath shield;
-    ShieldPath(shield, cx, cy, h);
+    LinearGradientBrush br(RectF(cx - h * 0.40f, cy - h * 0.50f, h * 0.80f, h),
+                           C(0x8E, 0xD2, 0xFF), C(0x08, 0x36, 0x9E),
+                           LinearGradientModeForwardDiagonal);
 
-    LinearGradientBrush body(RectF(cx - h * 0.5f, cy - h * 0.5f, h, h),
-                             C(0x63, 0xB4, 0xFF), C(0x0A, 0x3C, 0xA8),
-                             LinearGradientModeForwardDiagonal);
-    g.FillPath(&body, &shield);
+    // 1) 盾形环：外轮廓 + 内轮廓，even-odd 挖空。环厚取实测 0.14h
+    {
+        GraphicsPath shell;
+        shell.SetFillMode(FillModeAlternate);
+        HexShield(shell, cx, cy, h, 1.0f);
+        HexShield(shell, cx, cy, h, 0.750f);
+        g.FillPath(&br, &shell);
+    }
 
-    // 下沿加一层亮边，别让盾牌显得是平的
-    Pen edge(C(0x8F, 0xCB, 0xFF, 90), px * 0.012f);
-    g.DrawPath(&edge, &shield);
+    // 2) C：粗环带（环厚 ≈ 0.107h，内孔 ≈ 0.113h），缺口朝右上、约 75°
+    {
+        float R = h * 0.214f, r = h * 0.104f;
+        const float startA = 345.0f, sweepA = 300.0f;
+        GraphicsPath c;
+        c.AddArc(cx - R, cy - R, R * 2, R * 2, startA, sweepA);
+        c.AddArc(cx - r, cy - r, r * 2, r * 2, startA + sweepA, -sweepA);
+        c.CloseFigure();
+        g.FillPath(&br, &c);
+    }
 
-    GraphicsPath c;
-    MakeCLogo(c);
-    Matrix scale;
-    scale.Scale(px * 0.30f, px * 0.30f);
-    scale.Translate(cx, cy, MatrixOrderAppend);
-    c.Transform(&scale);
+    // 3) 斜杠：从 C 的孔里穿出缺口，末端插进环带，形成 G 字的尾巴
+    {
+        const float x1 = -0.04f, y1 = 0.09f, x2 = 0.215f, y2 = -0.215f, bw = 0.092f;
+        float mx = (x1 + x2) * 0.5f * h, my = (y1 + y2) * 0.5f * h;
+        float L = sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) * h;
+        float ang = atan2f((y2 - y1), (x2 - x1)) * 180.0f / 3.14159265f;
+        GraphicsPath bar;
+        bar.AddRectangle(RectF(-L / 2, -bw * h / 2, L, bw * h));
+        Matrix m;
+        m.RotateAt(ang, PointF(0, 0));
+        m.Translate(cx + mx, cy + my, MatrixOrderAppend);
+        bar.Transform(&m);
+        g.FillPath(&br, &bar);
+    }
 
-    g.SetCompositingMode(CompositingModeSourceCopy);
-    SolidBrush hole(Color(0, 0, 0, 0));
-    g.FillPath(&hole, &c);
-    g.SetCompositingMode(CompositingModeSourceOver);
+
     return bmp;
 }
 
@@ -1160,7 +1177,7 @@ static void IconCloud(Graphics& g, RectF r, const Color& c) {
 
 static void IconShield(Graphics& g, RectF r, const Color& c, bool tick) {
     GraphicsPath p;
-    ShieldPath(p, r.X + r.Width / 2, r.Y + r.Height / 2, r.Height);
+    HexShield(p, r.X + r.Width / 2, r.Y + r.Height / 2, r.Height, 1.0f);
     SolidBrush b(c);
     g.FillPath(&b, &p);
     if (tick) {
@@ -1988,6 +2005,22 @@ static void Shoot(const std::wstring& path, const std::wstring& screen) {
         else if (screen == L"done") g_ui.screen = Screen::Done;
         else if (screen == L"error") g_ui.screen = Screen::Error;
     }
+    if (screen == L"logo" || screen == L"logoalpha") {
+        int SZ = 512;
+        Bitmap big(SZ, SZ, PixelFormat32bppPARGB);
+        {
+            Graphics g(&big);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            if (screen == L"logo") {
+                SolidBrush bg(C(0xF7, 0xFA, 0xFF));
+                g.FillRectangle(&bg, 0, 0, SZ, SZ);
+            }
+            DrawLogo(g, SZ / 2.0f, SZ / 2.0f, SZ * 0.86f);
+        }
+        SavePng(big, path);
+        return;
+    }
+
     int W = (int)kBaseW, H = (int)kBaseH;
     Bitmap bmp(W, H, PixelFormat32bppPARGB);
     {
