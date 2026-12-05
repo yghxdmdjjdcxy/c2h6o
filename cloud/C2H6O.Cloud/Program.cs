@@ -46,6 +46,7 @@ app.Use(async (ctx, next) =>
     if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account")
         || path.StartsWithSegments("/scan")
         || path.StartsWithSegments("/admin")
+        || path.StartsWithSegments("/feedback")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
         await next();

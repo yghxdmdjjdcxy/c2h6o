@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
@@ -12,6 +13,7 @@ public sealed record AdminVerdictReq(string Verdict);
 public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 public sealed record AllowReq(string? Sha256, string? Note);
+public sealed record FeedbackReq(string? Kind, string? Email, string? Subject, string? Body, string? Note);
 
 /// <summary>
 /// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
@@ -24,6 +26,7 @@ public sealed class AdminApi
 
     private const string CookieName = "c2h6o_adm";
     private const int Pbkdf2Iterations = 120_000;
+    private const string SiteUrl = "https://c2h6o-antivirus.ccwu.cc";
     private static readonly TimeSpan SessionTtl = TimeSpan.FromDays(3);
 
     private readonly NpgsqlDataSource _ds;
@@ -141,6 +144,23 @@ public sealed class AdminApi
                 created_at timestamptz not null default now()
             );
             create index if not exists admin_audit_at_idx on admin_audit (created_at desc);
+
+            -- 访客/被封禁用户的申诉与反馈，落到后台统一看
+            create table if not exists feedback (
+                id         bigserial   primary key,
+                ip         text,
+                email      text,
+                kind       text        not null default 'appeal',   -- appeal | bug | other
+                subject    text,
+                body       text        not null,
+                handled    boolean     not null default false,
+                handled_by text,
+                handled_at timestamptz,
+                note       text,
+                created_at timestamptz not null default now()
+            );
+            create index if not exists feedback_at_idx on feedback (created_at desc);
+            create index if not exists feedback_open_idx on feedback (handled) where handled = false;
             """;
         await using var cmd = _ds.CreateCommand(sql);
         await cmd.ExecuteNonQueryAsync();
@@ -671,6 +691,138 @@ public sealed class AdminApi
             return Results.Json(new { ok = true });
         });
 
+        // ---- 反馈 / 申诉：站点公开提交，后台统一处理
+
+        app.MapPost("/feedback", async (FeedbackReq req, HttpContext ctx) =>
+        {
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+            var body = (req.Body ?? "").Trim();
+            if (body.Length < 5) return Results.Json(new { error = "请把情况写清楚一点" }, statusCode: 400);
+            if (body.Length > 4000) body = body[..4000];
+
+            var kind = (req.Kind ?? "appeal").Trim();
+            if (kind is not ("appeal" or "bug" or "other")) kind = "other";
+
+            var email = (req.Email ?? "").Trim();
+            if (email.Length > 200) email = email[..200];
+            var subject = (req.Subject ?? "").Trim();
+            if (subject.Length > 200) subject = subject[..200];
+
+            // 同一来源十分钟内最多三条，挡住脚本刷屏
+            await using (var chk = self._ds.CreateCommand(
+                "select count(*) from feedback where ip = $1 and created_at > now() - interval '10 minutes'"))
+            {
+                chk.Parameters.AddWithValue(ip);
+                var n = Convert.ToInt64(await chk.ExecuteScalarAsync());
+                if (n >= 3)
+                    return Results.Json(new { error = "提交过于频繁，请十分钟后再试" }, statusCode: 429);
+            }
+
+            long id;
+            await using (var ins = self._ds.CreateCommand(
+                "insert into feedback (ip, email, kind, subject, body) values ($1,$2,$3,$4,$5) returning id"))
+            {
+                ins.Parameters.AddWithValue(ip);
+                ins.Parameters.AddWithValue(email);
+                ins.Parameters.AddWithValue(kind);
+                ins.Parameters.AddWithValue(subject);
+                ins.Parameters.AddWithValue(body);
+                id = Convert.ToInt64(await ins.ExecuteScalarAsync());
+            }
+            return Results.Json(new { ok = true, id });
+        });
+
+        app.MapGet("/admin/api/feedback", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var rows = new List<object>();
+            await using var cmd = self._ds.CreateCommand(
+                "select id, ip, email, kind, subject, body, handled, handled_by, handled_at, note, created_at " +
+                "from feedback order by handled asc, created_at desc limit 300");
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    id = rd.GetInt64(0),
+                    ip = rd.IsDBNull(1) ? "" : rd.GetString(1),
+                    email = rd.IsDBNull(2) ? "" : rd.GetString(2),
+                    kind = rd.GetString(3),
+                    subject = rd.IsDBNull(4) ? "" : rd.GetString(4),
+                    body = rd.GetString(5),
+                    handled = rd.GetBoolean(6),
+                    handledBy = rd.IsDBNull(7) ? "" : rd.GetString(7),
+                    handledAt = rd.IsDBNull(8) ? (DateTime?)null : rd.GetDateTime(8),
+                    note = rd.IsDBNull(9) ? "" : rd.GetString(9),
+                    createdAt = rd.GetDateTime(10),
+                });
+
+            await using var cnt = self._ds.CreateCommand(
+                "select count(*) from feedback where handled = false");
+            var open = Convert.ToInt64(await cnt.ExecuteScalarAsync());
+            return Results.Json(new { ok = true, open, items = rows });
+        });
+
+        app.MapPost("/admin/api/feedback/{id:long}", async (long id, FeedbackReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                "update feedback set handled = true, handled_by = $2, handled_at = now(), note = $3 where id = $1");
+            cmd.Parameters.AddWithValue(id);
+            cmd.Parameters.AddWithValue(me.Username);
+            cmd.Parameters.AddWithValue(req?.Note ?? "");
+            var n = await cmd.ExecuteNonQueryAsync();
+            if (n == 0) return Results.Json(new { error = "没这条反馈" }, statusCode: 404);
+
+            await self.AuditAsync(me.Id, "feedback-done", id.ToString(),
+                ctx.Connection.RemoteIpAddress?.ToString());
+
+            string? to = null;
+            string kind = "appeal";
+            await using (var q = self._ds.CreateCommand("select email, kind from feedback where id = $1"))
+            {
+                q.Parameters.AddWithValue(id);
+                await using var r = await q.ExecuteReaderAsync();
+                if (await r.ReadAsync())
+                {
+                    to = r.IsDBNull(0) ? null : r.GetString(0);
+                    kind = r.GetString(1);
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(to))
+            {
+                var (mh, mt) = MailTemplates.Notice(
+                    kind == "appeal" ? "申诉已受理" : "反馈已收到",
+                    "你提交的内容我们已经看过并处理，下面是这次的处理结果。",
+                    new[]
+                    {
+                        ("编号", "#" + id),
+                        ("处理人", me.Username),
+                        ("备注", string.IsNullOrWhiteSpace(req?.Note) ? "无" : WebUtility.HtmlEncode(req!.Note!)),
+                        ("状态", "已处理"),
+                    },
+                    SiteUrl, "打开 C2H6O", "如果问题仍未解决，可以直接回复本邮件说明。");
+                await self._mail.SendAsync(to!.Trim(), "[C2H6O] 你的提交已处理", mh, mt);
+            }
+            return Results.Json(new { ok = true, notified = to ?? "" });
+        });
+
+        app.MapDelete("/admin/api/feedback/{id:long}", async (long id, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand("delete from feedback where id = $1");
+            cmd.Parameters.AddWithValue(id);
+            await cmd.ExecuteNonQueryAsync();
+            await self.AuditAsync(me.Id, "feedback-del", id.ToString(),
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true });
+        });
+
         // ---- 沙箱运行时截图
 
         app.MapGet("/admin/api/samples/{sha}/shots", async (string sha, HttpContext ctx) =>
@@ -779,7 +931,27 @@ public sealed class AdminApi
             var n = await self.SyncBanMapAsync();
             await self.AuditAsync(me.Id, "ip-unban", ip,
                 ctx.Connection.RemoteIpAddress?.ToString());
-            return Results.Json(new { ok = true, ip, applied = n });
+
+            // 该 IP 之前申诉时留过邮箱的，回一封解封通知
+            string? notifyTo = null;
+            await using (var q = self._ds.CreateCommand(
+                "select email from feedback where ip = $1 and email <> '' order by created_at desc limit 1"))
+            {
+                q.Parameters.AddWithValue(ip);
+                await using var r = await q.ExecuteReaderAsync();
+                if (await r.ReadAsync()) notifyTo = r.GetString(0);
+            }
+            if (!string.IsNullOrWhiteSpace(notifyTo))
+            {
+                var (mh, mt) = MailTemplates.Notice(
+                    "访问限制已解除",
+                    "你此前反馈的访问限制已经解除，现在可以正常访问本站。",
+                    new[] { ("IP 地址", WebUtility.HtmlEncode(ip)), ("处理人", me.Username), ("状态", "已解封") },
+                    SiteUrl, "打开 C2H6O", "如果仍然无法访问，请清理浏览器缓存后重试，或回复本邮件说明。");
+                await self._mail.SendAsync(notifyTo!.Trim(), "[C2H6O] 访问限制已解除", mh, mt);
+            }
+
+            return Results.Json(new { ok = true, ip, applied = n, notified = notifyTo ?? "" });
         });
 
         // ---- 概览

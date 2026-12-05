@@ -326,6 +326,7 @@
       <a href="#orders" data-view="orders">订单</a>
       <a href="#bans" data-view="bans">IP 封禁</a>
       <a href="#allow" data-view="allow">白名单</a>
+      <a href="#feedback" data-view="feedback">反馈</a>
     </nav>
     <div class="who">
       <b id="who-name">—</b>
@@ -517,6 +518,12 @@
         <div id="tb-allow"></div>
       </div>
     </section>
+    <section id="v-feedback" style="display:none">
+      <div class="card">
+        <div class="hd"><h2>申诉与反馈</h2><span id="fb-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-feedback"></div>
+      </div>
+    </section>
     <section id="v-bans" style="display:none">
       <div class="card" style="margin-bottom:14px">
         <div class="hd"><h2>新增封禁</h2></div>
@@ -567,6 +574,24 @@
   var PAGE = 50;
   var state = { lv: 'all', q: '', score: 0, hide: true, offset: 0, total: 0 };
   var ovRange = 7;
+
+  document.addEventListener('click', function (e) {
+    var b1 = e.target.closest && e.target.closest('[data-fb]');
+    if (b1) {
+      var id = b1.getAttribute('data-fb');
+      b1.disabled = true;
+      api('/admin/api/feedback/' + id, { method: 'POST', body: { note: '' } })
+        .then(loadFeedback).catch(function (err) { alert(err.message); b1.disabled = false; });
+      return;
+    }
+    var b2 = e.target.closest && e.target.closest('[data-fbdel]');
+    if (b2) {
+      var did = b2.getAttribute('data-fbdel');
+      if (!confirm('删除这条反馈？')) return;
+      api('/admin/api/feedback/' + did, { method: 'DELETE' })
+        .then(loadFeedback).catch(function (err) { alert(err.message); });
+    }
+  });
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -693,7 +718,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow'].forEach(function (v) {
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -704,7 +729,8 @@
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
       bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
-      allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱']
+      allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
+      feedback: ['反馈', '被封禁用户的解封申诉与访客反馈']
     }[view];
     $('view-title').textContent = T[0];
     $('view-sub').textContent = T[1];
@@ -717,6 +743,7 @@
     if (view === 'orders') loadOrders();
     if (view === 'bans') loadBans();
     if (view === 'allow') loadAllow();
+    if (view === 'feedback') loadFeedback();
   }
 
   function buildHeadTools(view) {
@@ -729,6 +756,30 @@
   }
 
   /* ---------------- 白名单 ---------------- */
+  function loadFeedback() {
+    api('/admin/api/feedback').then(function (j) {
+      $('fb-count').textContent = j.open ? (j.open + ' 条待处理') : '都处理完了';
+      var rows = (j.items || []).map(function (f) {
+        var done = f.handled;
+        var who = f.email ? esc(f.email) : '未留邮箱';
+        return '<tr>' +
+          '<td style="white-space:nowrap;color:#6b7688">#' + f.id + '</td>' +
+          '<td style="white-space:nowrap">' + (done ? '<span class="tag ok">已处理</span>' : '<span class="tag warn">待处理</span>') + '</td>' +
+          '<td>' + ({appeal:'解封申诉',bug:'问题反馈',other:'其他'}[f.kind] || f.kind) + '</td>' +
+          '<td style="font-family:ui-monospace,Consolas,monospace;font-size:12px">' + esc(f.ip || '') + '</td>' +
+          '<td>' + who + '</td>' +
+          '<td style="max-width:420px;white-space:normal;line-height:1.65">' + esc(f.body || '') +
+              (f.note ? '<div style="font-size:11.5px;color:#6b7688;margin-top:4px">备注：' + esc(f.note) + '</div>' : '') + '</td>' +
+          '<td style="white-space:nowrap;font-size:11.5px;color:#6b7688">' + rel(f.createdAt) + '</td>' +
+          '<td style="white-space:nowrap">' +
+            (done ? '' : '<button class="mini" data-fb="' + f.id + '">标记处理</button> ') +
+            '<button class="mini danger" data-fbdel="' + f.id + '">删除</button>' +
+          '</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#6b7688;padding:26px">还没有人提交</td></tr>';
+      $('tb-feedback').innerHTML = '<table><thead><tr><th>编号</th><th>状态</th><th>类型</th><th>来源 IP</th><th>邮箱</th><th>内容</th><th>时间</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }).catch(function (e) { $('tb-feedback').innerHTML = '<div style="padding:20px;color:#b4453f">' + esc(e.message) + '</div>'; });
+  }
+
   function loadAllow() {
     api('/admin/api/allowlist').then(function (j) {
       var rows = j.items || [];
