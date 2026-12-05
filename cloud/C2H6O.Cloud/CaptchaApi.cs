@@ -46,8 +46,8 @@ public static class CaptchaApi
         // ---- 领题 ----
         app.MapPost("/captcha/new", (Captcha cap, HttpContext ctx) =>
         {
-            if (!RateLimit("cap:" + ClientIp(ctx), 20, TimeSpan.FromMinutes(10)))
-                return Results.Json(new { error = "验证码刷太多了，歇两分钟" }, statusCode: 429);
+            if (!RateLimit("cap:" + ClientIp(ctx), 40, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "验证码取太多次了，等一分钟再试" }, statusCode: 429);
             return Results.Ok(cap.New());
         });
 

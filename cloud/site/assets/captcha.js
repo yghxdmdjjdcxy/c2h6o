@@ -14,9 +14,10 @@
   var CSS_ID = 'c2h6o-captcha-css';
 
   var COPY = {
+    search:  { title: '官网甄别',   hint: '搜索结果里混着山寨下载站，点出真正的官网。' },
     files:   { title: '隔离区扫描', hint: '9 个文件里混着 2 个伪装的，点掉它们。剩下的别动。' },
     procs:   { title: '进程对表',   hint: '9 个进程里 2 个和基准拼写对不上，点掉它们。' },
-    domains: { title: '官网甄别',   hint: '下面 6 个地址里只有 1 个是真的，点它。' },
+    domains: { title: '域名甄别',   hint: '下面 6 个地址里只有 1 个是真的，点它。' },
     seq:     { title: '行为链复现', hint: '看一遍访问顺序，再按同样的顺序点回来。' }
   };
 
@@ -25,7 +26,7 @@
   background:rgba(6,10,18,.66);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
   animation:capFade .18s ease-out}
 @keyframes capFade{from{opacity:0}to{opacity:1}}
-.cap-box{width:min(400px,100%);max-height:92vh;overflow:auto;background:#0d1626;border:1px solid #22314a;
+.cap-box{box-sizing:border-box;width:368px;max-width:calc(100vw - 32px);max-height:92vh;overflow:auto;background:#0d1626;border:1px solid #22314a;
   border-radius:16px;padding:17px 17px 13px;box-shadow:0 24px 64px rgba(0,0,0,.6);color:#dfe8f6;
   font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 .cap-box.shake{animation:capShake .34s}
@@ -33,7 +34,7 @@
 .cap-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .cap-dot{width:7px;height:7px;border-radius:50%;background:#28c76f;box-shadow:0 0 9px #28c76f;flex:none}
 .cap-title{font-size:14px;font-weight:600;letter-spacing:.01em;flex:1}
-.cap-close{border:0;background:transparent;color:#5f7191;font-size:15px;line-height:1;cursor:pointer;padding:3px}
+.cap-close{border:0;background:transparent;color:#93a5bd;font-size:16px;line-height:1;cursor:pointer;padding:3px}
 .cap-close:hover{color:#9fb0c9}
 .cap-sub{margin:0 0 10px;color:#6b7d99;font-size:11.8px;line-height:1.6}
 .cap-baseline{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;padding:8px 9px;border-radius:9px;
@@ -57,8 +58,9 @@
 .cap-ico{font-size:19px;line-height:1;color:#7d90ad}
 .cap-name{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;line-height:1.35;
   text-align:center;word-break:break-all;color:#93a5bd}
-.cap-cell.tall{aspect-ratio:auto;min-height:56px;padding:8px 6px}
-.cap-cell.tall .cap-name{font-size:9px}
+.cap-cell.tall{aspect-ratio:auto;min-height:62px;padding:9px 7px}
+.cap-cell.tall .cap-name{font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  letter-spacing:0;line-height:1.45}
 .cap-num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:20px;color:#5f7191;
   line-height:1;transition:color .12s}
 .cap-cell.sel{border-color:#3f7fd6;background:#16233a;box-shadow:0 0 0 1px rgba(63,127,214,.5)}
@@ -84,6 +86,33 @@
 .cap-replay.on{display:inline-block}
 .cap-done{grid-column:1/-1;padding:34px 10px;text-align:center;color:#28c76f;font-size:13px;
   font-weight:600;letter-spacing:.02em}
+.cap-win{margin:0 0 2px;border-radius:11px;overflow:hidden;background:#fff;border:1px solid #1f2e45;
+  box-shadow:0 6px 22px rgba(0,0,0,.3)}
+.cap-chrome{display:flex;align-items:center;gap:5px;padding:7px 9px;background:#1a2436}
+.cap-dot3{width:7px;height:7px;border-radius:50%;flex:none}
+.cap-addr{flex:1;margin-left:5px;background:#0e1626;border-radius:6px;padding:3px 8px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;color:#7d90ad;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-baidu{display:flex;align-items:center;gap:7px;padding:9px 11px;border-bottom:1px solid #edf1f8}
+.cap-logo{font-size:16px;font-weight:800;color:#2932e1;letter-spacing:-.03em;white-space:nowrap}
+.cap-logo i{font-style:normal;font-weight:400;color:#98a1bd;font-size:9px;margin-left:2px;letter-spacing:0}
+.cap-q{flex:1;min-width:0;border:1px solid #c8d0de;border-radius:3px;padding:4px 7px;font-size:10.5px;
+  color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fff}
+.cap-go{background:#2932e1;color:#fff;border:0;border-radius:3px;font-size:10px;padding:5px 9px;
+  white-space:nowrap;cursor:default}
+.cap-hits{padding:5px 11px 9px}
+.cap-hit{display:block;width:100%;box-sizing:border-box;text-align:left;border:1px solid transparent;
+  border-radius:7px;padding:6px 8px;background:none;cursor:pointer;font-family:inherit;color:inherit;
+  transition:background .13s,border-color .13s}
+.cap-hit:hover{background:#f3f7fd;border-color:#dbe6f7}
+.cap-hit-t{font-size:13px;line-height:1.45;color:#1a0dab;font-weight:500;word-break:break-word}
+.cap-hit-d{font-size:11.2px;line-height:1.55;color:#4d5156;margin-top:2px;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cap-hit-u{font-size:11px;color:#0b7a3b;margin-top:3px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}
+.cap-hit.bad{background:#fff5f5;border-color:#f0bcbc;animation:capNo .3s}
+.cap-hit.pick{background:#eef4ff;border-color:#a9c6f5}
+.cap-grid.playing{opacity:.55;pointer-events:none}
 `;
 
   function injectCss() {
@@ -184,6 +213,10 @@
         titleEl.textContent = '安全检测';
         sub.textContent = opts.hint || '';
         baseline.style.display = 'none';
+        var oldWin = box.querySelector('.cap-win');
+        if (oldWin) oldWin.parentNode.removeChild(oldWin);
+        grid.style.display = '';
+        grid.classList.remove('playing');
         grid.className = 'cap-grid';
         ghosts(9);
         bar.style.display = 'block';
@@ -230,6 +263,7 @@
           }
         }
 
+        if (j.mode === 'search') return renderSearch(j);
         if (j.mode === 'files') return renderFiles(j);
         if (j.mode === 'procs') return renderProcs(j);
         if (j.mode === 'domains') return renderDomains(j);
@@ -258,7 +292,7 @@
               if (picked.length >= need) submit();
               else status.textContent = '还有一个';
             } else {
-              wrong(c, '误报，正常文件别动');
+              wrong(c, '「' + it.name + '」是正常文件，别动它');
             }
           };
           grid.appendChild(c);
@@ -285,7 +319,7 @@
               if (picked.length >= need) submit();
               else status.textContent = '还有一个对不上';
             } else {
-              wrong(c, '这个和基准一致，别动它');
+              wrong(c, '「' + it.name + '」和基准一致，别动它');
             }
           };
           grid.appendChild(c);
@@ -314,6 +348,58 @@
           grid.appendChild(c);
         });
         status.textContent = '挑出真正的那个';
+        count.textContent = '0 / 1';
+        busy = false;
+      }
+
+      /* ---- search：仿百度搜索结果，点出真官网 ---- */
+      function renderSearch(j) {
+        grid.style.display = 'none';
+        grid.innerHTML = '';
+        bar.style.display = 'none';
+        baseline.style.display = 'none';
+
+        var win = el('div', 'cap-win');
+
+        var chrome = el('div', 'cap-chrome');
+        ['#ff5f57', '#febc2e', '#28c840'].forEach(function (c) {
+          var d = el('span', 'cap-dot3');
+          d.style.background = c;
+          chrome.appendChild(d);
+        });
+        chrome.appendChild(el('div', 'cap-addr', 'baidu.com/s?wd=' + (j.query || '')));
+        win.appendChild(chrome);
+
+        var bd = el('div', 'cap-baidu');
+        var logo = el('div', 'cap-logo');
+        logo.innerHTML = '百度<i>Baidu</i>';
+        bd.appendChild(logo);
+        bd.appendChild(el('div', 'cap-q', j.query || ''));
+        var go = el('button', 'cap-go', '百度一下');
+        go.type = 'button';
+        bd.appendChild(go);
+        win.appendChild(bd);
+
+        var hits = el('div', 'cap-hits');
+        (j.results || []).forEach(function (r) {
+          var b = el('button', 'cap-hit');
+          b.type = 'button';
+          b.appendChild(el('div', 'cap-hit-t', r.title));
+          b.appendChild(el('div', 'cap-hit-d', r.desc));
+          b.appendChild(el('div', 'cap-hit-u', r.url));
+          b.onclick = function () {
+            if (busy || dead) return;
+            picked = [r.id];
+            b.classList.add('pick');
+            count.textContent = '1 / 1';
+            submit();
+          };
+          hits.appendChild(b);
+        });
+        win.appendChild(hits);
+
+        box.insertBefore(win, grid);
+        status.textContent = '点开真正的官网';
         count.textContent = '0 / 1';
         busy = false;
       }
@@ -361,6 +447,7 @@
       function play() {
         if (!cur || !cur.sequence || playing || dead) return;
         playing = true;
+        grid.classList.add('playing');
         status.textContent = '看好了…';
         var seq = cur.sequence, i = 0, rounds = 2, total = seq.length * rounds;
 
@@ -368,6 +455,7 @@
           if (dead) return;
           if (i >= total) {
             playing = false;
+            grid.classList.remove('playing');
             picked = [];
             status.textContent = '按刚才的顺序点 1 → ' + need;
             return;
@@ -415,6 +503,10 @@
           if (dead) return;
           if (!res.ok) {
             status.textContent = res.body.error || '没过，重新来';
+            Array.prototype.forEach.call(box.querySelectorAll('.cap-hit.pick'), function (x) {
+              x.classList.remove('pick');
+              x.classList.add('bad');
+            });
             setTimeout(function () {
               if (dead) return;
               box.classList.add('shake');
@@ -432,6 +524,10 @@
 
       function finish(ticket) {
         bar.style.display = 'none';
+        grid.classList.remove('playing');
+        var w = box.querySelector('.cap-win');
+        if (w) w.parentNode.removeChild(w);
+        grid.style.display = '';
         replay.classList.remove('on');
         baseline.style.display = 'none';
         grid.className = 'cap-grid';

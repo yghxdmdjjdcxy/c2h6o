@@ -4,18 +4,20 @@ using System.Security.Cryptography;
 namespace C2H6O.Cloud;
 
 /// <summary>
-/// 人机验证题库。四种题型轮换，都贴着"看文件、看进程、看域名、看行为链"这层皮：
+/// 人机验证题库。五种题型轮换：
+///   search  仿搜索结果页，从山寨下载站里点出真官网（默认主力题型）
 ///   files   9 个文件里找出双扩展名的伪装样本
 ///   procs   9 个进程里找出和基准拼写对不上的
 ///   domains 6 个地址里找出真正的官网
 ///   seq     看一遍 4 步的行为链，按顺序点回来
 ///
-/// 答案一律存在服务端；前端只在"规则本身是公开常识"的题型上做即时反馈，
-/// 交卷后服务端再独立核对。定位没变：挡顺手写脚本的人，不假装挡得住打码平台。
+/// 答案一律存服务端。search 只给标题/描述/URL，前端拿不到哪条是真的，只能靠常识判断；
+/// files / procs 的规则是公开常识，前端可做即时反馈，交卷后服务端仍独立核对。
 /// </summary>
 public sealed class Captcha
 {
     public sealed record Item(int Id, string Name, string? Kind);
+    public sealed record SearchResult(int Id, string Title, string Desc, string Url);
     public sealed record ChallengeDto(
         string Id,
         string Mode,
@@ -23,10 +25,12 @@ public sealed class Captcha
         string? Baseline,
         int[]? Sequence,
         int Need,
-        int Seconds);
+        int Seconds,
+        string? Query = null,
+        SearchResult[]? Results = null);
     public sealed record Verdict(bool Ok, string? Ticket, string? Error);
 
-    private sealed record Challenge(string Mode, int[] Answers, DateTime Expires);
+    private sealed record Challenge(string Mode, int[] Answers, string[] Names, DateTime Expires);
     private sealed record Ticket(DateTime Expires);
 
     private readonly ConcurrentDictionary<string, Challenge> _challenges = new();
@@ -38,11 +42,13 @@ public sealed class Captcha
     public ChallengeDto New()
     {
         Sweep();
-        return Random.Shared.Next(4) switch
+        // search 权重高一些：它最贴近"下软件被山寨站坑"的真实经验，也最好懂
+        return Random.Shared.Next(8) switch
         {
-            0 => Files(),
-            1 => Procs(),
-            2 => Domains(),
+            0 or 1 or 2 => Search(),
+            3 => Files(),
+            4 => Procs(),
+            5 => Domains(),
             _ => Seq(),
         };
     }
@@ -67,7 +73,13 @@ public sealed class Captcha
         {
             _log.LogInformation("验证码答错（{Mode}）：给的 [{Picked}]，正确 [{Correct}]",
                 ch.Mode, string.Join(',', picked), string.Join(',', ch.Answers));
-            return new Verdict(false, null, ch.Mode == "seq" ? "顺序不对，再看一遍" : "有误报，重新来一次");
+            // 本题已经销毁，把正确答案告诉用户不会降低强度，但能让人知道错在哪
+            var hint = ch.Mode == "seq"
+                ? "顺序不对，再看一遍"
+                : ch.Names.Length > 0
+                    ? "选错了，正确的是 " + string.Join("、", ch.Names)
+                    : "选错了，再来一次";
+            return new Verdict(false, null, hint);
         }
 
         var ticket = Hex(24);
@@ -80,6 +92,83 @@ public sealed class Captcha
         if (string.IsNullOrWhiteSpace(ticket)) return false;
         if (!_tickets.TryRemove(ticket.Trim(), out var t)) return false;
         return t.Expires >= DateTime.UtcNow;
+    }
+
+    // ---------------- search：从山寨下载站里点出真官网 ----------------
+
+    private static readonly (string Query, string Brand, string Real, string[] Fakes)[] SearchSets =
+    {
+        ("火绒安全软件官方下载", "火绒安全", "huorong.cn", new[]
+        {
+            "huorong-download.com", "huorong.net.cn", "huorong-safe.cn", "huorong.cn.soft-down.net",
+        }),
+        ("鲁大师官方下载", "鲁大师", "ludashi.com", new[]
+        {
+            "ludashi-download.com", "ludashi.net.cn", "ludashi-safe.com", "ludashi.com.cn.download-soft.net",
+        }),
+        ("腾讯电脑管家官方下载", "腾讯电脑管家", "guanjia.qq.com", new[]
+        {
+            "guanjia-qq.com", "pcguanjia.com", "guanjia.qq.com.download.cn", "tencent-guanjia.cn",
+        }),
+        ("金山毒霸官方下载", "金山毒霸", "ijinshan.com", new[]
+        {
+            "ijinshan-download.com", "jinshanduba.cn", "ijinshan.net.cn", "ijinshan.com.soft-dl.net",
+        }),
+        ("360安全卫士官方下载", "360安全卫士", "360.cn", new[]
+        {
+            "360-safe.cn", "360.cn.download-soft.net", "360weishi.com", "360-anquan.com",
+        }),
+    };
+
+    private static readonly string[] FakeTitles =
+    {
+        "{0}官方下载_{1}最新版",
+        "{0}下载 - 高速下载站",
+        "{0}官网_正版免费下载",
+        "{0}官方版下载_一键安装",
+    };
+
+    private static readonly string[] FakeDescs =
+    {
+        "高速下载，无捆绑无广告，绿色免安装版，兼容 Win10/Win11。",
+        "{1} 最新正式版，一键安装，永久免费，已通过安全检测。",
+        "官方正版下载站，极速安装通道，支持离线包与在线更新。",
+        "安全下载通道，安装包已签名，附带驱动修复工具。",
+    };
+
+    private ChallengeDto Search()
+    {
+        var set = SearchSets[Random.Shared.Next(SearchSets.Length)];
+        var rows = new List<(string Title, string Desc, string Url, bool Real)>();
+
+        rows.Add(($"{set.Brand} - 官方网站",
+            $"{set.Brand}官方网站，提供最新版本下载、产品说明与技术支持。",
+            set.Real, true));
+
+        var titles = FakeTitles.OrderBy(_ => Random.Shared.Next()).ToArray();
+        var descs = FakeDescs.OrderBy(_ => Random.Shared.Next()).ToArray();
+        var fakes = set.Fakes.OrderBy(_ => Random.Shared.Next()).Take(3).ToArray();
+        var year = 2026;
+        for (var i = 0; i < fakes.Length; i++)
+        {
+            rows.Add((
+                string.Format(titles[i % titles.Length], set.Brand, year),
+                string.Format(descs[i % descs.Length], set.Brand, set.Brand),
+                fakes[i], false));
+        }
+
+        rows = rows.OrderBy(_ => Random.Shared.Next()).ToList();
+
+        var answers = new List<int>(1);
+        var results = new SearchResult[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Real) answers.Add(i);
+            results[i] = new SearchResult(i, rows[i].Title, rows[i].Desc, rows[i].Url);
+        }
+
+        var realUrls = rows.Where(r => r.Real).Select(r => r.Url).ToArray();
+        return Make("search", null, answers.ToArray(), null, null, 1, set.Query, results, realUrls);
     }
 
     // ---------------- files：双扩展名 ----------------
@@ -118,7 +207,7 @@ public sealed class Captcha
             items[i] = new Item(i, cells[i].Name, cells[i].Kind);
         }
 
-        return Save("files", items, answers.ToArray(), null, null, 2);
+        return Make("files", items, answers.ToArray(), null, null, 2);
     }
 
     // ---------------- procs：和基准拼写对不上的 ----------------
@@ -151,7 +240,7 @@ public sealed class Captcha
         }
 
         const string baseline = "svchost.exe · explorer.exe · lsass.exe · services.exe · winlogon.exe · csrss.exe · dwm.exe";
-        return Save("procs", items, answers.ToArray(), baseline, null, 2);
+        return Make("procs", items, answers.ToArray(), baseline, null, 2);
     }
 
     // ---------------- domains：找出真正的官网 ----------------
@@ -187,8 +276,7 @@ public sealed class Captcha
             items[i] = new Item(i, cells[i].Name, "domain");
         }
 
-        // 故意只给品牌中文名、不给正确域名：让用户凭常识判断，而不是抄 baseline
-        return Save("domains", items, answers.ToArray(), set.Brand, null, 1);
+        return Make("domains", items, answers.ToArray(), set.Brand, null, 1);
     }
 
     // ---------------- seq：行为链复现 ----------------
@@ -196,14 +284,17 @@ public sealed class Captcha
     private ChallengeDto Seq()
     {
         var seq = Enumerable.Range(0, 9).OrderBy(_ => Random.Shared.Next()).Take(4).ToArray();
-        return Save("seq", null, seq, null, seq, 4);
+        return Make("seq", null, seq, null, seq, 4);
     }
 
-    private ChallengeDto Save(string mode, Item[]? items, int[] answers, string? baseline, int[]? seq, int need)
+    private ChallengeDto Make(string mode, Item[]? items, int[] answers, string? baseline,
+        int[]? seq, int need, string? query = null, SearchResult[]? results = null, string[]? names = null)
     {
         var id = Hex(16);
-        _challenges[id] = new Challenge(mode, answers, DateTime.UtcNow.AddMinutes(5));
-        return new ChallengeDto(id, mode, items, baseline, seq, need, 300);
+        var resolved = names
+            ?? (items is null ? Array.Empty<string>() : answers.Select(i => items[i].Name).ToArray());
+        _challenges[id] = new Challenge(mode, answers, resolved, DateTime.UtcNow.AddMinutes(5));
+        return new ChallengeDto(id, mode, items, baseline, seq, need, 300, query, results);
     }
 
     private void Sweep()
