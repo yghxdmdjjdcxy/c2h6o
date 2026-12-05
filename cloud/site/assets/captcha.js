@@ -1,35 +1,52 @@
-/* C2H6O 人机验证 —— 隔离区扫描
-   9 个文件里混着 2 个双扩展名的伪装样本（发票.pdf.exe 这种），点掉它们。
-   判定规则是公开常识（最后一段扩展名会不会被系统执行），服务端独立存一份答案再核对，
-   所以前端高亮只是即时反馈，不作数。 */
+/* C2H6O 人机验证 —— 四种题型轮换
+   files   9 个文件里找出双扩展名的伪装样本
+   procs   9 个进程里找出和基准拼写对不上的
+   domains 6 个地址里找出真正的官网
+   seq     看一遍行为链，按顺序点回来
+
+   答案在服务端；files / procs 的判定规则是公开常识，前端只做即时反馈，
+   交卷后服务端独立核对。domains 前端拿不到对错，只能交上去等结果。 */
 (function () {
   if (window.C2H6O && window.C2H6O.captcha) return;
 
   var DANGER = ['exe', 'scr', 'bat', 'vbs', 'ps1', 'js', 'com', 'cmd', 'pif'];
-  var ICON = { doc: '▤', xls: '▦', pdf: '▣', img: '◫', txt: '≡', zip: '⧉', exe: '⚙' };
+  var FILE_ICON = { doc: '▤', xls: '▦', pdf: '▣', img: '◫', txt: '≡', zip: '⧉', exe: '⚙' };
   var CSS_ID = 'c2h6o-captcha-css';
+
+  var COPY = {
+    files:   { title: '隔离区扫描', hint: '9 个文件里混着 2 个伪装的，点掉它们。剩下的别动。' },
+    procs:   { title: '进程对表',   hint: '9 个进程里 2 个和基准拼写对不上，点掉它们。' },
+    domains: { title: '官网甄别',   hint: '下面 6 个地址里只有 1 个是真的，点它。' },
+    seq:     { title: '行为链复现', hint: '看一遍访问顺序，再按同样的顺序点回来。' }
+  };
 
   var css = `
 .cap-mask{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px;
   background:rgba(6,10,18,.66);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
   animation:capFade .18s ease-out}
 @keyframes capFade{from{opacity:0}to{opacity:1}}
-.cap-box{width:min(392px,100%);background:#0d1626;border:1px solid #22314a;border-radius:16px;
-  padding:17px 17px 13px;box-shadow:0 24px 64px rgba(0,0,0,.6);color:#dfe8f6;
+.cap-box{width:min(400px,100%);max-height:92vh;overflow:auto;background:#0d1626;border:1px solid #22314a;
+  border-radius:16px;padding:17px 17px 13px;box-shadow:0 24px 64px rgba(0,0,0,.6);color:#dfe8f6;
   font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 .cap-box.shake{animation:capShake .34s}
 @keyframes capShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}60%{transform:translateX(8px)}}
-.cap-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.cap-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .cap-dot{width:7px;height:7px;border-radius:50%;background:#28c76f;box-shadow:0 0 9px #28c76f;flex:none}
 .cap-title{font-size:14px;font-weight:600;letter-spacing:.01em;flex:1}
 .cap-close{border:0;background:transparent;color:#5f7191;font-size:15px;line-height:1;cursor:pointer;padding:3px}
 .cap-close:hover{color:#9fb0c9}
-.cap-sub{margin:0 0 11px;color:#6b7d99;font-size:11.8px;line-height:1.6}
+.cap-sub{margin:0 0 10px;color:#6b7d99;font-size:11.8px;line-height:1.6}
+.cap-baseline{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;padding:8px 9px;border-radius:9px;
+  background:#0a1220;border:1px solid #1b2941}
+.cap-baseline b{color:#7d90ad;font-size:10.5px;letter-spacing:.06em;margin-right:2px;align-self:center}
+.cap-baseline code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;
+  color:#93a5bd;background:#111c2e;border:1px solid #1f2e45;border-radius:5px;padding:1px 5px}
 .cap-bar{height:2px;border-radius:2px;margin:0 0 11px;background:#16233a;overflow:hidden;position:relative}
 .cap-bar::after{content:"";position:absolute;inset:0;width:38%;border-radius:2px;
   background:linear-gradient(90deg,transparent,#28c76f,transparent);animation:capScan 1s linear infinite}
 @keyframes capScan{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
 .cap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.cap-grid.two{grid-template-columns:repeat(2,1fr)}
 .cap-cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
   aspect-ratio:1/1;background:#111c2e;border:1px solid #21314a;border-radius:11px;cursor:pointer;
   padding:6px 4px 8px;color:#aebdd3;font-family:inherit;overflow:hidden;appearance:none;-webkit-appearance:none;
@@ -40,16 +57,31 @@
 .cap-ico{font-size:19px;line-height:1;color:#7d90ad}
 .cap-name{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;line-height:1.35;
   text-align:center;word-break:break-all;color:#93a5bd}
+.cap-cell.tall{aspect-ratio:auto;min-height:56px;padding:8px 6px}
+.cap-cell.tall .cap-name{font-size:9px}
+.cap-num{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:20px;color:#5f7191;
+  line-height:1;transition:color .12s}
+.cap-cell.sel{border-color:#3f7fd6;background:#16233a;box-shadow:0 0 0 1px rgba(63,127,214,.5)}
+.cap-cell.flash{border-color:#28c76f;background:#12301f;box-shadow:0 0 18px rgba(40,199,111,.45)}
+.cap-cell.flash .cap-num{color:#28c76f}
 .cap-cell.ok{background:#2a2410;border-color:#f5b93d;cursor:default;transform:none}
 .cap-cell.ok .cap-ico{color:#f5b93d}
 .cap-cell.ok .cap-name{color:#e8c877}
+.cap-cell.ok .cap-num{color:#f5b93d}
 .cap-cell.ok::after{content:"已隔离";position:absolute;left:0;right:0;bottom:0;background:rgba(245,185,61,.16);
   font-size:8.5px;letter-spacing:.12em;color:#f5b93d;padding:2px 0;text-align:center}
+.cap-cell.hit::after{content:"正确";position:absolute;left:0;right:0;bottom:0;background:rgba(40,199,111,.15);
+  font-size:8.5px;letter-spacing:.12em;color:#28c76f;padding:2px 0;text-align:center}
+.cap-cell.hit{border-color:#28c76f;background:#0f2a1d}
 .cap-cell.bad{background:#2b1315;border-color:#ef4444;animation:capNo .3s}
 @keyframes capNo{0%,100%{transform:scale(1)}50%{transform:scale(.93)}}
 .cap-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;color:#6b7d99;
   font-size:11.4px;gap:10px}
 .cap-count{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8ea3c0;flex:none}
+.cap-replay{display:none;border:1px solid #24354e;background:#111c2e;color:#8ea3c0;border-radius:7px;
+  font:inherit;font-size:10.5px;padding:2px 8px;cursor:pointer;margin-left:8px}
+.cap-replay:hover{border-color:#3a5a86;color:#c3d2e6}
+.cap-replay.on{display:inline-block}
 .cap-done{grid-column:1/-1;padding:34px 10px;text-align:center;color:#28c76f;font-size:13px;
   font-weight:600;letter-spacing:.02em}
 `;
@@ -69,9 +101,9 @@
     return e;
   }
 
-  function looksBad(name) {
-    var parts = String(name).toLowerCase().split('.');
-    return parts.length >= 3 && DANGER.indexOf(parts[parts.length - 1]) >= 0;
+  function badFile(name) {
+    var p = String(name).toLowerCase().split('.');
+    return p.length >= 3 && DANGER.indexOf(p[p.length - 1]) >= 0;
   }
 
   function run(opts) {
@@ -86,33 +118,43 @@
 
       var head = el('div', 'cap-head');
       head.appendChild(el('span', 'cap-dot'));
-      head.appendChild(el('div', 'cap-title', opts.title || '快速扫描'));
+      var titleEl = el('div', 'cap-title', '安全检测');
+      head.appendChild(titleEl);
       var close = el('button', 'cap-close', '✕');
       close.type = 'button';
       head.appendChild(close);
       box.appendChild(head);
 
-      box.appendChild(el('p', 'cap-sub', opts.hint || '9 个文件里有 2 个是伪装的威胁，点掉它们。'));
+      var sub = el('p', 'cap-sub', opts.hint || '');
+      box.appendChild(sub);
+
+      var baseline = el('div', 'cap-baseline');
+      baseline.style.display = 'none';
+      box.appendChild(baseline);
 
       var bar = el('div', 'cap-bar');
       box.appendChild(bar);
 
       var grid = el('div', 'cap-grid');
-      var i;
-      for (i = 0; i < 9; i++) grid.appendChild(el('div', 'cap-cell ghost'));
+      var k;
+      for (k = 0; k < 9; k++) grid.appendChild(el('div', 'cap-cell ghost'));
       box.appendChild(grid);
 
       var foot = el('div', 'cap-foot');
-      var status = el('span', 'cap-status', '正在接入隔离区…');
+      var status = el('span', 'cap-status', '正在接入…');
+      var replay = el('button', 'cap-replay', '↻ 再看一遍');
+      replay.type = 'button';
       var count = el('span', 'cap-count', '0 / 2');
       foot.appendChild(status);
+      foot.appendChild(replay);
       foot.appendChild(count);
       box.appendChild(foot);
 
       mask.appendChild(box);
       document.body.appendChild(mask);
 
-      var challengeId = null, need = 2, picked = [], busy = false, dead = false;
+      var cur = null, need = 2, picked = [], busy = false, dead = false;
+      var playing = false, seqCells = [];
 
       function teardown() {
         dead = true;
@@ -125,19 +167,25 @@
       document.addEventListener('keydown', onKey);
       close.onclick = function () { teardown(); reject(new Error('cancelled')); };
 
-      function ghosts() {
+      function ghosts(n) {
         grid.innerHTML = '';
-        for (var k = 0; k < 9; k++) grid.appendChild(el('div', 'cap-cell ghost'));
+        for (var i = 0; i < (n || 9); i++) grid.appendChild(el('div', 'cap-cell ghost'));
       }
 
       function load() {
         if (dead) return;
         picked = [];
         busy = true;
-        count.textContent = '0 / ' + need;
-        status.textContent = '正在扫描…';
-        status.classList.remove('cap-done');
-        ghosts();
+        playing = false;
+        seqCells = [];
+        replay.classList.remove('on');
+        count.textContent = '';
+        status.textContent = '正在接入…';
+        titleEl.textContent = '安全检测';
+        sub.textContent = opts.hint || '';
+        baseline.style.display = 'none';
+        grid.className = 'cap-grid';
+        ghosts(9);
         bar.style.display = 'block';
 
         fetch('/captcha/new', {
@@ -149,9 +197,9 @@
         }).then(function (j) {
           if (dead) return;
           if (j.error) throw new Error(j.error);
-          challengeId = j.id;
-          need = j.threats || 2;
-          render(j.items);
+          cur = j;
+          need = j.need || 2;
+          render(j);
         }).catch(function (e) {
           if (dead) return;
           bar.style.display = 'none';
@@ -160,39 +208,196 @@
         });
       }
 
-      function render(items) {
+      function render(j) {
         bar.style.display = 'none';
+        var copy = COPY[j.mode] || COPY.files;
+        titleEl.textContent = copy.title;
+        if (j.mode !== 'procs') sub.textContent = copy.hint;
+
+        if (j.baseline) {
+          baseline.style.display = 'flex';
+          baseline.innerHTML = '';
+          if (j.mode === 'procs') {
+            baseline.appendChild(el('b', null, '基准'));
+            j.baseline.split('·').forEach(function (t) {
+              var c = el('code', null, t.trim());
+              baseline.appendChild(c);
+            });
+            sub.textContent = copy.hint;
+          } else {
+            baseline.appendChild(el('b', null, '品牌'));
+            baseline.appendChild(el('code', null, j.baseline));
+          }
+        }
+
+        if (j.mode === 'files') return renderFiles(j);
+        if (j.mode === 'procs') return renderProcs(j);
+        if (j.mode === 'domains') return renderDomains(j);
+        return renderSeq(j);
+      }
+
+      function cellFor(item, cls, tall) {
+        var c = el('button', 'cap-cell' + (cls ? ' ' + cls : '') + (tall ? ' tall' : ''));
+        c.type = 'button';
+        return c;
+      }
+
+      /* ---- files ---- */
+      function renderFiles(j) {
         grid.innerHTML = '';
-        items.forEach(function (it) {
-          var cell = el('button', 'cap-cell');
-          cell.type = 'button';
-          cell.appendChild(el('span', 'cap-ico', ICON[it.kind] || '▢'));
-          cell.appendChild(el('span', 'cap-name', it.name));
-          cell.onclick = function () { hit(cell, it); };
-          grid.appendChild(cell);
+        j.items.forEach(function (it) {
+          var c = cellFor(it);
+          c.appendChild(el('span', 'cap-ico', FILE_ICON[it.kind] || '▢'));
+          c.appendChild(el('span', 'cap-name', it.name));
+          c.onclick = function () {
+            if (busy || dead || c.classList.contains('ok')) return;
+            if (badFile(it.name)) {
+              c.classList.add('ok');
+              picked.push(it.id);
+              count.textContent = picked.length + ' / ' + need;
+              if (picked.length >= need) submit();
+              else status.textContent = '还有一个';
+            } else {
+              wrong(c, '误报，正常文件别动');
+            }
+          };
+          grid.appendChild(c);
         });
         status.textContent = '找到 ' + need + ' 个会自己跑起来的文件';
+        count.textContent = '0 / ' + need;
         busy = false;
       }
 
-      function hit(cell, it) {
-        if (busy || dead || cell.classList.contains('ok')) return;
+      /* ---- procs ---- */
+      function renderProcs(j) {
+        var base = (j.baseline || '').split('·').map(function (s) { return s.trim(); });
+        grid.innerHTML = '';
+        j.items.forEach(function (it) {
+          var c = cellFor(it);
+          c.appendChild(el('span', 'cap-ico', '▣'));
+          c.appendChild(el('span', 'cap-name', it.name));
+          c.onclick = function () {
+            if (busy || dead || c.classList.contains('ok')) return;
+            if (base.indexOf(it.name) < 0) {
+              c.classList.add('ok');
+              picked.push(it.id);
+              count.textContent = picked.length + ' / ' + need;
+              if (picked.length >= need) submit();
+              else status.textContent = '还有一个对不上';
+            } else {
+              wrong(c, '这个和基准一致，别动它');
+            }
+          };
+          grid.appendChild(c);
+        });
+        status.textContent = '找出 ' + need + ' 个拼写被改过的';
+        count.textContent = '0 / ' + need;
+        busy = false;
+      }
 
-        if (looksBad(it.name)) {
-          cell.classList.add('ok');
-          picked.push(it.id);
-          count.textContent = picked.length + ' / ' + need;
-          if (picked.length >= need) submit();
-          else status.textContent = '还有一个';
-          return;
+      /* ---- domains ---- */
+      function renderDomains(j) {
+        grid.className = 'cap-grid two';
+        grid.innerHTML = '';
+        j.items.forEach(function (it) {
+          var c = cellFor(it, '', true);
+          c.appendChild(el('span', 'cap-ico', '⌘'));
+          c.appendChild(el('span', 'cap-name', it.name));
+          c.onclick = function () {
+            if (busy || dead) return;
+            Array.prototype.forEach.call(grid.children, function (x) { x.classList.remove('sel'); });
+            c.classList.add('sel');
+            picked = [it.id];
+            count.textContent = '1 / 1';
+            submit();
+          };
+          grid.appendChild(c);
+        });
+        status.textContent = '挑出真正的那个';
+        count.textContent = '0 / 1';
+        busy = false;
+      }
+
+      /* ---- seq ---- */
+      function renderSeq(j) {
+        grid.innerHTML = '';
+        seqCells = [];
+        picked = [];
+        for (var i = 0; i < 9; i++) {
+          var c = el('button', 'cap-cell');
+          c.type = 'button';
+          c.appendChild(el('span', 'cap-num', String(i + 1)));
+          (function (idx, cell) {
+            cell.onclick = function () {
+              if (playing || busy || dead) return;
+              if (cell.classList.contains('ok')) return;
+              if (cur.sequence[picked.length] !== idx) {
+                wrong(cell, '顺序不对，再看一遍', true);
+                return;
+              }
+              cell.classList.add('ok');
+              picked.push(idx);
+              count.textContent = picked.length + ' / ' + need;
+              if (picked.length >= need) submit();
+            };
+          })(i, c);
+          seqCells.push(c);
+          grid.appendChild(c);
         }
+        replay.classList.add('on');
+        replay.onclick = function () {
+          if (playing || busy || dead) return;
+          picked = [];
+          seqCells.forEach(function (c) { c.classList.remove('ok'); });
+          count.textContent = '0 / ' + need;
+          play();
+        };
+        status.textContent = '看好了';
+        count.textContent = '0 / ' + need;
+        busy = false;
+        play();
+      }
 
+      function play() {
+        if (!cur || !cur.sequence || playing || dead) return;
+        playing = true;
+        status.textContent = '看好了…';
+        var seq = cur.sequence, i = 0, rounds = 2, total = seq.length * rounds;
+
+        function tick() {
+          if (dead) return;
+          if (i >= total) {
+            playing = false;
+            picked = [];
+            status.textContent = '按刚才的顺序点 1 → ' + need;
+            return;
+          }
+          var idx = seq[i % seq.length];
+          var c = seqCells[idx];
+          if (c) c.classList.add('flash');
+          setTimeout(function () {
+            if (c) c.classList.remove('flash');
+            i++;
+            setTimeout(tick, 130);
+          }, 340);
+        }
+        setTimeout(tick, 380);
+      }
+
+      function wrong(cell, text, replayAfter) {
         busy = true;
         cell.classList.add('bad');
         box.classList.add('shake');
-        status.textContent = '误报，正常文件别动';
+        status.textContent = text;
         setTimeout(function () {
+          if (dead) return;
           box.classList.remove('shake');
+          cell.classList.remove('bad');
+          if (replayAfter) {
+            busy = false;
+            play();
+            return;
+          }
           load();
         }, 900);
       }
@@ -203,14 +408,18 @@
         fetch('/captcha/answer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: challengeId, picks: picked })
+          body: JSON.stringify({ id: cur.id, picks: picked })
         }).then(function (r) {
           return r.json().then(function (j) { return { ok: r.ok, body: j }; });
         }).then(function (res) {
           if (dead) return;
           if (!res.ok) {
             status.textContent = res.body.error || '没过，重新来';
-            setTimeout(load, 900);
+            setTimeout(function () {
+              if (dead) return;
+              box.classList.add('shake');
+              setTimeout(function () { box.classList.remove('shake'); load(); }, 420);
+            }, 320);
             return;
           }
           finish(res.body.ticket);
@@ -223,10 +432,13 @@
 
       function finish(ticket) {
         bar.style.display = 'none';
+        replay.classList.remove('on');
+        baseline.style.display = 'none';
+        grid.className = 'cap-grid';
         grid.innerHTML = '';
-        grid.appendChild(el('div', 'cap-done', '✓ 隔离完成，' + need + ' 个威胁已清除'));
+        grid.appendChild(el('div', 'cap-done', '✓ 检测通过'));
         status.textContent = '验证通过';
-        count.textContent = need + ' / ' + need;
+        count.textContent = '';
         setTimeout(function () {
           teardown();
           resolve(ticket);
