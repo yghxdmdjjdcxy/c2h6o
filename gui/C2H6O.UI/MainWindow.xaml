@@ -301,7 +301,7 @@
                             </Grid>
                             <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="HeroTitle" Text="正在连接策略服务…" FontSize="22" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="HeroSubtitle" Text="读取防护与服务状态" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="HeroSubtitle" Text="读取防护与服务状态" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                     <Border Background="{StaticResource Panel2Brush}" CornerRadius="9" Padding="10,4">
                                         <TextBlock x:Name="HeroEngineText" Text="引擎 —" FontSize="11" Foreground="{StaticResource DimBrush}"/>
@@ -380,7 +380,7 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <ItemsControl x:Name="EventList" ItemTemplate="{StaticResource EventRowTemplate}"/>
-                                    <TextBlock x:Name="EventEmpty" Text="还没有事件。" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+                                    <TextBlock x:Name="EventEmpty" Text="还没有事件。" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="11.5"/>
                                 </StackPanel>
                             </ScrollViewer>
                         </DockPanel>

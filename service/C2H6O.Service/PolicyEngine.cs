@@ -61,6 +61,14 @@ public sealed class PolicyEngine : IDisposable
         DriverClient.Log("policy engine started");
     }
 
+    /// <summary>管道重建：控制台连不上时由宿主每隔几秒重试一次。</summary>
+    public void RestartPipe()
+    {
+        try { _pipe?.Dispose(); } catch (Exception) { }
+        _pipe = new NamedPipeServer(this);
+        _pipe.Start();
+    }
+
     private void StartDiskGuardPoll()
     {
         _ = Task.Run(async () =>

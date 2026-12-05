@@ -40,10 +40,14 @@ public sealed class Storage : IAsyncDisposable
     public Storage(CloudConfig cfg)
     {
         _ds = NpgsqlDataSource.Create(cfg.PgConn);
+        DataDir = cfg.DataDir;
     }
 
     /// <summary>账号层复用同一个连接池，别为了几张表再开一个。</summary>
     internal NpgsqlDataSource Ds => _ds;
+
+    /// <summary>样本与规则落盘根目录（C2H6O_DATA，默认 /data）。</summary>
+    public string DataDir { get; }
 
     public async Task EnsureSchemaAsync()
     {

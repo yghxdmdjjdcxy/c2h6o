@@ -9,7 +9,7 @@ public sealed class NamedPipeServer : IDisposable
 {
     public const string PipeName = @"\\.\pipe\C2H6OControl";
     private readonly PolicyEngine _engine;
-    private readonly CancellationTokenSource _cts = new();
+    private CancellationTokenSource _cts = new();
     private Task? _task;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -26,6 +26,18 @@ public sealed class NamedPipeServer : IDisposable
     {
         DriverClient.Log("control pipe listening");
         _task = Task.Run(() => LoopAsync(_cts.Token));
+    }
+
+    /// <summary>
+    /// 重新监听。LoopAsync 里的异常是异步吞掉的，管道断了外面看不出来，
+    /// 控制台只会一直显示"联系不上策略服务"。这里允许把它重建。
+    /// </summary>
+    public void Restart()
+    {
+        try { _cts.Cancel(); } catch (Exception) { }
+        try { _task?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
+        _cts = new CancellationTokenSource();
+        Start();
     }
 
     private static PipeSecurity CreatePipeSecurity()

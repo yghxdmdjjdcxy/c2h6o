@@ -55,6 +55,7 @@ Source: "stage\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion skipifsour
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "scripts\*.cmd"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "vendor\Sandboxie-Plus-x64-v1.19.1.exe"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "vendor\GPL-3.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion

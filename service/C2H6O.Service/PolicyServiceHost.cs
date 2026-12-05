@@ -25,51 +25,62 @@ public sealed class PolicyServiceHost : ServiceBase
 
     protected override void OnStart(string[] args)
     {
+        DriverClient.Log("C2H6O policy service starting (SCM)");
+
+        // 数据目录是唯一硬依赖：建不出来就真的没法跑，交给 SCM 报错。
         try
         {
             Directory.CreateDirectory(ConfigStore.DataDir);
             Directory.CreateDirectory(PolicyEngine.QuarantineDir);
-            DriverClient.Log("C2H6O policy service starting (SCM)");
-            EnsureFilterLoaded();
-            _config = new ConfigStore();
-            _driver = new DriverClient();
-            _engine = new PolicyEngine(_config, _driver);
-            _engine.Start();
         }
         catch (Exception ex)
         {
-            DriverClient.Log("service start failed: " + ex);
+            DriverClient.Log("data dir unavailable, service cannot run: " + ex);
             throw;
+        }
+
+        _config = new ConfigStore();
+        _driver = new DriverClient();
+        _engine = new PolicyEngine(_config, _driver);
+
+        // 引擎里任何一层挂掉（管道、ETW、守卫）都不该把整个服务拽成 STOPPED ——
+        // SCM 里只剩一个"已停止"，用户在控制台只看到"联系不上"，没人查得下去。
+        // 这里降级：服务保持 RUNNING，原因写进 service.log，控制台负责把它读出来。
+        try
+        {
+            _engine.Start();
+            DriverClient.Log("policy engine started");
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log("engine start failed (service stays RUNNING, degraded): " + ex);
+            StartPipeRetry();
         }
     }
 
-    private static void EnsureFilterLoaded()
+    /// <summary>
+    /// 管道没起来时后台重试。用户看到的"联系不上策略服务"绝大多数是这一层没通，
+    /// 而它往往是一次瞬时失败（上个实例还没退干净、实例数瞬间打满）。
+    /// </summary>
+    private void StartPipeRetry()
     {
-        try
+        _ = Task.Run(async () =>
         {
-            string fltmc = Path.Combine(Environment.SystemDirectory, "fltmc.exe");
-            using var p = Process.Start(new ProcessStartInfo
+            for (int i = 1; i <= 24; i++)
             {
-                FileName = fltmc,
-                Arguments = "load C2H6O",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
-            if (p == null)
-            {
-                DriverClient.Log("fltmc load: could not start fltmc.exe");
-                return;
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                try
+                {
+                    _engine?.RestartPipe();
+                    DriverClient.Log($"control pipe retry #{i}: ok");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    DriverClient.Log($"control pipe retry #{i} failed: {ex.Message}");
+                }
             }
-            p.WaitForExit(10000);
-            string output = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
-            DriverClient.Log($"fltmc load C2H6O exit={p.ExitCode} output={output}");
-        }
-        catch (Exception ex)
-        {
-            DriverClient.Log("fltmc load C2H6O failed: " + ex.Message);
-        }
+        });
     }
 
     protected override void OnStop()

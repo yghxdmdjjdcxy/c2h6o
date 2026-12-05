@@ -8,6 +8,7 @@ namespace C2H6O.Cloud;
 public sealed record AdminRegisterReq(string Email, string Username, string Password, string? Ticket);
 public sealed record AdminLoginReq(string Email, string Password);
 public sealed record AdminVerdictReq(string Verdict);
+public sealed record RejectReq(string? Reason);
 
 /// <summary>
 /// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
@@ -24,11 +25,65 @@ public sealed class AdminApi
 
     private readonly NpgsqlDataSource _ds;
     private readonly IMailer _mail;
+    private readonly string _dataDir;
 
     public AdminApi(Storage storage, IMailer mail)
     {
         _ds = storage.Ds;
         _mail = mail;
+        _dataDir = storage.DataDir;
+
+        var root = Environment.GetEnvironmentVariable("C2H6O_VAULT");
+        VaultRoot = string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(storage.DataDir, "vault")
+            : root;
+
+        foreach (var lv in new[] { "malicious", "suspicious", "clean" })
+            Directory.CreateDirectory(Path.Combine(VaultRoot, lv));
+    }
+
+    /// <summary>云病毒库根目录。挂到 Cloudrive / rclone / S3 挂载点时改 C2H6O_VAULT 即可。</summary>
+    public string VaultRoot { get; }
+
+    /// <summary>样本原文件路径：/data/samples/&lt;sha前两位&gt;/&lt;sha&gt;.bin</summary>
+    private string? SamplePath(string sha)
+    {
+        if (sha.Length < 3) return null;
+        var p = Path.Combine(_dataDir, "samples", sha[..2], sha + ".bin");
+        return File.Exists(p) ? p : null;
+    }
+
+    /// <summary>把一个等级的样本同步成 symlink 视图，返回链接总数。</summary>
+    private async Task<int> SyncVaultAsync(string level)
+    {
+        var dir = Path.Combine(VaultRoot, level);
+        Directory.CreateDirectory(dir);
+
+        var shas = new List<string>();
+        await using (var cmd = _ds.CreateCommand(
+            "select sha256 from samples where verdict = $1 order by last_seen desc limit 20000"))
+        {
+            cmd.Parameters.AddWithValue(level);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync()) shas.Add(rd.GetString(0));
+        }
+
+        foreach (var sha in shas)
+        {
+            var link = Path.Combine(dir, sha + ".bin");
+            try
+            {
+                if (File.Exists(link) || new FileInfo(link).LinkTarget is not null) continue;
+                var src = SamplePath(sha);
+                if (src is null) continue;
+                File.CreateSymbolicLink(link, src);
+            }
+            catch (Exception)
+            {
+                // 单个链接失败不影响整体
+            }
+        }
+        return shas.Count;
     }
 
     public async Task EnsureSchemaAsync()
@@ -44,9 +99,12 @@ public sealed class AdminApi
                 created_at  timestamptz not null default now(),
                 approved_at timestamptz,
                 approved_by text,
-                last_login_at timestamptz
+                last_login_at timestamptz,
+                reject_reason text
             );
             create unique index if not exists admins_email_idx on admins (lower(email));
+            alter table admins add column if not exists reject_reason text;
+            alter table admins add column if not exists last_login_at timestamptz;
 
             create table if not exists admin_sessions (
                 sid        char(64)    primary key,
@@ -202,9 +260,11 @@ public sealed class AdminApi
                     {
                         try
                         {
-                            await self._mail.SendAsync(to, $"[C2H6O] 新的管理员申请：{user}",
-                                $"<p>邮箱：{email}</p><p>用户名：{user}</p><p>到 <a href=\"https://c2h6o-antivirus.ccwu.cc/admin\">/admin</a> 审核。</p>",
-                                $"新管理员申请 {user} <{email}>，请到 /admin 审核。");
+                            var (mh, mt) = MailTemplates.AdminApply(
+                                email, user,
+                                DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd HH:mm"),
+                                ctx.Connection.RemoteIpAddress?.ToString() ?? "未知");
+                            await self._mail.SendAsync(to, $"[C2H6O] 新的管理员申请：{user}", mh, mt);
                         }
                         catch (Exception)
                         {
@@ -329,14 +389,13 @@ public sealed class AdminApi
 
             try
             {
-                await self._mail.SendAsync(email, "[C2H6O] 管理员申请已通过",
-                    "<p>你的管理员申请已通过，可以登录 <a href=\"https://c2h6o-antivirus.ccwu.cc/admin\">/admin</a> 了。</p>",
-                    "你的管理员申请已通过，登录 https://c2h6o-antivirus.ccwu.cc/admin");
+                var (ah, at) = MailTemplates.AdminApproved(email, user ?? email);
+                await self._mail.SendAsync(email, "[C2H6O] 管理员申请已通过", ah, at);
             }
             catch (Exception) { }
 
             await self.AuditAsync(me.Id, "approve", email, ctx.Connection.RemoteIpAddress?.ToString());
-            return Results.Json(new { ok = true, email, username = user });
+            return Results.Json(new { ok = true, email, username = user ?? email });
         });
 
         app.MapPost("/admin/api/reject/{id:guid}", async (Guid id, HttpContext ctx) =>
@@ -344,13 +403,138 @@ public sealed class AdminApi
             var me = await self.SessionAdminAsync(ctx);
             if (me is null || me.Role != "super") return Results.Json(new { error = "没权限" }, statusCode: 403);
 
+            string? reason = null;
+            try
+            {
+                if (ctx.Request.ContentLength is > 0)
+                {
+                    var body = await System.Text.Json.JsonSerializer.DeserializeAsync<RejectReq>(
+                        ctx.Request.Body, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    reason = body?.Reason;
+                }
+            }
+            catch (Exception) { }
+
             await using var cmd = self._ds.CreateCommand(
-                "update admins set status = 'rejected', approved_by = $2 where id = $1 and status = 'pending'");
+                """
+                update admins set status = 'rejected', approved_by = $2, reject_reason = $3
+                 where id = $1 and status = 'pending'
+                returning email, username
+                """);
             cmd.Parameters.AddWithValue(id);
             cmd.Parameters.AddWithValue(me.Email);
-            var n = await cmd.ExecuteNonQueryAsync();
-            await self.AuditAsync(me.Id, "reject", id.ToString(), ctx.Connection.RemoteIpAddress?.ToString());
-            return Results.Json(new { ok = n > 0 });
+            cmd.Parameters.AddWithValue((object?)reason ?? DBNull.Value);
+
+            string? mailTo = null, mailUser = null;
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                if (await rd.ReadAsync())
+                {
+                    mailTo = rd.GetString(0);
+                    mailUser = rd.GetString(1);
+                }
+            }
+
+            await self.AuditAsync(me.Id, "reject", $"{mailTo ?? id.ToString()} {reason}".Trim(),
+                                  ctx.Connection.RemoteIpAddress?.ToString());
+
+            if (mailTo is not null)
+            {
+                try
+                {
+                    var (rh, rt) = MailTemplates.AdminRejected(mailTo, mailUser ?? mailTo, reason ?? "");
+                    await self._mail.SendAsync(mailTo, "[C2H6O] 管理员申请未通过", rh, rt);
+                }
+                catch (Exception) { }
+            }
+
+            return Results.Json(new { ok = mailTo is not null });
+        });
+
+
+        // ---- 云病毒库（只读）
+        // 不复制文件：samples 里每个样本只落一份盘，按 sha 前两位分目录。
+        // 库里按危险等级建 symlink 视图，既满足"每个等级一个库"，
+        // 又不会把同一个样本存三份。外部同步工具（rclone / 挂载盘）也能直接读这个目录。
+
+        app.MapGet("/admin/api/vault", async (string? level, string? q, int? limit, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var lv = string.IsNullOrWhiteSpace(level) ? "malicious" : level.Trim().ToLowerInvariant();
+            if (lv is not ("malicious" or "suspicious" or "clean" or "all"))
+                return Results.Json(new { error = "level 只能是 malicious / suspicious / clean / all" }, statusCode: 400);
+
+            var take = Math.Clamp(limit ?? 60, 1, 500);
+            var kw = (q ?? "").Trim();
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select sha256, name, size, verdict, score, tier, source,
+                       first_seen, last_seen, sandbox_status
+                  from samples
+                 where ($1 = 'all' or verdict = $1)
+                   and ($2 = '' or sha256 like $2 || '%' or coalesce(name,'') ilike '%' || $2 || '%')
+                 order by last_seen desc
+                 limit $3
+                """);
+            cmd.Parameters.AddWithValue(lv);
+            cmd.Parameters.AddWithValue(kw);
+            cmd.Parameters.AddWithValue(take);
+
+            var rows = new List<object>();
+            var missing = 0;
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
+                {
+                    var sha = rd.GetString(0);
+                    var src = self.SamplePath(sha);
+                    var exists = src is not null && File.Exists(src);
+                    if (!exists) missing++;
+                    rows.Add(new
+                    {
+                        sha256 = sha,
+                        name = rd.IsDBNull(1) ? null : rd.GetString(1),
+                        size = rd.GetInt64(2),
+                        verdict = rd.IsDBNull(3) ? "unknown" : rd.GetString(3),
+                        score = rd.IsDBNull(4) ? (int?)null : rd.GetInt32(4),
+                        tier = rd.IsDBNull(5) ? null : rd.GetString(5),
+                        source = rd.IsDBNull(6) ? null : rd.GetString(6),
+                        firstSeen = rd.GetDateTime(7).ToString("MM-dd HH:mm"),
+                        lastSeen = rd.GetDateTime(8).ToString("MM-dd HH:mm"),
+                        sandbox = rd.IsDBNull(9) ? null : rd.GetString(9),
+                        stored = exists,
+                    });
+                }
+            }
+
+            return Results.Json(new
+            {
+                ok = true,
+                level = lv,
+                root = self.VaultRoot,
+                items = rows,
+                missing,
+            });
+        });
+
+        // 把某个等级的样本同步成 symlink 视图（幂等，重复调用无副作用）
+        app.MapPost("/admin/api/vault/sync", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var report = new Dictionary<string, int>();
+            foreach (var lv in new[] { "malicious", "suspicious", "clean" })
+                report[lv] = await self.SyncVaultAsync(lv);
+
+            await self.AuditAsync(me.Id, "vault-sync",
+                string.Join(", ", report.Select(kv => $"{kv.Key}={kv.Value}")),
+                ctx.Connection.RemoteIpAddress?.ToString());
+
+            return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
         });
 
         // ---- 概览

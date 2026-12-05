@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C2H6O · 执行门禁与端点安全</title>
-<meta name="description" content="C2H6O 是 Windows 端点安全产品：内核级执行门禁、YARA 规则、PE 模型、云端哈希库、静态分析与沙箱复核共同判定，规则包签名更新。">
+<meta name="description" content="C2H6O 是 Windows 端点安全产品：用户态执行门禁、YARA 规则、PE 模型、云端哈希库、静态分析与沙箱复核共同判定，规则包签名更新。">
 <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
@@ -60,7 +60,7 @@
           <div class="pane">
             <div class="status-card">
               <div class="shield">✓</div>
-              <div style="flex:1"><h3>设备已受保护</h3><p>驱动在线 · 规则 2026.11.28 · 云端可达</p></div>
+              <div style="flex:1"><h3>设备已受保护</h3><p>服务在线 · 规则 2026.11.28 · 云端可达</p></div>
               <span class="chip clean">实时</span>
             </div>
             <div class="events">
@@ -88,10 +88,10 @@
     <div class="tag-row"><span class="chip">可审计</span><span class="chip">可回滚</span><span class="chip">断网不变脸</span></div>
   </div>
   <div class="grid g4">
-    <div class="card"><div class="ico">◈</div><h3>内核门禁</h3><p>minifilter 在进程创建回调里拿到路径与哈希，先挂起再判定。不是事后扫描，是不给启动。</p><div class="meta">FLTMGR · 进程回调</div></div>
+    <div class="card"><div class="ico">◈</div><h3>执行门禁</h3><p>进程创建、脚本解释器启动、临时目录落盘三路同时盯着；路径与哈希先判定再放行。纯用户态，不装内核驱动，没有蓝屏风险。</p><div class="meta">ETW · 目录监听 · 进程守卫</div></div>
     <div class="card"><div class="ico">⌁</div><h3>多源证据</h3><p>YARA 规则、PE 模型分、结构特征、云端哈希库各自打分；互相矛盾时交沙箱，而不是硬判。</p><div class="meta">YARA · 轻量模型 · 云查</div></div>
     <div class="card"><div class="ico">⛨</div><h3>签名规则包</h3><p>规则清单用 ECDSA P-256 签名，客户端本地验签通过才替换；验签失败一律拒绝更新。</p><div class="meta">manifest.json.sig</div></div>
-    <div class="card"><div class="ico">↺</div><h3>能回滚</h3><p>隔离区保留原文件与路径，可一键恢复；驱动策略也有回退通道。先保可用性，再谈强度。</p><div class="meta">quarantine · rollback</div></div>
+    <div class="card"><div class="ico">↺</div><h3>能回滚</h3><p>隔离区保留原文件与路径，可一键恢复；策略变更也有回退通道。先保可用性，再谈强度。</p><div class="meta">quarantine · rollback</div></div>
   </div>
 </div></section>
 
@@ -107,7 +107,7 @@
   <div class="grid g3">
     <div class="card"><h3>进程执行</h3><p>拦截可疑链式启动与注入；命中策略时挂起进程等待判定，超时按预设动作处理。</p></div>
     <div class="card"><h3>文件写入</h3><p>落盘前扫描，命中即隔离；隔离区记录原始路径、哈希与判定理由。</p></div>
-    <div class="card"><h3>驱动加载</h3><p>阻止未签名或已拉黑的驱动绕过安全控制，驱动自身也在保护范围内。</p></div>
+    <div class="card"><h3>驱动滥用</h3><p>盯 BYOVD：有漏洞签名的驱动被拿来关防护、改回调时，记录并阻断加载。</p></div>
     <div class="card"><h3>脚本与命令行</h3><p>编码 PowerShell、下载执行链、勒索文本模式，规则命中带严重级别。</p></div>
     <div class="card"><h3>持久化</h3><p>启动项与注册表异常改动进入事件流，可追溯到具体进程。</p></div>
     <div class="card"><h3>云端协同</h3><p>已知样本直接给结论；没见过的样本上传后现场做静态解剖，给出 PE 结构、导入能力、IOC 与行为画像，而不是一句"未收录"。</p></div>
@@ -211,8 +211,8 @@
     <table>
       <tbody>
         <tr><td style="width:190px">支持系统</td><td>Windows 10（20H1 及以上）/ Windows 11 · 64 位</td></tr>
-        <tr><td>权限要求</td><td>本地管理员（安装并加载 minifilter 驱动需要）</td></tr>
-        <tr><td>组件</td><td>内核驱动（C++）· 策略服务（.NET 8）· 控制台（WPF）</td></tr>
+        <tr><td>权限要求</td><td>本地管理员（注册系统服务需要）</td></tr>
+        <tr><td>组件</td><td>策略服务（.NET 8）· 控制台（WPF）· 云端沙箱（Windows Server）</td></tr>
         <tr><td>规则格式</td><td>YARA 子集（规则 / 哈希 / PE 策略三类签名包）</td></tr>
         <tr><td>云端接口</td><td>哈希查询 · 样本上传 · 静态分析报告 · 规则清单与分片（Bearer 令牌）</td></tr>
         <tr><td>更新机制</td><td>manifest 验签通过后替换；失败保留旧规则并记录事件</td></tr>
@@ -226,7 +226,7 @@
     <div>
       <div class="eyebrow">DOWNLOAD</div>
       <h2>装上，然后忘掉它</h2>
-      <p>安装包走 Inno Setup，卸载会一并移除驱动与服务。首次安装需重启以加载过滤驱动。</p>
+      <p>安装包走 Inno Setup，卸载会一并移除服务与程序目录。纯用户态运行，装完即用，不需要重启。</p>
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       <a class="btn primary" href="/download.html">下载正式版</a>
@@ -255,7 +255,7 @@
     <div><h4>开发</h4><a href="/docs.html">云查 API</a><a href="/docs.html#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
     <div><h4>服务</h4><a href="/healthz">服务状态</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
   </div>
-  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:c2h60@cn.mt">来信 c2h60@cn.mt</a><span class="mono">rules 2026.11.28 · cloud online</span></div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:c2h6o@v.cd">来信 c2h6o@v.cd</a><span class="mono">rules 2026.11.28 · cloud online</span></div>
 </div></footer>
 <script src="/assets/status.js" defer></script>
 </body></html>

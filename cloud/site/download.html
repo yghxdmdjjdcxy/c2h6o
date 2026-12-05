@@ -23,7 +23,7 @@
 <div class="wrap" style="padding-top:64px">
   <div class="eyebrow">DOWNLOAD</div>
   <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">下载与安装</h1>
-  <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">一个安装包，包含驱动、策略服务与控制台。卸载时会一并移除驱动，不会留在系统里。</p>
+  <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">一个安装包，包含策略服务与控制台，纯用户态运行。卸载时一并移除服务与程序目录，不会留在系统里。</p>
 </div>
 
 <section class="pad"><div class="wrap">
@@ -61,9 +61,9 @@ certutil -hashfile C2H6O-Online-0.5.4.exe SHA256</pre>
   <div class="eyebrow">INSTALL</div>
   <h2 style="margin-top:10px">安装步骤</h2>
   <div class="grid g3" style="margin-top:24px">
-    <div class="card"><h3>① 退出旧版本</h3><p>如果装过旧版，先在控制台里退出，再从"应用和功能"卸载，避免驱动被占用。</p></div>
-    <div class="card"><h3>② 以管理员运行</h3><p>安装器需要加载 minifilter 驱动，必须以管理员身份启动；安装完成后建议重启一次。</p></div>
-    <div class="card"><h3>③ 确认驱动在线</h3><p>打开控制台，状态卡应显示"设备已受保护"。若显示"驱动离线"，看事件里的加载错误码。</p></div>
+    <div class="card"><h3>① 退出旧版本</h3><p>如果装过旧版，先在控制台里退出，再从"应用和功能"卸载，避免文件被占用。</p></div>
+    <div class="card"><h3>② 以管理员运行</h3><p>安装器要注册系统服务，必须以管理员身份启动。装完服务自动起，不必重启。</p></div>
+    <div class="card"><h3>③ 确认服务在线</h3><p>打开控制台，状态卡应显示"设备已受保护"。若显示"联系不上策略服务"，点标题下方的诊断信息看服务状态与日志。</p></div>
   </div>
   <div class="card" style="margin-top:20px">
     <h3>首次配置（可选）</h3>
@@ -74,10 +74,10 @@ certutil -hashfile C2H6O-Online-0.5.4.exe SHA256</pre>
 <section class="pad"><div class="wrap">
   <div class="eyebrow">UNINSTALL</div>
   <h2 style="margin-top:10px">卸载与残留</h2>
-  <p style="color:var(--muted);max-width:720px;margin-top:12px">卸载器会停止服务、卸载驱动、删除程序目录；隔离区文件与日志默认保留在 <code class="inline">C:\C2H6O\data</code>，需要手动清理。驱动卸载后建议重启，确保过滤框架里没有悬挂实例。</p>
+  <p style="color:var(--muted);max-width:720px;margin-top:12px">卸载器会停止服务、删除程序目录；隔离区文件与日志默认保留在 <code class="inline">C:\C2H6O\data</code>，需要手动清理。服务删除后如果报"标记为删除"，重启一次再装即可。</p>
 </div></section>
 
-<footer><div class="wrap"><div class="foot-note" style="border-top:0"><a href="mailto:c2h60@cn.mt">来信 c2h60@cn.mt</a><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
+<footer><div class="wrap"><div class="foot-note" style="border-top:0"><a href="mailto:c2h6o@v.cd">来信 c2h6o@v.cd</a><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
 <script src="/assets/status.js" defer></script>
 <script src="/assets/captcha.js?v=9"></script>
 <script>

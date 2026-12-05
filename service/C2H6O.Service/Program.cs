@@ -13,13 +13,28 @@ internal static class Program
         bool forceConsole = args.Any(a => string.Equals(a, "--console", StringComparison.OrdinalIgnoreCase));
         bool serviceMode = forceService || (!Environment.UserInteractive && !forceConsole);
 
-        using var mutex = new Mutex(true, @"Global\C2H6O.Policy", out bool created);
+        // Local\ 而不是 Global\：服务只在自己的会话里需要单实例，
+        // Global 名字在旧进程还没退干净时会一直占着，SCM 的重启策略全部撞死在
+        // Exit(1) 上 —— 控制台于是永远显示"联系不上策略服务"。
+        var mutex = new Mutex(true, @"Local\C2H6O.Policy", out bool created);
+        if (!created)
+        {
+            try
+            {
+                created = mutex.WaitOne(TimeSpan.FromSeconds(5));
+            }
+            catch (AbandonedMutexException)
+            {
+                created = true;
+            }
+        }
         if (!created)
         {
             DriverClient.Log("another policy service instance is already running");
             if (serviceMode) Environment.Exit(1);
             return;
         }
+        using var guard = mutex;
 
         if (serviceMode)
         {

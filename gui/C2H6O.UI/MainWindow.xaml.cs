@@ -71,8 +71,10 @@ public partial class MainWindow : Window
 
     private void ApplyOffline()
     {
+        var diag = ServiceDiagnostics.Collect();
+
         HeroTitle.Text = "联系不上策略服务";
-        HeroSubtitle.Text = "没有状态可读，防护处于 fail-open：拦不住，也不记录。";
+        HeroSubtitle.Text = diag.Summary + "\n没有状态可读，防护处于 fail-open：拦不住，也不记录。";
         HeroShield.Fill = Bad();
         HeroEngineText.Text = "引擎 未运行";
         HeroServiceText.Text = "服务 离线";
@@ -89,7 +91,7 @@ public partial class MainWindow : Window
         EngineChipText.Text = "未运行";
         EngineChipText.Foreground = Dim();
         EngineChip.Background = Panel2();
-        EventEmpty.Text = "策略服务未连接，读不到事件。";
+        EventEmpty.Text = "策略服务未连接，读不到事件。\n\n—— 诊断 ——\n" + diag.Detail;
         EventEmpty.Visibility = Visibility.Visible;
         ScanPhaseText.Text = "策略服务未连接";
         SetRing(0);

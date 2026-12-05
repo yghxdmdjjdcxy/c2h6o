@@ -31,7 +31,7 @@
     <div>
       <div class="eyebrow">01 · EXECUTION GATE</div>
       <h2 style="margin-top:10px">进程执行门禁</h2>
-      <p style="color:var(--muted);margin-top:12px">驱动在进程创建回调里拿到映像路径，先算哈希、查策略，命中可疑则挂起线程等待服务端判定，超时按配置动作处理（默认放行并记录）。</p>
+      <p style="color:var(--muted);margin-top:12px">服务订阅进程创建事件，拿到映像路径与哈希后先查策略；命中可疑就把进程挂起等云端结论，超时按配置动作处理（默认放行并记录）。全程用户态，不碰内核。</p>
       <div class="bullets">
         <div class="bullet"><span class="b"></span><p><b>挂起而不是杀进程</b>：给判定留出时间窗，避免"先杀了再说"造成的不可恢复。</p></div>
         <div class="bullet"><span class="b"></span><p><b>链式启动看父进程</b>：Office 拉 cmd、浏览器拉 Powershell 这类链，父进程信息参与打分。</p></div>
@@ -99,7 +99,7 @@ verdict: malicious · 证据链闭合</pre>
   <h2 style="margin-top:10px">出错时怎么退</h2>
   <div class="grid g3" style="margin-top:24px">
     <div class="card"><h3>云端不通</h3><p>按"无意见"处理，本地判定不变；连续失败只记日志，不降级防护、不弹窗骚扰。</p></div>
-    <div class="card"><h3>驱动异常</h3><p>服务降级为纯用户态监控，控制台显示"驱动离线"，同时保留事件采集。</p></div>
+    <div class="card"><h3>服务异常</h3><p>策略服务掉线时控制台直接显示离线，防护按 fail-open 记录不拦截，不会静默失效。</p></div>
     <div class="card"><h3>判定错了</h3><p>隔离区可恢复原文件；策略支持回退到上一版；误报哈希可加入良好缓存。</p></div>
   </div>
 </div></section>

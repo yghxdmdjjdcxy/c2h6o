@@ -131,8 +131,9 @@
       <div class="field"><label>用户名</label><input id="r-name" type="text" placeholder="2~24 个字符"></div>
       <div class="field"><label>密码</label><input id="r-pw" type="password" autocomplete="new-password" placeholder="至少 10 位"></div>
       <button id="btn-reg" class="pri" type="button">提交申请</button>
-      <div class="hint" style="margin-top:12px;border:0;background:transparent;padding:0">
-        第一个管理员（18088255969@163.com）注册即生效；其他人提交后要等主管理员审核，通过会发邮件。
+      <div class="hint" style="margin-top:14px;border:0;background:transparent;padding:0;line-height:1.75">
+        提交后需要由现有管理员审核，通过会发邮件通知你。<br>
+        审核期间无法登录，也不会获得任何数据权限。
       </div>
     </div>
 
@@ -149,6 +150,7 @@
     <nav>
       <a href="#overview" data-view="overview" class="on">概览</a>
       <a href="#samples" data-view="samples">样本</a>
+      <a href="#vault" data-view="vault">云病毒库</a>
       <a href="#pending" data-view="pending">管理员审核</a>
       <a href="#accounts" data-view="accounts">账号</a>
       <a href="#orders" data-view="orders">订单</a>
@@ -182,8 +184,29 @@
         <div class="hd">
           <h2>样本库</h2>
           <input id="q-sample" placeholder="SHA 前缀或文件名，回车搜索">
+          <button id="to-vault" type="button"
+                  style="padding:7px 13px;font-size:12.5px;background:#eff4ff;color:#1d4ed8;font-weight:600;white-space:nowrap">云病毒库 →</button>
         </div>
         <div id="tb-samples"></div>
+      </div>
+    </section>
+
+    <section id="v-vault" style="display:none">
+      <div class="panel">
+        <div class="hd">
+          <h2>云病毒库 · 只读</h2>
+          <div id="vault-tabs" style="display:flex;gap:4px;background:#f1f3f6;padding:3px;border-radius:8px">
+            <button data-lv="malicious" class="vtab on" type="button">恶意</button>
+            <button data-lv="suspicious" class="vtab" type="button">可疑</button>
+            <button data-lv="clean" class="vtab" type="button">干净</button>
+            <button data-lv="all" class="vtab" type="button">全部</button>
+          </div>
+          <input id="q-vault" placeholder="SHA 前缀或文件名，回车">
+          <button id="vault-sync" type="button"
+                  style="padding:7px 12px;font-size:12.5px;background:#f1f3f6;color:#374151;white-space:nowrap">同步索引</button>
+        </div>
+        <div id="tb-vault"></div>
+        <div class="hint" id="vault-hint">按危险等级分目录存放，只读浏览，不提供下载。</div>
       </div>
     </section>
 
@@ -328,12 +351,13 @@
     document.querySelectorAll('nav a').forEach(function (a) {
       a.className = a.dataset.view === view ? 'on' : '';
     });
-    ['overview', 'samples', 'pending', 'accounts', 'orders'].forEach(function (v) {
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
       overview: ['概览', '全站数据一眼看完'],
       samples: ['样本', '搜索、改判定、删除'],
+      vault: ['云病毒库', '按危险等级归档的只读样本库'],
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
@@ -342,6 +366,7 @@
     $('view-sub').textContent = T[1];
     if (view === 'overview') loadOverview();
     if (view === 'samples') loadSamples();
+    if (view === 'vault') loadVault();
     if (view === 'pending') loadPending();
     if (view === 'accounts') loadAccounts();
     if (view === 'orders') loadOrders();
@@ -387,6 +412,75 @@
     });
   }
 
+  // ---------------- 云病毒库
+
+  var vaultLevel = 'malicious';
+
+  document.querySelectorAll('#vault-tabs .vtab').forEach(function (b) {
+    b.onclick = function () {
+      vaultLevel = b.dataset.lv;
+      document.querySelectorAll('#vault-tabs .vtab').forEach(function (x) {
+        x.className = x.dataset.lv === vaultLevel ? 'vtab on' : 'vtab';
+        x.style.background = x.dataset.lv === vaultLevel ? '#fff' : 'transparent';
+        x.style.color = x.dataset.lv === vaultLevel ? '#111827' : '#6b7280';
+        x.style.fontWeight = x.dataset.lv === vaultLevel ? '600' : '400';
+        x.style.boxShadow = x.dataset.lv === vaultLevel ? '0 1px 2px rgba(16,24,40,.08)' : 'none';
+      });
+      loadVault();
+    };
+  });
+  // 初始态
+  document.querySelectorAll('#vault-tabs .vtab').forEach(function (x) {
+    var on = x.dataset.lv === vaultLevel;
+    x.style.background = on ? '#fff' : 'transparent';
+    x.style.color = on ? '#111827' : '#6b7280';
+    x.style.fontWeight = on ? '600' : '400';
+    x.style.borderRadius = '7px';
+    x.style.padding = '6px 11px';
+    x.style.fontSize = '12.5px';
+    x.style.boxShadow = on ? '0 1px 2px rgba(16,24,40,.08)' : 'none';
+  });
+
+  function loadVault() {
+    var q = ($('q-vault').value || '').trim();
+    api('/admin/api/vault?level=' + vaultLevel + '&limit=120&q=' + encodeURIComponent(q)).then(function (j) {
+      $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，只读，不提供下载。'
+        + (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '');
+      if (!j.items.length) {
+        $('tb-vault').innerHTML = '<div class="empty">这一档还没有样本</div>';
+        return;
+      }
+      var h = '<table><thead><tr><th>文件</th><th>判定</th><th>分</th><th>大小</th><th>首见</th><th>最近</th><th>存储</th></tr></thead><tbody>';
+      j.items.forEach(function (v) {
+        h += '<tr>'
+          + '<td><div class="name" title="' + esc(v.name || v.sha256) + '">' + esc(v.name || '（未命名）') + '</div>'
+          + '<div class="mono">' + esc(v.sha256.slice(0, 18)) + '…</div></td>'
+          + '<td>' + tag(v.verdict) + '</td>'
+          + '<td class="mono">' + (v.score == null ? '—' : v.score) + '</td>'
+          + '<td class="mono">' + bytes(v.size) + '</td>'
+          + '<td class="mono">' + esc(v.firstSeen) + '</td>'
+          + '<td class="mono">' + esc(v.lastSeen) + '</td>'
+          + '<td>' + (v.stored ? '<span class="tag clean">在库</span>' : '<span class="tag gray">缺文件</span>') + '</td>'
+          + '</tr>';
+      });
+      $('tb-vault').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) {
+      $('tb-vault').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+
+  $('q-vault').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadVault(); });
+  $('vault-sync').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = '同步中…';
+    api('/admin/api/vault/sync', { method: 'POST' }).then(function (j) {
+      var n = Object.keys(j.linked).map(function (k) { return k + ' ' + j.linked[k]; }).join(' / ');
+      alert('索引已刷新：' + n);
+      loadVault();
+    }).catch(function (e) { alert(e.message); })
+      .finally(function () { b.disabled = false; b.textContent = '同步索引'; });
+  };
+  $('to-vault').onclick = function () { show('vault'); };
+
   function bindSampleActions() {
     $('tb-samples').querySelectorAll('button[data-v]').forEach(function (b) {
       b.onclick = function () {
@@ -426,8 +520,10 @@
       });
       $('tb-pending').querySelectorAll('button[data-no]').forEach(function (b) {
         b.onclick = function () {
-          if (!confirm('拒绝这个申请？')) return;
-          api('/admin/api/reject/' + b.dataset.no, { method: 'POST' }).then(loadPending);
+          var reason = prompt('拒绝原因（会写进邮件发给对方，留空也行）', '');
+          if (reason === null) return;
+          api('/admin/api/reject/' + b.dataset.no,
+              { method: 'POST', body: { reason: reason } }).then(loadPending);
         };
       });
     });
