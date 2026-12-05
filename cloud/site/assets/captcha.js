@@ -18,7 +18,8 @@
     files:   { title: '隔离区扫描', hint: '9 个文件里混着 2 个伪装的，点掉它们。剩下的别动。' },
     procs:   { title: '进程对表',   hint: '9 个进程里 2 个和基准拼写对不上，点掉它们。' },
     domains: { title: '域名甄别',   hint: '下面 6 个地址里只有 1 个是真的，点它。' },
-    seq:     { title: '行为链复现', hint: '看一遍访问顺序，再按同样的顺序点回来。' }
+    seq:     { title: '行为链复现', hint: '看一遍访问顺序，再按同样的顺序点回来。' },
+    image:   { title: '数字验证',   hint: '这台设备的行为有点可疑，读完图里的 4 位数字点进去。' }
   };
 
   var css = `
@@ -101,6 +102,12 @@
 .cap-go{background:#2932e1;color:#fff;border:0;border-radius:3px;font-size:10px;padding:5px 9px;
   white-space:nowrap;cursor:default}
 .cap-hits{padding:5px 11px 9px}
+.cap-imgbox{box-sizing:border-box;width:368px;max-width:calc(100vw - 32px);margin:0 auto;padding:14px;border-radius:12px;background:#fff;border:1px solid #e2e8f2}
+.cap-img{display:block;width:auto;max-width:100%;height:auto;margin:0 auto 14px;border-radius:8px;border:1px solid #dbe2ee}
+.cap-pad{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.cap-key{font:600 15px/1 ui-monospace,Consolas,monospace;padding:11px 0;border:1px solid #d5dceb;border-radius:9px;background:#fff;color:#1c2a3a;cursor:pointer;transition:.12s}
+.cap-key:hover{border-color:#1f5fd0;color:#1f5fd0;background:#f5f9ff}
+.cap-key.tap{background:#e8f0ff;border-color:#1f5fd0}
 .cap-hit{display:block;width:100%;box-sizing:border-box;text-align:left;border:1px solid transparent;
   border-radius:7px;padding:6px 8px;background:none;cursor:pointer;font-family:inherit;color:inherit;
   transition:background .13s,border-color .13s}
@@ -215,6 +222,8 @@
         baseline.style.display = 'none';
         var oldWin = box.querySelector('.cap-win');
         if (oldWin) oldWin.parentNode.removeChild(oldWin);
+        var oldImg = box.querySelector('.cap-imgbox');
+        if (oldImg) oldImg.parentNode.removeChild(oldImg);
         grid.style.display = '';
         grid.classList.remove('playing');
         grid.className = 'cap-grid';
@@ -264,6 +273,7 @@
           }
         }
 
+        if (j.mode === 'image') return renderImage(j);
         if (j.mode === 'search') return renderSearch(j);
         if (j.mode === 'files') return renderFiles(j);
         if (j.mode === 'procs') return renderProcs(j);
@@ -354,6 +364,40 @@
       }
 
       /* ---- search：仿百度搜索结果，点出真官网 ---- */
+      function renderImage(j) {
+        grid.style.display = 'none';
+        var wrap = el('div', 'cap-imgbox');
+        var im = el('img', 'cap-img');
+        im.src = j.img;
+        im.alt = '验证码';
+        wrap.appendChild(im);
+        picked = [];
+        var pad = el('div', 'cap-pad');
+        for (var i = 0; i < 10; i++) {
+          (function (n) {
+            var b = el('button', 'cap-key');
+            b.type = 'button';
+            b.textContent = String(n);
+            b.onclick = function () {
+              if (busy || dead || picked.length >= need) return;
+              picked.push(n);
+              b.classList.add('tap');
+              setTimeout(function () { b.classList.remove('tap'); }, 130);
+              count.textContent = picked.length + ' / ' + need;
+              if (picked.length >= need) submit();
+            };
+            pad.appendChild(b);
+          })(i);
+        }
+        wrap.appendChild(pad);
+        var old = box.querySelector('.cap-imgbox');
+        if (old) old.parentNode.removeChild(old);
+        box.insertBefore(wrap, grid);
+        status.textContent = '照图输入 4 位数字';
+        count.textContent = '0 / ' + need;
+        busy = false;
+      }
+
       function renderSearch(j) {
         grid.style.display = 'none';
         grid.innerHTML = '';

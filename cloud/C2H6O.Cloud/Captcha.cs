@@ -28,7 +28,8 @@ public sealed class Captcha
         int Seconds,
         string? Query = null,
         SearchResult[]? Results = null,
-        PowDto? Pow = null);
+        PowDto? Pow = null,
+        string? Img = null);
     /// <summary>工作量证明：客户端从 seed 起串行做 rounds 次 SHA-256，交卷时把终值带回来。</summary>
     public sealed record PowDto(string Seed, int Rounds);
     public sealed record Verdict(bool Ok, string? Ticket, string? Error, bool Blocked = false);
@@ -52,9 +53,13 @@ public sealed class Captcha
     private const long RiskAvgMs = 2500;
     private const long RiskJitterMs = 900;
 
+    /// <summary>可疑度门槛：答错 +1、提交过快 +2、PoW 失败 +2，攒到 4 就上传统验证。</summary>
+    private const int SuspectAt = 4;
+
     private sealed class IpStat
     {
         public int Attempts;
+        public int Suspicion;
         public int Passes;
         public long TotalMs;
         public long MinMs = long.MaxValue;
@@ -66,9 +71,18 @@ public sealed class Captcha
 
     public Captcha(ILogger<Captcha> log) => _log = log;
 
-    public ChallengeDto New()
+    public ChallengeDto New(string? ip = null)
     {
         Sweep();
+
+        // 可疑度攒够了就不再出趣味题，直接上传统数字验证
+        var key = ip?.Trim();
+        if (key is not null && _ipStats.TryGetValue(key, out var sus) && sus.Suspicion >= SuspectAt)
+        {
+            lock (sus) sus.Suspicion -= SuspectAt;
+            _log.LogInformation("IP {Ip} 可疑度触发传统验证", key);
+            return Image();
+        }
         // search 权重高一些：它最贴近"下软件被山寨站坑"的真实经验，也最好懂
         return Random.Shared.Next(8) switch
         {
@@ -112,13 +126,14 @@ public sealed class Captcha
         if (elapsed < MinAnswerMs)
         {
             _log.LogInformation("提交过快 {Ms}ms（{Mode}）判失败 ip={Ip}", elapsed, ch.Mode, key ?? "?");
+            Suspect(stat, 2);
             return new Verdict(false, null, "点得太快了，重新来一次");
         }
 
-        var picked = (picks ?? Array.Empty<int>()).Where(i => i is >= 0 and < 9).ToArray();
+        var picked = (picks ?? Array.Empty<int>()).Where(i => i is >= 0 and < 10).ToArray();
 
         bool ok;
-        if (ch.Mode == "seq")
+        if (ch.Mode is "seq" or "image")
             ok = picked.Length == ch.Answers.Length && picked.SequenceEqual(ch.Answers);
         else
             ok = picked.Length == ch.Answers.Length &&
@@ -141,6 +156,7 @@ public sealed class Captcha
         if (!VerifyProof(ch, proof))
         {
             _log.LogInformation("PoW 校验未通过（{Mode}）ip={Ip}", ch.Mode, key ?? "?");
+            Suspect(stat, 2);
             return new Verdict(false, null, "浏览器校验没通过，重新来一次");
         }
 
@@ -149,6 +165,12 @@ public sealed class Captcha
         var ticket = Hex(24);
         _tickets[ticket] = new Ticket(DateTime.UtcNow.AddMinutes(5));
         return new Verdict(true, ticket, null);
+    }
+
+    private static void Suspect(IpStat? stat, int weight)
+    {
+        if (stat is null) return;
+        lock (stat) stat.Suspicion += weight;
     }
 
     private static byte[] Chain(byte[] seed, int rounds)
@@ -201,6 +223,17 @@ public sealed class Captcha
         if (string.IsNullOrWhiteSpace(ticket)) return false;
         if (!_tickets.TryRemove(ticket.Trim(), out var t)) return false;
         return t.Expires >= DateTime.UtcNow;
+    }
+
+    // ---------------- image：传统数字验证码（可疑时兜底） ----------------
+
+    private ChallengeDto Image()
+    {
+        var digits = new int[4];
+        for (var i = 0; i < 4; i++) digits[i] = Random.Shared.Next(10);
+        var bmp = Digits.Render(digits);
+        return Make("image", null, digits, null, null, 4,
+            img: "data:image/bmp;base64," + Convert.ToBase64String(bmp));
     }
 
     // ---------------- search：从山寨下载站里点出真官网 ----------------
@@ -397,7 +430,8 @@ public sealed class Captcha
     }
 
     private ChallengeDto Make(string mode, Item[]? items, int[] answers, string? baseline,
-        int[]? seq, int need, string? query = null, SearchResult[]? results = null, string[]? names = null)
+        int[]? seq, int need, string? query = null, SearchResult[]? results = null,
+        string[]? names = null, string? img = null)
     {
         var id = Hex(16);
         var resolved = names
@@ -406,7 +440,7 @@ public sealed class Captcha
         var seed = Hex(32);
         _challenges[id] = new Challenge(mode, answers, resolved, seed, PowRounds, now, now.AddMinutes(5));
         return new ChallengeDto(id, mode, items, baseline, seq, need, 300, query, results,
-            new PowDto(seed, PowRounds));
+            new PowDto(seed, PowRounds), img);
     }
 
     private void Sweep()

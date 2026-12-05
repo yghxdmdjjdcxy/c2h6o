@@ -51,7 +51,7 @@ public static class CaptchaApi
                 return Results.Json(new { error = "这个网络环境暂时不能验证，换网络或过几小时再试" }, statusCode: 429);
             if (!RateLimit("cap:" + ip, 40, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "验证码取太多次了，等一分钟再试" }, statusCode: 429);
-            return Results.Ok(cap.New());
+            return Results.Ok(cap.New(ip));
         });
 
         // ---- 交卷：对了给一张通行证 ----
