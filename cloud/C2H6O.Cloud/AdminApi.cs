@@ -577,51 +577,326 @@ public sealed class AdminApi
 
         // ---- 样本
 
-        app.MapGet("/admin/api/samples", async (string? q, int? limit, HttpContext ctx) =>
+        // ---- 样本列表：搜索 + 判定筛选 + 分数下限 + 折叠噪音 + 分页
+        // ---- 概览：KPI（含较昨日）
+        app.MapGet("/admin/api/overview/kpi", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select
+                  (select count(*) from samples) total,
+                  (select count(*) from samples where first_seen >= current_date) today,
+                  (select count(*) from samples where first_seen >= current_date - interval '1 day'
+                     and first_seen < current_date) yesterday,
+                  (select count(*) from samples where verdict = 'malicious') mal,
+                  (select count(*) from samples where verdict = 'malicious'
+                     and first_seen >= current_date) mal_today,
+                  (select count(*) from samples where verdict = 'malicious'
+                     and first_seen >= current_date - interval '1 day'
+                     and first_seen < current_date) mal_yesterday,
+                  (select count(*) from samples where sandbox_status = 'running') busy,
+                  (select count(*) from accounts) acc,
+                  (select count(*) from orders) ord,
+                  (select coalesce(sum(fen), 0) from orders where paid_at is not null) rev,
+                  (select count(*) from admins where status = 'pending') pend
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            await rd.ReadAsync();
+
+            return Results.Json(new
+            {
+                ok = true,
+                total = rd.GetInt64(0),
+                today = rd.GetInt64(1),
+                yesterday = rd.GetInt64(2),
+                malicious = rd.GetInt64(3),
+                maliciousToday = rd.GetInt64(4),
+                maliciousYesterday = rd.GetInt64(5),
+                sandboxBusy = rd.GetInt64(6),
+                accounts = rd.GetInt64(7),
+                orders = rd.GetInt64(8),
+                revenueCents = rd.GetInt64(9),
+                pendingAdmins = rd.GetInt64(10),
+            });
+        });
+
+        // ---- 概览：按天的提交 & 恶意趋势
+        app.MapGet("/admin/api/overview/trend", async (int? days, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var n = Math.Clamp(days ?? 7, 2, 30);
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select d::date,
+                       (select count(*) from samples where first_seen >= d and first_seen < d + interval '1 day'),
+                       (select count(*) from samples where verdict = 'malicious'
+                          and first_seen >= d and first_seen < d + interval '1 day')
+                  from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+                 order by 1
+                """);
+            cmd.Parameters.AddWithValue(n);
+
+            var labels = new List<string>();
+            var submits = new List<long>();
+            var mals = new List<long>();
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
+                {
+                    labels.Add(rd.GetDateTime(0).ToString("MM-dd"));
+                    submits.Add(rd.GetInt64(1));
+                    mals.Add(rd.GetInt64(2));
+                }
+            }
+            return Results.Json(new { ok = true, labels, submits, malicious = mals });
+        });
+
+        // ---- 概览：判定分布
+        app.MapGet("/admin/api/overview/verdicts", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                "select coalesce(verdict, 'unknown') v, count(*) n from samples group by 1");
+            var list = new List<object>();
+            long total = 0;
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
+                {
+                    var n = rd.GetInt64(1);
+                    total += n;
+                    list.Add(new { verdict = rd.GetString(0), count = n });
+                }
+            }
+            return Results.Json(new { ok = true, total, items = list });
+        });
+
+        // ---- 概览：最新恶意
+        app.MapGet("/admin/api/overview/latest-malicious", async (int? limit, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var take = Math.Clamp(limit ?? 10, 1, 50);
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select sha256, name, score, size, last_seen, sandbox_status
+                  from samples where verdict = 'malicious'
+                 order by last_seen desc limit $1
+                """);
+            cmd.Parameters.AddWithValue(take);
+
+            var rows = new List<object>();
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
+                    rows.Add(new
+                    {
+                        sha256 = rd.GetString(0),
+                        name = rd.IsDBNull(1) ? null : rd.GetString(1),
+                        score = rd.IsDBNull(2) ? (int?)null : rd.GetInt32(2),
+                        size = rd.GetInt64(3),
+                        lastSeen = rd.GetDateTime(4).ToString("MM-dd HH:mm"),
+                        sandbox = rd.IsDBNull(5) ? null : rd.GetString(5),
+                    });
+            }
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        // ---- 概览：待办
+        app.MapGet("/admin/api/overview/todos", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select
+                  (select count(*) from admins where status = 'pending') pending_admins,
+                  (select count(*) from samples where sandbox_status in ('fail', 'error')) sandbox_failed,
+                  (select count(*) from samples where verdict = 'malicious'
+                     and first_seen >= current_date) mal_today,
+                  (select count(*) from orders where paid_at is null) pending_orders
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            await rd.ReadAsync();
+
+            var pend = rd.GetInt64(0);
+            var failed = rd.GetInt64(1);
+            var malToday = rd.GetInt64(2);
+            var pendOrders = rd.GetInt64(3);
+
+            var items = new List<object>();
+            if (pend > 0) items.Add(new { kind = "admins", text = $"有 {pend} 个管理员申请待审核", count = pend, view = "pending" });
+            if (failed > 0) items.Add(new { kind = "sandbox", text = $"有 {failed} 个沙箱任务失败", count = failed, view = "samples" });
+            if (malToday > 0) items.Add(new { kind = "malicious", text = $"今天新增 {malToday} 个恶意样本", count = malToday, view = "samples" });
+            if (pendOrders > 0) items.Add(new { kind = "orders", text = $"有 {pendOrders} 笔订单未支付", count = pendOrders, view = "orders" });
+
+            return Results.Json(new { ok = true, items });
+        });
+
+        // ---- 概览：最近动态
+        app.MapGet("/admin/api/overview/activity", async (int? limit, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var take = Math.Clamp(limit ?? 20, 5, 50);
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select * from (
+                  select 'sample' as kind,
+                         coalesce(name, sha256) as subject,
+                         coalesce(verdict, 'unknown') as detail,
+                         coalesce(score, 0) as score,
+                         last_seen as at
+                    from samples
+                   order by last_seen desc limit $1
+                ) s
+                union all
+                select * from (
+                  select 'order' as kind, id as subject, coalesce(plan, '') as detail,
+                         fen as score, created_at as at
+                    from orders order by created_at desc limit 5
+                ) o
+                order by at desc limit $1
+                """);
+            cmd.Parameters.AddWithValue(take);
+
+            var rows = new List<object>();
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
+                    rows.Add(new
+                    {
+                        kind = rd.GetString(0),
+                        subject = rd.GetString(1),
+                        detail = rd.IsDBNull(2) ? null : rd.GetString(2),
+                        score = rd.GetInt32(3),
+                        at = rd.GetDateTime(4).ToString("MM-dd HH:mm"),
+                    });
+            }
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        app.MapGet("/admin/api/samples", async (
+            string? q, string? verdict, int? minScore, bool? hideSkipped,
+            int? offset, int? limit, HttpContext ctx) =>
         {
             var me = await self.SessionAdminAsync(ctx);
             if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
 
             var take = Math.Clamp(limit ?? 50, 1, 200);
+            var skip = Math.Max(offset ?? 0, 0);
             var kw = (q ?? "").Trim().ToLowerInvariant();
+            var lv = string.IsNullOrWhiteSpace(verdict) ? "all" : verdict.Trim().ToLowerInvariant();
+            if (lv is not ("all" or "malicious" or "suspicious" or "clean" or "unknown"))
+                return Results.Json(new { error = "verdict 取值不对" }, statusCode: 400);
 
-            await using var cmd = kw.Length == 0
-                ? self._ds.CreateCommand(
-                    """
-                    select sha256, name, verdict, tier, score, size, status, sandbox_status, last_seen
-                      from samples order by last_seen desc limit $1
-                    """)
-                : self._ds.CreateCommand(
-                    """
-                    select sha256, name, verdict, tier, score, size, status, sandbox_status, last_seen
-                      from samples
-                     where sha256 like $1 or lower(coalesce(name, '')) like $1
-                     order by last_seen desc limit $2
-                    """);
-            if (kw.Length == 0)
-                cmd.Parameters.AddWithValue(take);
-            else
-            {
-                cmd.Parameters.AddWithValue($"{kw}%");
-                cmd.Parameters.AddWithValue(take);
-            }
+            var floor = Math.Clamp(minScore ?? 0, 0, 100);
+            var hide = hideSkipped ?? true;
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select sha256, name, verdict, tier, score, size, status, sandbox_status,
+                       first_seen, last_seen, source,
+                       count(*) over() as total
+                  from samples
+                 where ($1 = '' or sha256 like $1 || '%' or lower(coalesce(name, '')) like '%' || $1 || '%')
+                   and ($2 = 'all' or coalesce(verdict, 'unknown') = $2)
+                   and ($3 = 0 or coalesce(score, 0) >= $3)
+                   and (not $4 or not (coalesce(verdict, '') = 'clean' and coalesce(sandbox_status, '') = 'skip'))
+                 order by
+                   case coalesce(verdict, 'unknown')
+                     when 'malicious' then 0 when 'suspicious' then 1 when 'unknown' then 2 else 3 end,
+                   coalesce(score, 0) desc,
+                   last_seen desc
+                 offset $5 limit $6
+                """);
+            cmd.Parameters.AddWithValue(kw);
+            cmd.Parameters.AddWithValue(lv);
+            cmd.Parameters.AddWithValue(floor);
+            cmd.Parameters.AddWithValue(hide);
+            cmd.Parameters.AddWithValue(skip);
+            cmd.Parameters.AddWithValue(take);
 
             var rows = new List<object>();
-            await using var rd = await cmd.ExecuteReaderAsync();
-            while (await rd.ReadAsync())
-                rows.Add(new
+            long total = 0;
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                while (await rd.ReadAsync())
                 {
-                    sha256 = rd.GetString(0),
-                    name = rd.IsDBNull(1) ? null : rd.GetString(1),
-                    verdict = rd.IsDBNull(2) ? null : rd.GetString(2),
-                    tier = rd.IsDBNull(3) ? null : rd.GetString(3),
-                    score = rd.IsDBNull(4) ? (int?)null : rd.GetInt32(4),
-                    size = rd.GetInt64(5),
-                    status = rd.IsDBNull(6) ? null : rd.GetString(6),
-                    sandbox = rd.IsDBNull(7) ? null : rd.GetString(7),
-                    lastSeen = rd.GetDateTime(8).ToString("MM-dd HH:mm"),
-                });
-            return Results.Json(new { ok = true, items = rows });
+                    total = rd.GetInt64(11);
+                    rows.Add(new
+                    {
+                        sha256 = rd.GetString(0),
+                        name = rd.IsDBNull(1) ? null : rd.GetString(1),
+                        verdict = rd.IsDBNull(2) ? null : rd.GetString(2),
+                        tier = rd.IsDBNull(3) ? null : rd.GetString(3),
+                        score = rd.IsDBNull(4) ? (int?)null : rd.GetInt32(4),
+                        size = rd.GetInt64(5),
+                        status = rd.IsDBNull(6) ? null : rd.GetString(6),
+                        sandbox = rd.IsDBNull(7) ? null : rd.GetString(7),
+                        firstSeen = rd.GetDateTime(8).ToString("yyyy-MM-dd HH:mm"),
+                        lastSeen = rd.GetDateTime(9).ToString("yyyy-MM-dd HH:mm"),
+                        source = rd.IsDBNull(10) ? null : rd.GetString(10),
+                    });
+                }
+            }
+
+            // 各档数量，给顶部 Tab 用（不受当前筛选影响）
+            var counts = new Dictionary<string, long>();
+            await using (var c2 = self._ds.CreateCommand(
+                "select coalesce(verdict, 'unknown') v, count(*) n from samples group by 1"))
+            {
+                await using var rd = await c2.ExecuteReaderAsync();
+                while (await rd.ReadAsync()) counts[rd.GetString(0)] = rd.GetInt64(1);
+            }
+
+            return Results.Json(new { ok = true, items = rows, total, offset = skip, counts });
+        });
+
+        // ---- 单样本详情（抽屉用）
+        app.MapGet("/admin/api/samples/{sha}", async (string sha, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select sha256, name, verdict, tier, score, size, status, sandbox_status,
+                       first_seen, last_seen, source, report, sandbox_report
+                  from samples where sha256 = $1
+                """);
+            cmd.Parameters.AddWithValue(sha);
+
+            await using var rd = await cmd.ExecuteReaderAsync();
+            if (!await rd.ReadAsync()) return Results.Json(new { error = "没这个样本" }, statusCode: 404);
+
+            return Results.Json(new
+            {
+                ok = true,
+                sha256 = rd.GetString(0),
+                name = rd.IsDBNull(1) ? null : rd.GetString(1),
+                verdict = rd.IsDBNull(2) ? null : rd.GetString(2),
+                tier = rd.IsDBNull(3) ? null : rd.GetString(3),
+                score = rd.IsDBNull(4) ? (int?)null : rd.GetInt32(4),
+                size = rd.GetInt64(5),
+                status = rd.IsDBNull(6) ? null : rd.GetString(6),
+                sandbox = rd.IsDBNull(7) ? null : rd.GetString(7),
+                firstSeen = rd.GetDateTime(8).ToString("yyyy-MM-dd HH:mm"),
+                lastSeen = rd.GetDateTime(9).ToString("yyyy-MM-dd HH:mm"),
+                source = rd.IsDBNull(10) ? null : rd.GetString(10),
+                report = rd.IsDBNull(11) ? null : rd.GetString(11),
+                sandboxReport = rd.IsDBNull(12) ? null : rd.GetString(12),
+            });
         });
 
         app.MapPost("/admin/api/samples/{sha}/verdict", async (string sha, AdminVerdictReq req, HttpContext ctx) =>
