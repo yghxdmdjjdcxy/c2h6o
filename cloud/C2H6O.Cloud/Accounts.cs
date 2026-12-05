@@ -258,6 +258,24 @@ public sealed class Accounts
         return v is Guid g ? g : null;
     }
 
+    /// <summary>只看令牌有效不消费：用于渲染重置页，真正改密码时才消费。</summary>
+    public async Task<Guid?> PeekEmailTokenAsync(string token, string kind)
+    {
+        if (token.Length != 64 || !token.All(Uri.IsHexDigit)) return null;
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select account_id from email_tokens
+            where token = $1 and kind = $2 and used_at is null and expires_at > now()
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = token });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = kind });
+
+        var v = await cmd.ExecuteScalarAsync();
+        return v is Guid g ? g : null;
+    }
+
     // ---------------- 会话 ----------------
 
     public async Task<string> CreateSessionAsync(Guid accountId, string? ip, string? ua, TimeSpan ttl)

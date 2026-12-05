@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -342,6 +343,81 @@ public static class AccountApi
             ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
             return Results.Ok(new { ok = true, message = "密码已更新，所有登录状态都失效了，请重新登录" });
         });
+
+        // ---- 忘记密码：发重置链接 ----
+        app.MapPost("/account/forgot", async (LoginReq req, Accounts acc, IMailer mail, CloudConfig cfg, HttpContext ctx) =>
+        {
+            if (!RateLimit("forgot:" + ClientIp(ctx), 5, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "申请太频繁了，歇一会儿再试" }, statusCode: 429);
+
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            if (!IsEmail(email))
+                return Results.Json(new { error = "邮箱格式看着不太对" }, statusCode: 400);
+            if (!RateLimit("forgot:" + email, 2, TimeSpan.FromHours(1)))
+                return Results.Json(new { error = "这个邮箱刚申请过，过一小时再来" }, statusCode: 429);
+
+            // 不管号在不在，响应都一样，免得被拿来枚举用户
+            var generic = new { ok = true, message = "如果这个邮箱注册过，重置链接已经发出，去收件箱和垃圾箱看看" };
+            var row = await acc.GetByEmailAsync(email);
+            if (row is null || row.Status != "active") return Results.Ok(generic);
+
+            var token = await acc.IssueEmailTokenAsync(row.Id, "reset", TimeSpan.FromMinutes(60));
+            var link = $"{cfg.PublicUrl}/account/reset?token={token}";
+            var (html, text) = MailTemplates.Reset(link, email, 60);
+
+            try
+            {
+                await mail.SendAsync(email, "重置你的 C2H6O 开放平台密码", html, text);
+            }
+            catch (Exception ex)
+            {
+                // 发信失败也只记日志：回 502 等于告诉别人这个邮箱存在
+                app.Logger.LogError(ex, "发重置邮件失败 {Email}", email);
+                return Results.Ok(generic);
+            }
+
+            if (!mail.Configured)
+                return Results.Ok(new { ok = true, mailConfigured = false, devResetUrl = link });
+            return Results.Ok(generic);
+        });
+
+        // ---- 重置页（邮件点进来的落地页）----
+        app.MapGet("/account/reset", async (string? token, Accounts acc) =>
+        {
+            var t = (token ?? "").Trim().ToLowerInvariant();
+            var id = string.IsNullOrWhiteSpace(t) ? null : await acc.PeekEmailTokenAsync(t, "reset");
+            if (id is null)
+                return Results.Content(Page("链接失效", "这个重置链接过期了，或者已经被用过一次。回开放平台重新申请一封就行。", false),
+                    "text/html; charset=utf-8", Encoding.UTF8, 400);
+            return Results.Content(ResetPage(t, null), "text/html; charset=utf-8", Encoding.UTF8);
+        });
+
+        // ---- 提交新密码（原生表单，不走 JSON）----
+        app.MapPost("/account/reset", async (HttpContext ctx, Accounts acc) =>
+        {
+            IFormCollection form;
+            try { form = await ctx.Request.ReadFormAsync(); }
+            catch { return Results.Content(Page("提交失败", "表单没读到，回开放平台重来一次。", false), "text/html; charset=utf-8", Encoding.UTF8, 400); }
+
+            var t = form["token"].ToString().Trim().ToLowerInvariant();
+            var pw = form["password"].ToString();
+            var pw2 = form["confirm"].ToString();
+
+            if (pw.Length is < 10 or > 128)
+                return Results.Content(ResetPage(t, "密码至少 10 位"), "text/html; charset=utf-8", Encoding.UTF8, 400);
+            if (pw != pw2)
+                return Results.Content(ResetPage(t, "两次输入的密码不一样"), "text/html; charset=utf-8", Encoding.UTF8, 400);
+
+            var id = await acc.ConsumeEmailTokenAsync(t, "reset");
+            if (id is null)
+                return Results.Content(Page("链接失效", "这个重置链接过期了，或者已经被用过一次。回开放平台重新申请一封就行。", false),
+                    "text/html; charset=utf-8", Encoding.UTF8, 400);
+
+            await acc.ChangePasswordAsync(id.Value, Accounts.HashPassword(pw));
+            ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+            return Results.Content(Page("密码已经换好了", "用新密码登录就行，之前所有设备上的登录状态都已经失效。", true),
+                "text/html; charset=utf-8", Encoding.UTF8);
+        });
     }
 
     private static async Task<Accounts.AccountRow?> CurrentAccount(Accounts acc, HttpContext ctx)
@@ -373,4 +449,42 @@ public static class AccountApi
           <a href="/open.html">回到开放平台</a>
         </div>
         """;
+
+    /// <summary>邮件里点进来的重置表单页。token 放 hidden，提交时才真正消费。</summary>
+    private static string ResetPage(string token, string? error)
+    {
+        var err = error is null ? "" : $"<div class=\"err\">{WebUtility.HtmlEncode(error)}</div>";
+        return $$"""
+        <!doctype html><meta charset="utf-8">
+        <title>重置密码 · C2H6O</title>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;
+               font:15.5px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;color:#0f1729}
+          .box{background:#fff;border:1px solid #e4e9f2;border-radius:16px;padding:32px 30px;width:min(420px,92vw);
+               box-shadow:0 1px 2px rgba(16,24,40,.04),0 10px 28px rgba(16,24,40,.07)}
+          h2{margin:0 0 6px;font-size:19px;letter-spacing:-.01em}
+          p{margin:0 0 22px;color:#56637a;font-size:13.5px;line-height:1.7}
+          label{display:block;font-size:12.5px;font-weight:600;color:#475467;margin:0 0 6px}
+          input{width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid #d5dce8;border-radius:10px;
+                font-size:14.5px;font-family:inherit;background:#fbfcfe;margin-bottom:16px}
+          input:focus{outline:none;border-color:#1f6feb;background:#fff;box-shadow:0 0 0 3px rgba(31,111,235,.12)}
+          button{width:100%;padding:12px;border:0;border-radius:10px;background:#1f6feb;color:#fff;
+                 font-size:14.5px;font-weight:600;font-family:inherit;cursor:pointer}
+          .err{background:#fef3f2;color:#b42318;border:1px solid #fecdca;border-radius:9px;padding:9px 12px;
+               font-size:13px;margin:0 0 16px}
+        </style>
+        <form class="box" method="post" action="/account/reset">
+          <h2>设置新密码</h2>
+          <p>设完之后，其它设备上的登录状态会全部失效。</p>
+          {{err}}
+          <input type="hidden" name="token" value="{{token}}">
+          <label for="pw">新密码</label>
+          <input id="pw" name="password" type="password" autocomplete="new-password" placeholder="至少 10 位" required minlength="10">
+          <label for="pw2">再输一次</label>
+          <input id="pw2" name="confirm" type="password" autocomplete="new-password" placeholder="跟上面一致" required minlength="10">
+          <button type="submit">改密码</button>
+        </form>
+        """;
+    }
 }

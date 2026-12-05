@@ -62,7 +62,7 @@ public sealed class SmtpMailer : IMailer
         await client.SendAsync(msg);
         await client.DisconnectAsync(true);
 
-        _log.LogInformation("验证邮件已发往 {To}", to);
+        _log.LogInformation("邮件已发往 {To}：{Subject}", to, subject);
     }
 }
 
@@ -102,6 +102,27 @@ public static class MailTemplates
             </p>
             """);
         var text = $"验证你的邮箱\n\n{email} 正在注册 C2H6O 开放平台。\n点开链接完成验证（{hours} 小时内有效）：\n{link}\n";
+        return (html, text);
+    }
+
+    public static (string Html, string Text) Reset(string link, string email, int minutes)
+    {
+        var html = string.Format(Shell, $"""
+            <h2 style="margin:0 0 12px;font-size:20px;color:#0f1729;letter-spacing:-.01em">重置密码</h2>
+            <p style="margin:0 0 22px;color:#56637a;font-size:14.5px;line-height:1.75">
+              有人（希望是你）申请重置 <b style="color:#0f1729">{WebUtility.HtmlEncode(email)}</b> 的密码。
+              点下面的按钮设置新密码，设完所有已登录的设备都会被登出。
+            </p>
+            <a href="{link}" style="display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;
+               font-size:14px;font-weight:600;padding:12px 26px;border-radius:10px">设置新密码</a>
+            <p style="margin:22px 0 0;color:#8a97ac;font-size:12.5px;line-height:1.7">
+              链接 {minutes} 分钟内有效，只能用一次。<br>
+              不是你操作的就别管它，密码不会变。<br><br>
+              按钮点不动就把这个地址复制到浏览器：<br>
+              <span style="color:#175cd3;word-break:break-all">{link}</span>
+            </p>
+            """);
+        var text = $"重置 C2H6O 开放平台密码\n\n{email} 申请了重置密码。\n点开链接设置新密码（{minutes} 分钟内有效，只能用一次）：\n{link}\n\n不是你操作的就忽略。\n";
         return (html, text);
     }
 }

@@ -193,7 +193,8 @@ pre .s{color:#8fce9a}
         </div>
         <button class="btn pri block" type="submit" id="btn-login">登录</button>
         <div class="msg" id="msg-login"></div>
-        <div style="margin-top:12px;text-align:center">
+        <div style="margin-top:12px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+          <a href="#" id="link-forgot" style="font-size:12.2px;color:var(--dim)">忘记密码？</a>
           <a href="#" id="link-resend" style="font-size:12.2px;color:var(--dim)">没收到验证邮件？重发一封</a>
         </div>
       </form>
@@ -214,6 +215,19 @@ pre .s{color:#8fce9a}
         </div>
         <button class="btn pri block" type="submit" id="btn-reg">注册</button>
         <div class="msg" id="msg-reg"></div>
+      </form>
+
+      <form id="form-forgot" style="display:none">
+        <div class="field">
+          <label for="f-email">注册邮箱</label>
+          <input id="f-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          <div class="hint">发一封重置链接，1 小时内有效，只能用一次。</div>
+        </div>
+        <button class="btn pri block" type="submit" id="btn-forgot">发送重置链接</button>
+        <div class="msg" id="msg-forgot"></div>
+        <div style="margin-top:12px;text-align:center">
+          <a href="#" id="link-back-login" style="font-size:12.2px;color:var(--dim)">← 返回登录</a>
+        </div>
       </form>
 
       <div class="auth-foot">
@@ -414,16 +428,47 @@ pre .s{color:#8fce9a}
 
   /* ---------- 登录 / 注册 ---------- */
   function authTab(w) {
-    var login = w === 'login';
-    $('tab-login').className = login ? 'on' : '';
-    $('tab-reg').className = login ? '' : 'on';
-    $('form-login').style.display = login ? '' : 'none';
-    $('form-reg').style.display = login ? 'none' : '';
-    $('auth-title').textContent = login ? '登录开放平台' : '创建账号';
-    $('auth-sub').textContent = login ? '管理你的 API Key，查看调用量与日志。' : '填个邮箱，验证完就能建 Key 调接口。';
+    var mode = w || 'login';
+    $('tab-login').className = mode === 'login' ? 'on' : '';
+    $('tab-reg').className = mode === 'reg' ? 'on' : '';
+    $('form-login').style.display = mode === 'login' ? '' : 'none';
+    $('form-reg').style.display = mode === 'reg' ? '' : 'none';
+    $('form-forgot').style.display = mode === 'forgot' ? '' : 'none';
+    document.querySelector('#auth .tabs').style.display = mode === 'forgot' ? 'none' : '';
+    $('auth-title').textContent = mode === 'login' ? '登录开放平台' : mode === 'reg' ? '创建账号' : '找回密码';
+    $('auth-sub').textContent = mode === 'login'
+      ? '管理你的 API Key，查看调用量与日志。'
+      : mode === 'reg'
+        ? '填个邮箱，验证完就能建 Key 调接口。'
+        : '输入注册邮箱，给你发一封重置链接。';
   }
   $('tab-login').onclick = function () { authTab('login'); };
   $('tab-reg').onclick = function () { authTab('reg'); };
+
+  $('link-forgot').onclick = function (e) {
+    e.preventDefault();
+    $('f-email').value = $('l-email').value.trim();
+    authTab('forgot');
+  };
+  $('link-back-login').onclick = function (e) { e.preventDefault(); authTab('login'); };
+
+  $('form-forgot').onsubmit = function (e) {
+    e.preventDefault();
+    var b = $('btn-forgot');
+    b.disabled = true; b.textContent = '发送中…';
+    api('/account/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ email: $('f-email').value.trim() })
+    }).then(function (j) {
+      if (j.devResetUrl) {
+        msg($('msg-forgot'), 'info', '发信未配置，本地链接：<br><a href="' + esc(j.devResetUrl) + '" style="word-break:break-all">' + esc(j.devResetUrl) + '</a>');
+      } else {
+        msg($('msg-forgot'), 'ok', esc(j.message || '发出去了，去收件箱看看'));
+      }
+    }).catch(function (err) {
+      msg($('msg-forgot'), 'err', esc(err.message));
+    }).then(function () { b.disabled = false; b.textContent = '发送重置链接'; });
+  };
 
   $('form-login').onsubmit = function (e) {
     e.preventDefault();
