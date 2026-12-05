@@ -184,6 +184,11 @@ static float g_anim = 0.0f;        // 动效相位
 #define WM_APP_REDRAW (WM_APP + 1)
 #define TIMER_SPIN 1
 #define TIMER_AUTO 2
+#define TIMER_ANIM 3
+
+// 动画时钟（秒）。Win11 OOBE 那种"背景在呼吸"的感觉全靠它：
+// 极光慢慢漂、进度条上有一道高光扫过、当前步骤是转着的弧。
+static double g_animT = 0.0;
 
 static void SetStep(int step);
 
@@ -1392,11 +1397,42 @@ static void BuildLayout(float W, float H, const UiState& ui) {
 
 // ---------------------------------------------------------------- 侧栏与标题栏
 
+// 一团柔和的径向光斑：中心实、边缘完全透明，用来堆 OOBE 那种流动的极光
+static void AuroraBlob(Graphics& g, float cx, float cy, float rx, float ry, const Color& c) {
+    GraphicsPath p;
+    p.AddEllipse(cx - rx, cy - ry, rx * 2.0f, ry * 2.0f);
+    PathGradientBrush br(&p);
+    br.SetCenterColor(c);
+    Color edge(0, c.GetR(), c.GetG(), c.GetB());
+    int n = 1;
+    br.SetSurroundColors(&edge, &n);
+    br.SetFocusScales(0.05f, 0.05f);
+    g.FillPath(&br, &p);
+}
+
 static void PaintSidebar(Graphics& g, float W, float H) {
     float top = S(40), sideW = S(268);
     LinearGradientBrush bg(RectF(0, top, sideW, H - top), kSideTop, kSideBot,
                            LinearGradientModeVertical);
     g.FillRectangle(&bg, RectF(0, top, sideW, H - top));
+
+    // 极光：两团光晕各自走不同周期的正弦，永远不重合，看起来像在缓缓流动
+    {
+        g.SetClip(RectF(0, top, sideW, H - top));
+        float t = (float)g_animT;
+        float x1 = sideW * (0.32f + 0.11f * sinf(t * 0.29f));
+        float y1 = top + (H - top) * (0.24f + 0.06f * sinf(t * 0.21f + 1.1f));
+        AuroraBlob(g, x1, y1, sideW * 0.78f, sideW * 0.62f, Color(150, 0x9E, 0xE9, 0xFF));
+
+        float x2 = sideW * (0.70f + 0.09f * sinf(t * 0.17f + 2.4f));
+        float y2 = top + (H - top) * (0.58f + 0.06f * cosf(t * 0.25f));
+        AuroraBlob(g, x2, y2, sideW * 0.70f, sideW * 0.84f, Color(95, 0x6B, 0x8C, 0xFF));
+
+        float x3 = sideW * (0.20f + 0.10f * cosf(t * 0.23f + 0.6f));
+        float y3 = top + (H - top) * (0.86f + 0.04f * sinf(t * 0.19f));
+        AuroraBlob(g, x3, y3, sideW * 0.62f, sideW * 0.48f, Color(80, 0x08, 0x36, 0x9C));
+        g.ResetClip();
+    }
 
     // 底部两层浪：只用低透明度的椭圆做近似，够安静
     g.SetClip(RectF(0, top, sideW, H - top));
@@ -1409,6 +1445,11 @@ static void PaintSidebar(Graphics& g, float W, float H) {
     g.ResetClip();
 
     float cx = sideW / 2;
+    // Logo 背后压一圈柔光，让它像浮在极光上，而不是贴在色块上
+    {
+        float pulse = 1.0f + 0.035f * sinf((float)g_animT * 0.9f);
+        AuroraBlob(g, cx, S(190), S(132) * pulse, S(132) * pulse, Color(64, 0xC6, 0xEE, 0xFF));
+    }
     DrawLogo(g, cx, S(190), S(146));
     Label(g, L"C2H6O", g_fH1, Color(255, 255, 255, 255),
           RectF(0, S(258), sideW, S(40)), StringAlignmentCenter, StringAlignmentCenter);
@@ -1619,6 +1660,14 @@ static void PaintWorking(Graphics& g, float W, float H, const UiState& ui) {
     float fillW = (float)(track.Width * p);
     if (fillW > S(6)) {
         RoundRect(g, RectF(track.X, track.Y, fillW, track.Height), S(5), kBrand, Color(0, 0, 0, 0));
+        // 高光：一道半透明的亮块贴着填充区从左边扫到右边，循环往复
+        float glowW = S(46);
+        if (fillW > glowW + S(8)) {
+            float travel = (float)fmod(g_animT * 0.40, 1.0);
+            float gx = track.X + travel * (fillW - glowW);
+            RoundRect(g, RectF(gx, track.Y, glowW, track.Height), S(5),
+                      Color(58, 255, 255, 255), Color(0, 0, 0, 0));
+        }
     }
     Label(g, Fmt(L"%d%%", (int)(p * 100.0 + 0.5)), g_fNum, kText,
           RectF(track.GetRight() + S(12), S(170), S(52), S(30)));
@@ -1641,10 +1690,14 @@ static void PaintWorking(Graphics& g, float W, float H, const UiState& ui) {
         if (done) {
             IconCheckCircle(g, x0 + S(10), cy + S(11), S(10), kBrand);
         } else if (active) {
-            Pen ring(kBrand, S(2.2f));
-            g.DrawEllipse(&ring, x0 + S(2), cy + S(3), S(16), S(16));
-            SolidBrush dot(kBrand);
-            g.FillEllipse(&dot, x0 + S(7), cy + S(8), S(6), S(6));
+            // 转着的弧，比一个静止的圆点更像"正在干活"
+            Pen track2(C(0xD9, 0xE6, 0xF8), S(2.2f));
+            g.DrawEllipse(&track2, x0 + S(2), cy + S(3), S(16), S(16));
+            Pen arc(kBrand, S(2.4f));
+            arc.SetStartCap(LineCapRound);
+            arc.SetEndCap(LineCapRound);
+            g.DrawArc(&arc, x0 + S(2), cy + S(3), S(16), S(16),
+                      (float)fmod(g_animT * 320.0, 360.0), 110.0f);
         } else {
             Pen ring(C(0xCF, 0xDD, 0xEE), S(1.6f));
             g.DrawEllipse(&ring, x0 + S(2), cy + S(3), S(16), S(16));
@@ -1934,6 +1987,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             KillTimer(hwnd, TIMER_AUTO);
             StartWork();
         }
+        if (wp == TIMER_ANIM) {
+            // 只有安装中这一页需要连续重绘，别的页面让它空转就行
+            if (g_ui.screen == Screen::Working) {
+                g_animT += 0.033;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
         return 0;
     case WM_ERASEBKGND:
         return 1;
@@ -2035,6 +2095,7 @@ static bool SavePng(Bitmap& bmp, const std::wstring& path) {
 
 static void Shoot(const std::wstring& path, const std::wstring& screen) {
     g_scale = 1.0f;
+    g_animT = 1.6;   // 固定一个相位，截图才不会每次都不一样
     CreateFonts();
     {
         std::lock_guard<std::mutex> lock(g_mu);
@@ -2172,6 +2233,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
 
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
+    SetTimer(hwnd, TIMER_ANIM, 33, nullptr);   // 约 30fps，够顺滑又不烧 CPU
 
     if (autoStart) {
         {
