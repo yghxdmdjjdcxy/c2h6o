@@ -148,14 +148,23 @@ setInterval(function(){n--;if(n<=0){n=0;}e.textContent=n;},1000);
 
             if (row is null)
             {
-                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console", name);
-                if (queued)
+                // 白名单里的（官方构建等）直接判干净，不进队列
+                if (await db.IsAllowedAsync(hex))
                 {
-                    await q.EnqueueSampleAsync(hex, total);
-                    ahead = await q.DepthAheadAsync(total);
+                    await db.InsertAllowedAsync(hex, total, anonymous ? "anon" : "console", name);
+                    row = await db.LookupAsync(hex);
                 }
+                else
+                {
+                    queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console", name);
+                    if (queued)
+                    {
+                        await q.EnqueueSampleAsync(hex, total);
+                        ahead = await q.DepthAheadAsync(total);
+                    }
 
-                row = await db.LookupAsync(hex);
+                    row = await db.LookupAsync(hex);
+                }
             }
             else
             {

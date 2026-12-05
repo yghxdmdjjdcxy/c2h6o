@@ -11,6 +11,7 @@ public sealed record AdminLoginReq(string Email, string Password);
 public sealed record AdminVerdictReq(string Verdict);
 public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
+public sealed record AllowReq(string? Sha256, string? Note);
 
 /// <summary>
 /// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
@@ -117,6 +118,12 @@ public sealed class AdminApi
             create index if not exists admin_sessions_admin_idx on admin_sessions (admin_id);
 
 
+            create table if not exists allowlist (
+                sha256     char(64) primary key,
+                note       text,
+                created_at timestamptz not null default now()
+            );
+
             create table if not exists ip_bans (
                 ip         text primary key,
                 reason     text,
@@ -211,6 +218,13 @@ public sealed class AdminApi
             // 审计失败不能拖垮主流程
         }
     }
+
+    /// <summary>VM 运行时截图的落盘根目录。</summary>
+    public const string ShotsRoot = "/data/sandbox/shots";
+
+    private static bool ShotsOk(string sha) =>
+        sha.Length == 64 && sha.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
+
 
     /// <summary>nginx 的 geo 从这个文件读名单。</summary>
     public const string BanMapPath = "/etc/nginx/c2h6o-ban.map";
@@ -579,6 +593,114 @@ public sealed class AdminApi
                 ctx.Connection.RemoteIpAddress?.ToString());
 
             return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
+        });
+
+        // ---- 白名单
+
+        app.MapGet("/admin/api/allowlist", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var rows = new List<object>();
+            await using var cmd = self._ds.CreateCommand(
+                "select sha256, note, created_at from allowlist order by created_at desc limit 200");
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    sha256 = rd.GetString(0).Trim(),
+                    note = rd.IsDBNull(1) ? "" : rd.GetString(1),
+                    createdAt = rd.GetDateTime(2),
+                });
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        app.MapPost("/admin/api/allowlist", async (AllowReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var sha = (req.Sha256 ?? "").Trim().ToLowerInvariant();
+            if (sha.Length != 64 || !sha.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                return Results.Json(new { error = "要 64 位十六进制的 SHA-256" }, statusCode: 400);
+
+            await using (var cmd = self._ds.CreateCommand(
+                """
+                insert into allowlist (sha256, note) values ($1, $2)
+                on conflict (sha256) do update set note = excluded.note
+                """))
+            {
+                cmd.Parameters.AddWithValue(sha);
+                cmd.Parameters.AddWithValue((object?)req.Note ?? DBNull.Value);
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            // 已入库的立刻翻成干净，并把可能排着队的任务撤掉
+            await using (var cmd = self._ds.CreateCommand(
+                """
+                update samples
+                   set verdict = 'clean', tier = 'clean', score = 0, sandbox_status = 'n/a',
+                       report = jsonb_build_object('engine','allowlist','verdict','clean',
+                                                   'tier','clean','score',0,
+                                                   'schema','c2h6o.analysis/v1')::jsonb
+                 where sha256 = $1
+                """))
+            {
+                cmd.Parameters.AddWithValue(sha);
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await self.AuditAsync(me.Id, "allow-add", sha + " " + (req.Note ?? ""),
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, sha256 = sha });
+        });
+
+        app.MapDelete("/admin/api/allowlist/{sha}", async (string sha, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using (var cmd = self._ds.CreateCommand("delete from allowlist where sha256 = $1"))
+            {
+                cmd.Parameters.AddWithValue(sha);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await self.AuditAsync(me.Id, "allow-del", sha,
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true });
+        });
+
+        // ---- 沙箱运行时截图
+
+        app.MapGet("/admin/api/samples/{sha}/shots", async (string sha, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (!ShotsOk(sha)) return Results.Json(new { error = "sha 不合法" }, statusCode: 400);
+
+            var dir = Path.Combine(ShotsRoot, sha);
+            var items = new List<object>();
+            if (Directory.Exists(dir))
+                foreach (var f in Directory.GetFiles(dir, "*.png").OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    var fi = new FileInfo(f);
+                    items.Add(new { file = fi.Name, bytes = fi.Length });
+                }
+            return Results.Json(new { ok = true, items, total = items.Count });
+        });
+
+        app.MapGet("/admin/api/samples/{sha}/shots/{file}", async (string sha, string file, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (!ShotsOk(sha)) return Results.StatusCode(400);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^t\d{2}s\.png$"))
+                return Results.StatusCode(400);
+
+            var path = Path.Combine(ShotsRoot, sha, file);
+            if (!System.IO.File.Exists(path)) return Results.StatusCode(404);
+            return Results.File(path, "image/png");
         });
 
         // ---- IP 封禁

@@ -228,6 +228,12 @@
   .cnode li{font-family:ui-monospace,Consolas,monospace;word-break:break-all;margin:1px 0;line-height:1.55}
   .chain-tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#eef2f8;color:#64748b;
     font-weight:400;flex:none}
+  .shot-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:#6b7688;margin:16px 0 8px}
+  .shot-head span{font-size:11px;color:#94a3b8}
+  .shot-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .shot{margin:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#0b0d12}
+  .shot img{display:block;width:100%;height:auto;cursor:zoom-in}
+  .shot figcaption{padding:5px 7px;font-size:10.5px;color:#8a93a6;background:#fafbfd}
   .chain-sum{background:#f7f9fc;border:1px solid var(--line);border-radius:11px;padding:13px 14px}
   .chain-sum .cs-head{display:flex;align-items:center;gap:7px;margin-bottom:9px}
   .chain-sum .cs-head b{font-size:13px;color:#1e293b}
@@ -319,6 +325,7 @@
       <a href="#accounts" data-view="accounts">账号</a>
       <a href="#orders" data-view="orders">订单</a>
       <a href="#bans" data-view="bans">IP 封禁</a>
+      <a href="#allow" data-view="allow">白名单</a>
     </nav>
     <div class="who">
       <b id="who-name">—</b>
@@ -492,6 +499,22 @@
       <div class="card">
         <div class="hd"><h2>最近订单</h2></div>
         <div id="tb-orders"></div>
+      </div>
+    </section>
+    <section id="v-allow" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2>按 SHA-256 放行</h2></div>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:0 16px 16px">
+          <label style="flex:1 1 420px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">SHA-256</span>
+            <input id="allow-sha" placeholder="64 位十六进制" style="width:100%;font-family:ui-monospace,Consolas,monospace"></label>
+          <label style="flex:1 1 220px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">备注</span>
+            <input id="allow-note" placeholder="例如：C2H6O 官方安装包 0.5.4" style="width:100%"></label>
+          <button class="primary" id="allow-add" type="button">加入白名单</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>当前白名单</h2><span id="allow-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-allow"></div>
       </div>
     </section>
     <section id="v-bans" style="display:none">
@@ -670,7 +693,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans'].forEach(function (v) {
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -680,7 +703,8 @@
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
-      bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403']
+      bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
+      allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱']
     }[view];
     $('view-title').textContent = T[0];
     $('view-sub').textContent = T[1];
@@ -692,6 +716,7 @@
     if (view === 'accounts') loadAccounts();
     if (view === 'orders') loadOrders();
     if (view === 'bans') loadBans();
+    if (view === 'allow') loadAllow();
   }
 
   function buildHeadTools(view) {
@@ -702,6 +727,49 @@
       $('ov-refresh').onclick = loadOverview;
     } else { h.innerHTML = ''; }
   }
+
+  /* ---------------- 白名单 ---------------- */
+  function loadAllow() {
+    api('/admin/api/allowlist').then(function (j) {
+      var rows = j.items || [];
+      $('allow-count').textContent = rows.length ? rows.length + ' 条' : '暂无';
+      if (!rows.length) {
+        $('tb-allow').innerHTML = '<div class="chain-empty" style="margin:16px">还没有放行记录，所有样本都走正常判定。</div>';
+        return;
+      }
+      var h = '<table class="tbl"><thead><tr><th style="width:340px">SHA-256</th><th>备注</th>' +
+        '<th style="width:120px">加入时间</th><th style="width:90px"></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr><td style="font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#475569">' +
+          esc(r.sha256.slice(0, 20)) + '…' + esc(r.sha256.slice(-8)) + '</td>' +
+          '<td style="font-size:12.5px;color:#475569">' + esc(r.note || '—') + '</td>' +
+          '<td style="font-size:12px;color:#6b7688">' + rel(r.createdAt) + '</td>' +
+          '<td><button class="ghost" style="padding:4px 10px;font-size:12px" data-unallow="' + esc(r.sha256) + '">移除</button></td></tr>';
+      });
+      $('tb-allow').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) {
+      $('tb-allow').innerHTML = '<div class="chain-empty" style="margin:16px">' + esc(e.message) + '</div>';
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-unallow]');
+    if (!b) return;
+    b.disabled = true;
+    api('/admin/api/allowlist/' + encodeURIComponent(b.dataset.unallow), { method: 'DELETE' })
+      .then(loadAllow).catch(function (err) { alert(err.message); b.disabled = false; });
+  });
+
+  var allowAdd = $('allow-add');
+  if (allowAdd) allowAdd.onclick = function () {
+    var sha = $('allow-sha').value.trim();
+    if (!sha) return;
+    allowAdd.disabled = true;
+    api('/admin/api/allowlist', { method: 'POST', body: { sha256: sha, note: $('allow-note').value.trim() } })
+      .then(function () { $('allow-sha').value = ''; $('allow-note').value = ''; loadAllow(); })
+      .catch(function (e) { alert(e.message); })
+      .finally(function () { allowAdd.disabled = false; });
+  };
 
   /* ---------------- IP 封禁 ---------------- */
   function until(iso) {
@@ -1325,6 +1393,7 @@
         '</div>';
 
       html += chainBlock(srep, s);
+      html += '<div id="d-shots"></div>';
       if (srep) {
         html += '<details style="margin-top:10px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">' +
           '原始沙箱报告（JSON）</summary><pre style="max-height:260px">' +
@@ -1335,12 +1404,31 @@
           esc(JSON.stringify(rep, null, 2)).slice(0, 4000) + '</pre>';
       }
       $('d-body').innerHTML = html;
+      loadDrawerShots(s.sha256, srep);
     }).catch(function (e) {
       $('d-body').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
     });
   }
+
+  function loadDrawerShots(sha, srep) {
+    var box = $('d-shots');
+    if (!box) return;
+    var list = (srep && Array.isArray(srep.shots)) ? srep.shots.filter(function (x) { return x.file; }) : [];
+    if (!list.length) return;
+    var h = '<div class="shot-head">运行时图片' +
+      '<span>' + list.length + ' 张 · 原始分辨率未压缩</span></div><div class="shot-grid">';
+    list.forEach(function (x) {
+      var src = '/admin/api/samples/' + sha + '/shots/' + x.file;
+      h += '<figure class="shot"><img loading="lazy" src="' + src + '" alt="' + esc(x.file) + '"' +
+        ' data-shot="' + src + '"><figcaption>' + (x.at != null ? x.at + 's' : '') +
+        (x.w ? ' · ' + x.w + '×' + x.h : '') + '</figcaption></figure>';
+    });
+    box.innerHTML = h + '</div>';
+  }
   function closeDrawer() { $('scrim').className = 'scrim'; $('drawer').className = 'drawer'; }
   document.addEventListener('click', function (e) {
+    var im = e.target.closest('[data-shot]');
+    if (im) { window.open(im.dataset.shot, '_blank'); return; }
     var t = e.target.closest('[data-chainmap]');
     if (t) { openChainMap(t.dataset.chainmap); }
   });

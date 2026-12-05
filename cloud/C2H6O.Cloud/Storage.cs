@@ -120,6 +120,50 @@ public sealed class Storage : IAsyncDisposable
         return result is true;
     }
 
+    /// <summary>官方构建等已知良性样本：入库即放行，不进沙箱。</summary>
+    public async Task<bool> IsAllowedAsync(string sha)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "select 1 from allowlist where sha256 = $1";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
+        return await cmd.ExecuteScalarAsync() is not null;
+    }
+
+    /// <summary>按白名单直接落一条干净的终态记录。</summary>
+    public async Task InsertAllowedAsync(string sha, long size, string source, string? name = null,
+        string note = "")
+    {
+        var report = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            engine = "allowlist",
+            verdict = "clean",
+            tier = "clean",
+            score = 0,
+            note,
+            schema = "c2h6o.analysis/v1",
+        });
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            insert into samples (sha256, size, status, source, name, verdict, tier, score,
+                                 sandbox_status, report)
+            values ($1, $2, 'done', $3, $4, 'clean', 'clean', 0, 'n/a', $5::jsonb)
+            on conflict (sha256) do update
+               set last_seen = now(),
+                   name = coalesce(nullif(excluded.name, ''), samples.name),
+                   verdict = 'clean', tier = 'clean', score = 0,
+                   sandbox_status = 'n/a', report = excluded.report
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = size });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = source });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)name ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = report });
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task TouchAsync(string sha)
     {
         await using var conn = await _ds.OpenConnectionAsync();
