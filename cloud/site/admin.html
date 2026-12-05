@@ -244,6 +244,16 @@
   .btn-line{display:block;width:100%;padding:9px;border-radius:9px;border:1px solid #d6e2f8;
     background:#fff;color:#2563eb;font-size:12.5px;font-weight:600;cursor:pointer;transition:.15s}
   .btn-line:hover{background:#f2f7ff;border-color:#b9d1f7}
+  /* 抽屉内的行为链：一排可折行的节点，比六格数字更省地方也更好读 */
+  .mchain{display:flex;flex-wrap:wrap;align-items:center;gap:5px 3px;margin-bottom:9px}
+  .mchain .mc{display:inline-flex;align-items:baseline;gap:3px;padding:3px 7px;border-radius:6px;
+    background:color-mix(in srgb,var(--c) 8%,#fff);border:1px solid color-mix(in srgb,var(--c) 26%,#fff);
+    font-size:10.5px;color:#475569;white-space:nowrap}
+  .mchain .mc b{font-size:12.5px;font-weight:700;color:var(--c)}
+  .mchain .mc.z{opacity:.45}
+  .mchain .ar{color:#c3cddd;font-size:9px;line-height:1}
+  .mchain-note{font-size:10.5px;color:#8a95a8;margin-bottom:10px}
+  .mchain-note em{font-style:normal;color:#dc2626;font-weight:600}
   .cmap-mask{position:fixed;inset:0;z-index:60;background:rgba(8,13,24,.72);
     -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:none;padding:34px 24px}
   .cmap-mask.on{display:block}
@@ -558,9 +568,11 @@
     <div class="cmap-legend">
       <span><i style="background:#2563eb"></i>启动</span>
       <span><i style="background:#dc2626"></i>写入</span>
+      <span><i style="background:#b45309"></i>删除</span>
       <span><i style="background:#d97706"></i>注册表</span>
       <span><i style="background:#059669"></i>外连</span>
       <span><i style="background:#7c3aed"></i>引用</span>
+      <span><i style="background:#64748b"></i>终止</span>
       <span><i style="background:#b91c1c"></i>判定</span>
     </div>
     <div class="cmap-b" id="cmap-body"></div>
@@ -1220,8 +1232,11 @@
     var procs = (srep && srep.processes) || [], files = (srep && srep.files) || [];
     var regs = (srep && srep.registry) || [], dnsE = (srep && srep.dns) || [];
     var nets = (srep && srep.network) || [], inds = (srep && srep.indicators) || [];
+    var dels = (srep && srep.deletes) || [], terms = (srep && srep.terminates) || [];
     if (!Array.isArray(nets)) nets = [];
     if (!Array.isArray(inds)) inds = [];
+    if (!Array.isArray(dels)) dels = [];
+    if (!Array.isArray(terms)) terms = [];
     var SYS_BLACK = /^(wlrmdr|smartscreen|securityhealthsystray|securityhealthservice|dwm|explorer|sihost|taskhostw|ctfmon|conhost|runtimebroker|searchindexer|fontdrvhost|lsass|csrss|wininit|services|svchost|cmd|reg|taskkill|timeout|dxgiadaptercache|wscript|cscript|powershell|msiexec)\.exe$/i;
     var KEEP_PATH = /c:\\run\\|\\temp\\|systemprofile\\documents|programdata\\|appdata\\|\\users\\/i;
     function isNoise(p) {
@@ -1232,7 +1247,8 @@
     return {
       procs: procs.filter(function (p) { return !isNoise(p); }),
       env: procs.filter(isNoise),
-      files: files, regs: regs, dns: dnsE, nets: nets, inds: inds
+      files: files, regs: regs, dns: dnsE, nets: nets, inds: inds,
+      dels: dels, terms: terms
     };
   }
 
@@ -1244,17 +1260,30 @@
     }
     var d = chainData(srep);
     var reach = d.dns.length + d.nets.length;
+    var impN = 0;
+    if (srep.pe && Array.isArray(srep.pe.imports)) impN = srep.pe.imports.length;
+
+    function nod(n, t, c) {
+      return '<span class="mc' + (n ? '' : ' z') + '" style="--c:' + c + '"><b>' + n + '</b>' + t + '</span>';
+    }
+    var chain = [nod(d.procs.length, '启动', '#2563eb')];
+    if (impN) chain.push(nod(impN, '引用库', '#7c3aed'));
+    chain.push(nod(reach, '外连', '#059669'));
+    chain.push(nod(d.files.length, '写入', '#dc2626'));
+    if (d.dels.length) chain.push(nod(d.dels.length, '删除', '#b45309'));
+    if (d.terms.length) chain.push(nod(d.terms.length, '终止', '#64748b'));
+    var chainHtml = chain.join('<span class="ar">▶</span>');
+
+    var notes = [];
+    if (d.regs.length) notes.push('注册表 ' + d.regs.length + ' 次改动');
+    if (d.env.length) notes.push('环境噪声 ' + d.env.length);
+    if (d.inds.length) notes.push('<em>命中 ' + d.inds.length + ' 条规则</em>');
+
     return '<div style="font-size:12px;color:#6b7688;margin:16px 0 6px">攻击链</div>' +
-      '<div class="chain-sum"><div class="cs-head"><b>行为摘要</b>' +
+      '<div class="chain-sum"><div class="cs-head"><b>行为链路</b>' +
       '<span class="chain-tag">沙箱 ' + esc(s.sandbox || '已跑') + '</span></div>' +
-      '<div class="cs-grid">' +
-      '<div><b>' + d.procs.length + '</b>进程</div>' +
-      '<div><b class="' + (d.files.length > 5 ? 'r' : '') + '">' + d.files.length + '</b>写入文件</div>' +
-      '<div><b class="' + (d.regs.length ? 'r' : '') + '">' + d.regs.length + '</b>注册表</div>' +
-      '<div><b>' + reach + '</b>外连</div>' +
-      '<div><b>' + d.inds.length + '</b>命中规则</div>' +
-      '<div><b>' + d.env.length + '</b>环境进程</div>' +
-      '</div>' +
+      '<div class="mchain">' + chainHtml + '</div>' +
+      (notes.length ? '<div class="mchain-note">' + notes.join(' · ') + '</div>' : '') +
       '<button class="btn-line" data-chainmap="' + esc(s.sha256) + '">打开攻击链全景图</button></div>';
   }
 
@@ -1309,6 +1338,14 @@
       .filter(function(x){ if (fseen[x]) return false; fseen[x]=1; return true; });
     br.push({ key:'file', name:'写入文件', color:'#dc2626', side:'L', items: fItems });
 
+    var xseen = {}, xItems = [];
+    (d.dels || []).forEach(function(x){
+      var t = short(x.path, 46);
+      if (!t || xseen[t]) return;
+      xseen[t] = 1; xItems.push(t);
+    });
+    br.push({ key:'del', name:'删除', color:'#b45309', side:'L', items: xItems });
+
     var rseen = {};
     var rItems = d.regs
       .filter(function(r){ return !regNoise(r.path); })
@@ -1334,6 +1371,14 @@
         .map(function(i){ return String(i.dll || '').replace(/\.dll$/i, '') + ' ×' + (i.count || 0); });
     }
     br.push({ key:'imp', name:'引用的库', color:'#7c3aed', side:'R', items: imps });
+
+    var tseen = {}, tItems = [];
+    (d.terms || []).forEach(function(x){
+      var t = baseName(x.image) + (x.pid ? ' · ' + x.pid : '');
+      if (!t || tseen[t]) return;
+      tseen[t] = 1; tItems.push(t);
+    });
+    br.push({ key:'term', name:'终止进程', color:'#64748b', side:'R', items: tItems });
 
     br.push({ key:'hit', name:'判定规则', color:'#b91c1c', side:'R',
       items: d.inds.map(function(i){ return (i.name || i.id) + ' +' + (i.weight || 0); }) });
