@@ -88,6 +88,55 @@ public static class SampleApi
         return (int)Math.Round(ahead * 2.5 + own);
     }
 
+    // 被限流时给浏览器一个人话页面，给 API 客户端仍然是 JSON
+    private const string BlockedPage = """
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>请求已被拦截 · C2H6O 安全</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#070d18;color:#dfe8f6;display:grid;place-items:center;padding:26px 18px;
+font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+background-image:radial-gradient(900px 420px at 50% -12%,rgba(220,38,38,.16),transparent 70%)}
+.card{width:100%;max-width:500px;background:#0d1626;border:1px solid #1e2b42;border-radius:18px;
+padding:34px 30px 26px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+svg{width:54px;height:54px;margin-bottom:16px}
+.code{font-size:10.5px;letter-spacing:.16em;color:#7f8fa8;text-transform:uppercase;margin-bottom:8px}
+h1{margin:0 0 10px;font-size:19px;font-weight:650;color:#fff}
+.sub{margin:0 0 20px;color:#93a5bd;font-size:13px}
+.btn{display:block;padding:12px 16px;border-radius:11px;border:1px solid #2b6fd6;
+background:linear-gradient(180deg,#2f7ae5,#2563eb);color:#fff;font-size:13.5px;font-weight:600;
+text-decoration:none;box-shadow:0 8px 22px rgba(37,99,235,.28)}
+.note{margin:16px 0 0;padding:9px 12px;border-radius:9px;background:rgba(220,38,38,.09);
+border:1px solid rgba(220,38,38,.26);color:#f0a3a3;font-size:12px}
+.timer{margin-top:13px;font-size:12px;color:#8fa3bf}
+.timer b{color:#dfe8f6;font-variant-numeric:tabular-nums}
+</style></head><body><div class="card">
+<svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#f87171"/><stop offset="1" stop-color="#b91c1c"/></linearGradient></defs>
+<path d="M32 4 8 13v19c0 14 10.2 24.4 24 28 13.8-3.6 24-14 24-28V13L32 4Z" fill="url(#g)" opacity=".14"
+stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M32 20v14" stroke="#fca5a5" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="32" cy="43" r="2.4" fill="#fca5a5"/></svg>
+<div class="code">HTTP 429 · Rate Limited</div>
+<h1>您的请求已被 TCP 安全拦截</h1>
+<p class="sub">请稍后再试，或完成人机验证后继续访问。</p>
+<a class="btn" href="/blocked.html">前往 C2H6O 安全人机验证通道</a>
+<div class="note">您的 IP 已在 1 分钟内进行限制，请稍等</div>
+<div class="timer">约 <b id="t">120</b> 秒后解除</div>
+</div><script>
+var n=120,e=document.getElementById('t');
+setInterval(function(){n--;if(n<=0){n=0;}e.textContent=n;},1000);
+</script></body></html>
+""";
+
+    private static IResult Blocked(HttpContext ctx)
+    {
+        if (ctx.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase))
+            return Results.Content(BlockedPage, "text/html; charset=utf-8", statusCode: 429);
+        return Results.Json(new { error = "传得太频繁了，歇两分钟再来" }, statusCode: 429);
+    }
+
     public static void MapSampleApi(this WebApplication app)
     {
         // ---- 落盘之后的统一入库：查库、入队、给前端算排队位置 ----
@@ -146,7 +195,7 @@ public static class SampleApi
 
             var limiterKey = anonymous ? "scan-ip:" + ClientIp(ctx) : "scan:" + who!.Id;
             if (!RateLimit(limiterKey, anonymous ? 30 : 120, TimeSpan.FromMinutes(10)))
-                return Results.Json(new { error = "传得太频繁了，歇两分钟再来" }, statusCode: 429);
+                return Blocked(ctx);
 
             if (FreeBytes(c.DataDir) < MinFreeBytes)
                 return Results.Json(new { error = "分析节点的磁盘快满了，等会儿再试" }, statusCode: 507);
@@ -262,7 +311,7 @@ public static class SampleApi
             var anonymous = who is null;
             var limiterKey = anonymous ? "scan-ip:" + ClientIp(ctx) : "scan:" + who!.Id;
             if (!RateLimit(limiterKey, anonymous ? 30 : 120, TimeSpan.FromMinutes(10)))
-                return Results.Json(new { error = "传得太频繁了，歇两分钟再来" }, statusCode: 429);
+                return Blocked(ctx);
 
             var part = Path.Combine(c.DataDir, "samples", ".up", id + ".part");
             if (!File.Exists(part))

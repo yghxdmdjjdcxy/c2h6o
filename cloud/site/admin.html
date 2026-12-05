@@ -198,6 +198,38 @@
   .kv{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;font-size:12.5px;margin-bottom:16px}
   .kv .k{color:var(--mut)}
   .kv .v{color:var(--ink);word-break:break-all}
+  .chain{position:relative;padding-left:20px;margin:4px 0 2px}
+  .chain:before{content:'';position:absolute;left:6px;top:10px;bottom:12px;width:2px;background:#e6ebf3}
+  .cnode{position:relative;padding:9px 11px;border:1px solid var(--line);border-radius:10px;
+    background:#fbfcfe;margin-bottom:9px}
+  .cnode:before{content:'';position:absolute;left:-18px;top:14px;width:8px;height:8px;border-radius:50%;
+    background:#fff;border:2px solid #9fb0c9}
+  .cnode.bad:before{border-color:#dc2626;background:#fee2e2}
+  .cnode.root{background:#f4f8ff;border-color:#d6e2f8}
+  .cnode.root:before{border-color:#2563eb;background:#2563eb}
+  .cnode.end{background:#fff7f7;border-color:#f6d5d5}
+  .cnode.end:before{border-color:#dc2626;background:#dc2626}
+  .cnode .ch{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+  .cnode .ch b{font-size:12.5px;color:#1e293b;font-weight:600;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .cnode .cmd{font-size:10.5px;color:#6b7688;font-family:ui-monospace,Consolas,monospace;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:5px}
+  .cnode .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:10.5px;padding:1px 6px;border-radius:5px;border:1px solid;white-space:nowrap}
+  .chip.f{color:#1d4ed8;border-color:#c7d7f7;background:#eff5ff}
+  .chip.r{color:#b45309;border-color:#f2d9b0;background:#fffaf0}
+  .chip.n{color:#047857;border-color:#bfe5d4;background:#f0fdf6}
+  .cnode details{margin-top:6px}
+  .cnode summary{font-size:11px;color:#6b7688;cursor:pointer;list-style:none;user-select:none}
+  .cnode summary::-webkit-details-marker{display:none}
+  .cnode summary:before{content:'▸ ';font-size:9px}
+  .cnode details[open] summary:before{content:'▾ '}
+  .cnode ul{margin:5px 0 0;padding-left:14px;font-size:10.5px;color:#475569}
+  .cnode li{font-family:ui-monospace,Consolas,monospace;word-break:break-all;margin:1px 0;line-height:1.55}
+  .chain-tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#eef2f8;color:#64748b;
+    font-weight:400;flex:none}
+  .chain-empty{font-size:12px;color:#7b8699;background:#f7f9fc;border:1px dashed #dde4ee;
+    border-radius:9px;padding:14px;text-align:center;line-height:1.7}
   .drawer pre{background:#0f172a;color:#c9d7e8;padding:12px;border-radius:9px;font-size:11.5px;
               line-height:1.65;overflow:auto;max-height:320px;margin:0}
 
@@ -945,6 +977,117 @@
   $('pg-next').onclick = function () { state.offset += PAGE; loadSamples(false); };
   $('to-vault').onclick = function () { show('vault'); };
 
+  /* ---------------- 攻击链 ---------------- */
+  function baseName(p) { return String(p || '').split('\\').pop(); }
+  function chainBlock(srep, s) {
+    if (!srep || !(srep.processes || []).length) {
+      var why = !srep ? '这个样本没跑过沙箱，没有行为记录。' :
+        '沙箱跑完了，但没抓到进程创建事件。';
+      return '<div style="font-size:12px;color:#6b7688;margin:16px 0 6px">攻击链</div>' +
+        '<div class="chain-empty">' + why + '<br>可在样本上右键「重跑沙箱」再采一次。</div>';
+    }
+    var procs = srep.processes || [], files = srep.files || [], regs = srep.registry || [];
+    var dnsE = srep.dns || [], nets = srep.network || [], inds = srep.indicators || [];
+    if (!Array.isArray(nets)) nets = [];
+    if (!Array.isArray(inds)) inds = [];
+
+    var byPid = {}, kids = {};
+    procs.forEach(function (p) { byPid[String(p.pid)] = p; });
+    procs.forEach(function (p) { var k = String(p.ppid || 'x'); (kids[k] = kids[k] || []).push(p); });
+
+    function acts(img) {
+      var k = String(img || '').toLowerCase();
+      function m(a) { return a.filter(function (f) { return String(f.image || '').toLowerCase() === k; }); }
+      return { f: m(files), r: m(regs), d: m(dnsE), n: m(nets) };
+    }
+
+    var steps = [], seen = {};
+    function walk(p, d) {
+      if (seen[p.pid]) return; seen[p.pid] = 1;
+      steps.push({ p: p, d: d, a: acts(p.image) });
+      (kids[String(p.pid)] || []).sort(function (x, y) { return (+x.pid) - (+y.pid); })
+        .forEach(function (c) { walk(c, d + 1); });
+    }
+    var roots = procs.filter(function (p) { return !byPid[String(p.ppid || '')]; })
+      .sort(function (x, y) { return (+x.pid) - (+y.pid); });
+    roots.forEach(function (r) { walk(r, 0); });
+    procs.forEach(function (p) { if (!seen[p.pid]) walk(p, 0); });
+
+    function list(arr, key) {
+      return '<ul>' + arr.slice(0, 14).map(function (x) {
+        return '<li>' + esc(String(x[key] || '')) + '</li>';
+      }).join('') + (arr.length > 14 ? '<li>…还有 ' + (arr.length - 14) + ' 条</li>' : '') + '</ul>';
+    }
+
+    var h = '<div style="font-size:12px;color:#6b7688;margin:16px 0 8px">攻击链</div><div class="chain">';
+    h += '<div class="cnode root"><div class="ch"><b>' + esc(s.name || '样本') + '</b>' +
+      '<span class="chain-tag">入口</span></div><div class="cmd">' + bytes(s.size) +
+      ' · 沙箱 ' + esc(s.sandbox || '已跑') + '</div></div>';
+
+    // 沙箱自己的编排动作（静音脚本、清理 taskkill、注册表探测）不算样本行为
+    // 系统自带程序 + 不在可疑落地目录 = 分析环境自己的动作
+    var SYS_BLACK = /^(wlrmdr|smartscreen|securityhealthsystray|securityhealthservice|dwm|explorer|sihost|taskhostw|ctfmon|conhost|runtimebroker|searchindexer|fontdrvhost|lsass|csrss|wininit|services|svchost|cmd|reg|taskkill|timeout|dxgiadaptercache|wscript|cscript|powershell|msiexec)\.exe$/i;
+    var KEEP_PATH = /c:\\run\\|\\temp\\|systemprofile\\documents|programdata\\|appdata\\|\\users\\/i;
+    function isNoise(p) {
+      var img = String(p.image || '');
+      if (!SYS_BLACK.test(img.split('\\').pop())) return false;
+      return !KEEP_PATH.test(img);
+    }
+    var real = steps.filter(function (x) { return !isNoise(x.p); });
+    var noise = steps.filter(function (x) { return isNoise(x.p); });
+    var CAP = 14;
+    var hidden = Math.max(0, real.length - CAP);
+
+    real.slice(0, CAP).forEach(function (st) {
+      var p = st.p, a = st.a;
+      var bad = (a.f.length + a.r.length) > 0 && (a.f.length > 2 || a.r.length > 0);
+      var chips = '';
+      if (a.f.length) chips += '<span class="chip f">写文件 ' + a.f.length + '</span>';
+      if (a.r.length) chips += '<span class="chip r">注册表 ' + a.r.length + '</span>';
+      if (a.d.length) chips += '<span class="chip n">DNS ' + a.d.length + '</span>';
+      if (a.n.length) chips += '<span class="chip n">外连 ' + a.n.length + '</span>';
+
+      h += '<div class="cnode' + (bad ? ' bad' : '') + '"><div class="ch"><b>' +
+        esc(baseName(p.image)) + '</b><span class="chain-tag">pid ' + esc(p.pid) + '</span>' +
+        (p.user ? '<span class="chain-tag">' + esc(String(p.user).replace('NT AUTHORITY\\', '')) + '</span>' : '') +
+        '</div><div class="cmd" title="' + esc(p.cmd || '') + '">' + esc(p.cmd || p.image || '') + '</div>';
+
+      if (chips) h += '<div class="chips">' + chips + '</div>';
+      if (a.f.length) h += '<details><summary>释放的文件</summary>' + list(a.f, 'path') + '</details>';
+      if (a.r.length) h += '<details><summary>注册表改动</summary>' + list(a.r, 'path') + '</details>';
+      if (a.d.length) h += '<details><summary>DNS 查询</summary>' + list(a.d, 'query') + '</details>';
+      if (a.n.length) h += '<details><summary>网络连接</summary>' + list(a.n, 'dst') + '</details>';
+      h += '</div>';
+    });
+
+    if (hidden > 0) {
+      h += '<div class="cnode" style="background:#f7f9fc"><div class="ch"><b style="color:#6b7688">' +
+        '还有 ' + hidden + ' 个进程</b></div><div class="cmd">按 pid 顺序排在后面，避免把抽屉撑太长</div></div>';
+    }
+    if (noise.length) {
+      h += '<div class="cnode" style="background:#f7f9fc;border-style:dashed">' +
+        '<div class="ch"><b style="color:#6b7688">沙箱环境进程 ' + noise.length + ' 个</b>' +
+        '<span class="chain-tag">非样本行为</span></div>' +
+        '<div class="cmd">静音、清理 taskkill、注册表探测这类是分析器自己跑的，不算攻击链</div>' +
+        '<details><summary>展开看看</summary><ul>' +
+        noise.slice(0, 10).map(function (x) {
+          return '<li>' + esc(String(x.p.image || '').split('\\').pop()) + ' — ' +
+            esc(String(x.p.cmd || '').slice(0, 80)) + '</li>';
+        }).join('') + (noise.length > 10 ? '<li>…还有 ' + (noise.length - 10) + ' 条</li>' : '') +
+        '</ul></details></div>';
+    }
+    if (inds.length) {
+      h += '<div class="cnode end"><div class="ch"><b>命中 ' + inds.length + ' 条判定规则</b>' +
+        '<span class="chain-tag">' + esc(String(s.verdict || '').toUpperCase()) + '</span></div>' +
+        '<div class="chips">' + inds.map(function (i) {
+          return '<span class="chip r" title="' + esc(i.detail || '') + '">' +
+            esc(i.name || i.id) + ' +' + (i.weight || 0) + '</span>';
+        }).join('') + '</div></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
   /* ---------------- 抽屉 ---------------- */
   function openDrawer(sha) {
     $('scrim').className = 'scrim on';
@@ -968,9 +1111,11 @@
         '<div class="k">来源</div><div class="v">' + esc(s.source || '—') + '</div>' +
         '</div>';
 
-      if (srep && srep.reasons) {
-        html += '<div style="font-size:12px;color:#6b7688;margin-bottom:6px">沙箱行为</div><pre>' +
-          esc(JSON.stringify(srep.reasons, null, 2)).slice(0, 4000) + '</pre>';
+      html += chainBlock(srep, s);
+      if (srep) {
+        html += '<details style="margin-top:10px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">' +
+          '原始沙箱报告（JSON）</summary><pre style="max-height:260px">' +
+          esc(JSON.stringify(srep, null, 2)).slice(0, 6000) + '</pre></details>';
       }
       if (rep) {
         html += '<div style="font-size:12px;color:#6b7688;margin:14px 0 6px">静态分析摘要</div><pre>' +
