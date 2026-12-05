@@ -98,9 +98,12 @@ public static class AccountApi
             catch (Exception ex)
             {
                 app.Logger.LogError(ex, "发验证邮件失败 {Email}", email);
+                // 信没发出去就把账号撤回，否则这个邮箱会一直卡在"已注册但没验证"，
+                // 用户再点注册只会收到 409，等于把邮箱占死了
+                await acc.DeletePendingAsync(row.Id);
                 return Results.Json(new
                 {
-                    error = "验证邮件没发出去（发信服务抽风了），稍后点「重新发送」再试",
+                    error = "验证邮件没发出去（发信服务抽风了），账号没创建成功，稍后再试一次",
                 }, statusCode: 502);
             }
 

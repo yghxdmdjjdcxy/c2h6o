@@ -191,6 +191,16 @@ public sealed class Accounts
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>发信失败时回滚：只删还没验证的账号，别留个占着邮箱的死号。</summary>
+    public async Task DeletePendingAsync(Guid id)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "delete from accounts where id = $1 and status = 'pending'";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = id });
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     // ---------------- 邮件令牌 ----------------
 
     public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
