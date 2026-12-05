@@ -18,7 +18,7 @@ public static class SampleApi
     private const long MinFreeBytes = 5L * 1024 * 1024 * 1024;
 
     /// <summary>超过这个大小只做头部解析 + 抽样熵，避免 worker 把整个文件读进内存。</summary>
-    private const long DeepScanLimit = 64L * 1024 * 1024;
+    private const long DeepScanLimit = 100L * 1024 * 1024;
 
     /// <summary>分片大小，前后端各写死一份。压到 2 MB 是为了让中小文件也能多路并发。</summary>
     private const int ChunkSize = 2 * 1024 * 1024;

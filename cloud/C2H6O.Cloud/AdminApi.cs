@@ -935,7 +935,7 @@ public sealed class AdminApi
                  where ($1 = '' or sha256 like $1 || '%' or lower(coalesce(name, '')) like '%' || $1 || '%')
                    and ($2 = 'all' or coalesce(verdict, 'unknown') = $2)
                    and ($3 = 0 or coalesce(score, 0) >= $3)
-                   and (not $4 or not (coalesce(verdict, '') = 'clean' and coalesce(sandbox_status, '') = 'skip'))
+                   and (not $4 or not (coalesce(verdict, '') = 'clean' and coalesce(sandbox_status, '') in ('skip', 'n/a')))
                  order by
                    case coalesce(verdict, 'unknown')
                      when 'malicious' then 0 when 'suspicious' then 1 when 'unknown' then 2 else 3 end,
