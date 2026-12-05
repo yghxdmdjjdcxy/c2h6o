@@ -462,4 +462,112 @@ public sealed class Accounts
             list.Add((r.GetDateTime(0), r.GetInt64(1)));
         return list;
     }
+
+    public sealed record Stats(long Today, long Month, long Ok, long Total);
+
+    /// <summary>控制台顶部那排数字：今日、本月、成功/总数。</summary>
+    public async Task<Stats> StatsAsync(Guid accountId, int days)
+    {
+        if (days is < 1 or > 90) days = 14;
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select
+              count(*) filter (where ts >= current_date)                          as today,
+              count(*) filter (where ts >= date_trunc('month', now()))            as month,
+              count(*) filter (where status < 400)                                as ok,
+              count(*)
+            from usage_log
+            where account_id = $1 and ts >= now() - ($2 || ' days')::interval
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = days.ToString() });
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return new Stats(0, 0, 0, 0);
+        return new Stats(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3));
+    }
+
+    /// <summary>端点热度，控制台画分布用。</summary>
+    public async Task<List<(string Endpoint, long Count)>> ByEndpointAsync(Guid accountId, int days)
+    {
+        if (days is < 1 or > 90) days = 14;
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select endpoint, count(*) as n
+            from usage_log
+            where account_id = $1 and ts >= now() - ($2 || ' days')::interval
+            group by endpoint order by n desc limit 10
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = days.ToString() });
+
+        var list = new List<(string, long)>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) list.Add((r.GetString(0), r.GetInt64(1)));
+        return list;
+    }
+
+    public sealed record LogRow(DateTime Ts, string Endpoint, int Status, string? KeyPrefix);
+
+    public async Task<List<LogRow>> LogsAsync(Guid accountId, int limit, int offset)
+    {
+        if (limit is < 1 or > 200) limit = 50;
+        if (offset < 0) offset = 0;
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select l.ts, l.endpoint, l.status, k.prefix
+            from usage_log l
+            left join api_keys k on k.id = l.key_id
+            where l.account_id = $1
+            order by l.ts desc
+            limit $2 offset $3
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = limit });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = offset });
+
+        var list = new List<LogRow>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            list.Add(new LogRow(r.GetDateTime(0), r.GetString(1), r.GetInt32(2),
+                r.IsDBNull(3) ? null : r.GetString(3)));
+        return list;
+    }
+
+    public async Task<long> LogCountAsync(Guid accountId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "select count(*) from usage_log where account_id = $1";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        var v = await cmd.ExecuteScalarAsync();
+        return v is long l ? l : 0;
+    }
+
+    /// <summary>改密码：换哈希并把所有会话踢掉，别人手上的旧 Cookie 立刻失效。</summary>
+    public async Task ChangePasswordAsync(Guid accountId, string newHash)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+
+        await using (var upd = conn.CreateCommand())
+        {
+            upd.CommandText = "update accounts set pass_hash = $1 where id = $2";
+            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = newHash });
+            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            await upd.ExecuteNonQueryAsync();
+        }
+
+        await using (var kick = conn.CreateCommand())
+        {
+            kick.CommandText = "delete from sessions where account_id = $1";
+            kick.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            await kick.ExecuteNonQueryAsync();
+        }
+    }
 }

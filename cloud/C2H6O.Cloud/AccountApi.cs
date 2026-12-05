@@ -6,6 +6,7 @@ namespace C2H6O.Cloud;
 public sealed record RegisterReq(string? Email, string? Password, string? Name);
 public sealed record LoginReq(string? Email, string? Password);
 public sealed record CreateKeyReq(string? Name);
+public sealed record ChangePasswordReq(string? OldPassword, string? NewPassword);
 
 /// <summary>
 /// 开放平台的账号端点。走 Cookie 会话，跟 /v1 的 Bearer 是两套东西：
@@ -275,6 +276,71 @@ public static class AccountApi
                 monthlyQuota = cfg.DefaultMonthlyQuota,
                 daily = daily.Select(d => new { day = d.Day.ToString("MM-dd"), count = d.Count }),
             });
+        });
+
+        // ---- 控制台聚合：概览页那排数字 ----
+        app.MapGet("/account/stats", async (int? days, Accounts acc, CloudConfig cfg, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var d = days ?? 14;
+            var st = await acc.StatsAsync(row.Id, d);
+            var daily = await acc.DailyUsageAsync(row.Id, d);
+            var byEp = await acc.ByEndpointAsync(row.Id, d);
+
+            return Results.Ok(new
+            {
+                ok = true,
+                today = st.Today,
+                month = st.Month,
+                monthQuota = cfg.DefaultMonthlyQuota,
+                ok_ = st.Ok,
+                total = st.Total,
+                daily = daily.Select(x => new { day = x.Day.ToString("MM-dd"), count = x.Count }),
+                endpoints = byEp.Select(x => new { endpoint = x.Endpoint, count = x.Count }),
+            });
+        });
+
+        // ---- 调用日志 ----
+        app.MapGet("/account/logs", async (int? limit, int? offset, Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var logs = await acc.LogsAsync(row.Id, limit ?? 50, offset ?? 0);
+            return Results.Ok(new
+            {
+                ok = true,
+                total = await acc.LogCountAsync(row.Id),
+                logs = logs.Select(l => new
+                {
+                    ts = l.Ts,
+                    endpoint = l.Endpoint,
+                    status = l.Status,
+                    key = l.KeyPrefix,
+                }),
+            });
+        });
+
+        // ---- 改密码 ----
+        app.MapPost("/account/password", async (ChangePasswordReq req, Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var oldPw = req.OldPassword ?? "";
+            var newPw = req.NewPassword ?? "";
+            if (!Accounts.VerifyPassword(oldPw, row.PassHash))
+                return Results.Json(new { error = "当前密码不对" }, statusCode: 403);
+            if (newPw.Length is < 10 or > 128)
+                return Results.Json(new { error = "新密码至少 10 位" }, statusCode: 400);
+            if (newPw == oldPw)
+                return Results.Json(new { error = "新密码跟旧的一样，换一个" }, statusCode: 400);
+
+            await acc.ChangePasswordAsync(row.Id, Accounts.HashPassword(newPw));
+            ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+            return Results.Ok(new { ok = true, message = "密码已更新，所有登录状态都失效了，请重新登录" });
         });
     }
 
