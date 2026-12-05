@@ -159,7 +159,7 @@ static std::wstring g_exePath;
 static std::wstring g_manifestUrl = kDefaultManifest;
 static std::wstring g_cacheDir;
 static std::wstring g_appDir;
-static std::wstring g_installerVersion = L"0.5.3";
+static std::wstring g_installerVersion = L"0.5.4";
 
 static Manifest g_manifest;
 static std::mutex g_mu;
@@ -1707,6 +1707,71 @@ static void PaintWorking(Graphics& g, float W, float H, const UiState& ui) {
               RectF(x0 + S(36), cy, w - S(36), S(24)), StringAlignmentNear, StringAlignmentCenter);
     }
 
+    // 装的时候顺便把产品讲清楚：一张功能卡，每 4 秒换一张，淡入 + 上移 8px。
+    // 用户不用等装完再去翻介绍页，进度条走完他也知道这软件能干什么了。
+    {
+        struct Feature { const wchar_t* title; const wchar_t* desc; int icon; };
+        static const Feature feats[5] = {
+            { L"实时防护",     L"进程、文件、网络行为持续监控，可疑动作当场拦下", 0 },
+            { L"云端威胁情报", L"未知文件先查哈希，再做云端静态分析",           1 },
+            { L"沙箱行为分析", L"样本在 Sandboxie 里实跑一遍，看它到底想干什么", 2 },
+            { L"一键回滚",     L"被改的注册表、文件、计划任务，都能撤回",       3 },
+            { L"策略与规则",   L"自定义规则、拦截日志，可导出归档",             4 },
+        };
+        const int NF = 5;
+        const double cycle = 4.0, fade = 0.45;
+        int idx = (int)(g_animT / cycle) % NF;
+        if (idx < 0) idx = 0;
+        double into = fmod(g_animT, cycle);
+        float a = (float)(into < fade ? into / fade : 1.0);
+        float dy = (1.0f - a) * S(8);
+
+        const RectF card(x0, S(438) + dy, w, S(94));
+        RoundRect(g, card, S(14), C(0xF6, 0xF9, 0xFE), C(0xE2, 0xEC, 0xFA), 1.0f);
+
+        RectF ib(card.X + S(20), card.Y + S(28), S(50), S(50));
+        RoundRect(g, ib, S(13), C(0xE6, 0xF0, 0xFE), Color(0, 0, 0, 0));
+
+        const Feature& f = feats[idx];
+        BYTE ia = (BYTE)(255 * a);
+        Color ink(ia, 0x1F, 0x6F, 0xEB);
+        RectF ir(ib.X + S(13), ib.Y + S(13), S(24), S(24));
+        switch (f.icon) {
+            case 0: IconBolt(g, ir, ink); break;
+            case 1: IconCloud(g, RectF(ib.X + S(11), ib.Y + S(15), S(28), S(22)), ink); break;
+            case 2: IconBox(g, ir, ink); break;
+            case 3: IconGear(g, ir, ink); break;
+            default: IconShield(g, ir, ink, false); break;
+        }
+
+        RectF tx(card.X + S(86), card.Y + S(20), card.Width - S(150), S(24));
+        Label(g, f.title, g_fH2, Color(ia, 0x16, 0x23, 0x3A), tx);
+        Label(g, f.desc, g_fSmall, Color((BYTE)(205 * a), 0x5B, 0x73, 0x91),
+              RectF(card.X + S(86), card.Y + S(46), card.Width - S(150), S(26)));
+
+        // 右边贴一个几乎透明的大号同款图标，压住空白，别让卡片看起来空荡荡
+        {
+            RectF wr(card.GetRight() - S(104), card.Y + S(2), S(90), S(90));
+            Color wc(24, 0x1F, 0x6F, 0xEB);
+            switch (f.icon) {
+                case 0: IconBolt(g, wr, wc); break;
+                case 1: IconCloud(g, wr, wc); break;
+                case 2: IconBox(g, wr, wc); break;
+                case 3: IconGear(g, wr, wc); break;
+                default: IconShield(g, wr, wc, false); break;
+            }
+        }
+
+        // 右下角的小圆点，表示现在讲到第几条
+        float dx0 = card.GetRight() - S(26) - (NF - 1) * S(11);
+        float dy0 = card.Y + S(66);
+        for (int i = 0; i < NF; ++i) {
+            SolidBrush db(i == idx ? kBrand : C(0xD2, 0xE1, 0xF6));
+            float rr = i == idx ? S(3) : S(2.4f);
+            g.FillEllipse(&db, dx0 + i * S(11) - rr, dy0 + S(3) - rr, rr * 2, rr * 2);
+        }
+    }
+
     DrawButton(g, g_lay.primary, L"取消安装", false, g_hot == 3, !ui.canCancel, false);
 }
 
@@ -1824,6 +1889,39 @@ static void SetStep(int step) {
 
 static void StartWork() {
     if (g_busy) return;
+
+    // 装之前就把权限拿齐。旧流程是"下完 60MB 走到 30% 才弹 UAC"，
+    // 用户正盯着进度条，突然跳出一个权限窗口，点完还换了个进程重来一遍。
+    // 现在点下去就提权，UAC 只弹这一次，下载、校验、解包、注册服务
+    // 全在同一个管理员进程里跑完。
+    if (!IsElevated()) {
+        bool sb = true, dt = true;
+        std::wstring dir;
+        {
+            std::lock_guard<std::mutex> lock(g_mu);
+            sb = g_ui.sandbox;
+            dt = g_ui.desktop;
+        }
+        dir = g_appDir;
+        std::wstring args = Fmt(L"--auto --cache \"%s\" --app \"%s\" --sandbox %d --desktop %d",
+                                g_cacheDir.c_str(), dir.c_str(), sb ? 1 : 0, dt ? 1 : 0);
+        SHELLEXECUTEINFOW sei{};
+        sei.cbSize = sizeof(sei);
+        sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+        sei.lpVerb = L"runas";
+        sei.lpFile = g_exePath.c_str();
+        sei.lpParameters = args.c_str();
+        sei.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&sei)) {
+            Fail(L"没有拿到管理员权限（UAC 被拒绝了），安装还没开始。\n"
+                 L"再点一次「开始安装」会重新申请；也可以右键这个安装器，选「以管理员身份运行」。");
+            return;
+        }
+        if (sei.hProcess) CloseHandle(sei.hProcess);
+        PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+        return;
+    }
+
     bool withSandbox;
     {
         std::lock_guard<std::mutex> lock(g_mu);
