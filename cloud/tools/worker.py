@@ -4,9 +4,12 @@
 跑法：/opt/c2h6o-cloud/venv/bin/python /opt/c2h6o-cloud/worker.py
 规则目录 mtime 变化会触发重编译。Redis/Postgres 断线自动重连，不退出进程。
 """
+import hashlib
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 
 import psycopg
@@ -21,6 +24,10 @@ DATA = os.environ.get("C2H6O_DATA", "/data")
 RULES = os.environ.get("C2H6O_RULES", "/data/rules")
 QUEUE = "c2h6o:samples"
 QUEUE_PRI = "c2h6o:samples:pri"   # ZSET，score=字节数，越小越先出
+SANDBOX_QUEUE = "c2h6o:sandbox:pri"
+SANDBOX_MAX = 200 * 1024 * 1024
+SANDBOX_EXT = {'.exe', '.dll', '.sys', '.scr', '.com', '.cpl',
+               '.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.hta', '.psm1'}
 
 
 def load_rules():
@@ -64,6 +71,78 @@ def store(cur, sha: str, report: dict):
     )
 
 
+def try_unpack(cur, r, sha: str, path: str) -> None:
+    """UPX 壳就脱掉，脱出来的文件当新样本重新走一遍静态分析。"""
+    cur.execute("select report->'unpack'->>'packer' from samples where sha256=%s", (sha,))
+    row = cur.fetchone()
+    if not row or (row[0] or '') != 'UPX':
+        return
+
+    from unpack import try_upx
+
+    work = tempfile.mkdtemp(prefix='upx-')
+    try:
+        out = try_upx(path, work)
+        if not out:
+            return
+
+        with open(out, 'rb') as f:
+            blob = f.read()
+        new_sha = hashlib.sha256(blob).hexdigest()
+        dst = sample_path(new_sha)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(out, dst)
+
+        cur.execute("""
+            insert into samples (sha256, size, status, source, name)
+            values (%s, %s, 'queued', 'unpack', %s)
+            on conflict (sha256) do nothing
+            returning sha256
+            """, (new_sha, len(blob), 'unpacked-' + sha[:8] + '.exe'))
+        if cur.fetchone():
+            r.zadd(QUEUE_PRI, {new_sha: len(blob)})
+
+        cur.execute("""
+            update samples set report = jsonb_set(coalesce(report, '{}'::jsonb), '{unpack,unpacked}',
+                                                  %s::jsonb)
+            where sha256 = %s
+            """, (json.dumps({'sha256': new_sha, 'size': len(blob)}, ensure_ascii=False), sha))
+        print(f"unpacked {sha[:12]} -> {new_sha[:12]} {len(blob)} bytes", flush=True)
+    except Exception as exc:  # noqa: BLE001 - 脱壳失败不影响主判定
+        print(f"unpack failed {sha}: {exc}", file=sys.stderr, flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def queue_sandbox(cur, r, sha: str, path: str) -> None:
+    """PE 或脚本、且不超过 200 MB 的样本，排进沙箱队列。"""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return
+
+    cur.execute("select name from samples where sha256=%s", (sha,))
+    row = cur.fetchone()
+    name = (row[0] if row else None) or ''
+    ext = os.path.splitext(name)[1].lower()
+
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(2)
+    except OSError:
+        head = b''
+
+    if size > SANDBOX_MAX:
+        cur.execute("update samples set sandbox_status='skip' where sha256=%s", (sha,))
+        return
+
+    if head == b'MZ' or ext in SANDBOX_EXT:
+        r.zadd(SANDBOX_QUEUE, {sha: size})
+        cur.execute("update samples set sandbox_status='queued' where sha256=%s", (sha,))
+    else:
+        cur.execute("update samples set sandbox_status='skip' where sha256=%s", (sha,))
+
+
 def main():
     r = connect_redis()
     conn = connect_pg()
@@ -98,6 +177,11 @@ def main():
             else:
                 report = analyze(path, sha256=sha, yara_rules=rules)
             store(cur, sha, report)
+            try:
+                try_unpack(cur, r, sha, path)
+                queue_sandbox(cur, r, sha, path)
+            except Exception as exc:  # noqa: BLE001 - 排队失败不该拖垮静态分析
+                print(f"queue sandbox failed {sha}: {exc}", file=sys.stderr, flush=True)
             took = time.time() - started
             print(f"analysed {sha} verdict={report.get('verdict')} risk={report.get('risk')} "
                   f"{'partial' if report.get('partial') else 'full'} {took:.1f}s", flush=True)

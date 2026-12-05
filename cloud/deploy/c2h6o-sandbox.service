@@ -1,0 +1,19 @@
+[Unit]
+Description=C2H6O Cloud Sandbox Worker
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=c2h6o
+WorkingDirectory=/opt/c2h6o-cloud
+EnvironmentFile=/etc/c2h6o/worker.env
+ExecStart=/opt/c2h6o-cloud/venv/bin/python /opt/c2h6o-cloud/sandbox_worker.py
+Restart=always
+RestartSec=3
+MemoryMax=3G
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

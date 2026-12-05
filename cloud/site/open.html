@@ -768,7 +768,7 @@ pre .s{color:#8fce9a}
 
     // 2 MB 以内一次传完，不值得为几 KB 建上传任务
     if (file.size <= CHUNK) {
-      xhrPut('/scan', file, function (e) {
+      xhrPut('/scan?name=' + encodeURIComponent(file.name), file, function (e) {
         if (!e.lengthComputable) return;
         tickBar(file, e.loaded, t0, '');
       }).then(function (j) { finishUpload(file, j); })
@@ -884,6 +884,10 @@ pre .s{color:#8fce9a}
         }
         $('scan-progress').style.display = 'none';
         renderScan(name, j);
+        var sbPending = j.sandbox && (j.sandbox.status === 'queued' || j.sandbox.status === 'running');
+        if (sbPending && tick < 90) {
+          setTimeout(function () { pollScan(sha, name, tick + 1, first); }, 3000);
+        }
       }).catch(function () { });
     }, wait);
   }
@@ -907,6 +911,8 @@ pre .s{color:#8fce9a}
     if (s.sections != null) rows.push(['PE 节区', s.sections]);
     if (s.imports != null) rows.push(['导入函数', s.imports]);
     if (s.yaraHits != null) rows.push(['YARA 命中', s.yaraHits]);
+    if (s.packed != null) rows.push(['加壳', s.packed ? (s.packer || '疑似加壳') : '未加壳']);
+    if (s.embedded) rows.push(['内嵌 PE', s.embedded + ' 个']);
 
     var html = '<div class="card"><div class="hd"><h3 style="word-break:break-all">' + esc(name) + '</h3>'
       + '<div class="sp"></div><span class="verdict ' + cls + '">' + label + '</span></div><div class="bd">';
@@ -924,6 +930,36 @@ pre .s{color:#8fce9a}
     if (s.behavior && s.behavior.length) {
       html += '<div class="sub">行为特征</div><div class="chips">'
         + s.behavior.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>';
+    }
+
+    var sb = j.sandbox;
+    if (sb && sb.status && sb.status !== 'skip') {
+      var sbName = { queued: '排队中', running: '模拟执行中', done: '已完成',
+                     error: '执行失败', timeout: '模拟超时' }[sb.status] || sb.status;
+      html += '<div class="sub">云沙箱 · ' + esc(sbName)
+        + (sb.engine ? ' · ' + esc(sb.engine) : '') + '</div>';
+
+      if (sb.signals && sb.signals.length) {
+        html += '<ul class="reasons">' + sb.signals.map(function (x) {
+          return '<li>' + esc(x) + '</li>';
+        }).join('') + '</ul>';
+      }
+      if (sb.indicators && sb.indicators.length) {
+        html += '<div class="chips">' + sb.indicators.map(function (x) {
+          return '<span class="chip">' + esc(x) + '</span>';
+        }).join('') + '</div>';
+      }
+      if (sb.watchApis && sb.watchApis.length) {
+        html += '<div class="sub">关键 API</div><div class="chips">' + sb.watchApis.map(function (x) {
+          return '<span class="chip mono">' + esc(x) + '</span>';
+        }).join('') + '</div>';
+      }
+      if (sb.error) html += '<div class="hint" style="margin-top:8px">' + esc(sb.error) + '</div>';
+      else if (sb.apiCount) {
+        html += '<div class="hint" style="margin-top:8px">模拟执行记录 '
+          + sb.apiCount + ' 次 API 调用' + (sb.runtime ? '，走了 ' + sb.runtime + ' 秒' : '')
+          + (sb.score != null ? ' · 沙箱判定分 ' + sb.score : '') + '</div>';
+      }
     }
 
     html += '<div class="hash">SHA-256 ' + esc(j.sha256) + '</div>';

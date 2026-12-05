@@ -91,7 +91,7 @@ public static class SampleApi
     public static void MapSampleApi(this WebApplication app)
     {
         // ---- 落盘之后的统一入库：查库、入队、给前端算排队位置 ----
-        async Task<IResult> Ingest(string hex, long total, bool anonymous, Storage db, Queue q)
+        async Task<IResult> Ingest(string hex, long total, bool anonymous, Storage db, Queue q, string? name = null)
         {
             var row = await db.LookupAsync(hex);
             var queued = false;
@@ -99,7 +99,7 @@ public static class SampleApi
 
             if (row is null)
             {
-                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console");
+                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console", name);
                 if (queued)
                 {
                     await q.EnqueueSampleAsync(hex, total);
@@ -113,15 +113,18 @@ public static class SampleApi
                 await db.TouchAsync(hex);
             }
 
+            var merged = row is null ? (null, null, (int?)null) : MergeVerdict(row);
+
             return Results.Ok(new
             {
                 ok = true,
                 sha256 = hex,
                 size = total,
                 status = row?.Status ?? "queued",
-                verdict = row?.Verdict,
-                tier = row?.Tier,
-                score = row?.Score,
+                verdict = merged.Item1,
+                tier = merged.Item2,
+                score = merged.Item3,
+                staticVerdict = row?.Verdict,
                 source = row?.Source,
                 queued,
                 anonymous,
@@ -130,12 +133,13 @@ public static class SampleApi
                 etaSeconds = queued ? Eta(ahead, total) : 0,
                 deepScan = total <= DeepScanLimit,
                 summary = Summarize(row?.Report),
+                sandbox = SandboxSummary(row?.SandboxStatus, row?.SandboxReport),
                 reportUrl = row?.Report is null ? null : $"/v1/analysis/{hex}",
             });
         }
 
         // ---- 小文件直传：原始字节直接进 body，边写盘边算 sha256，不限大小 ----
-        async Task<IResult> Upload(HttpRequest request, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx)
+        async Task<IResult> Upload(HttpRequest request, string? name, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx)
         {
             var who = await Session(acc, ctx);
             var anonymous = who is null;
@@ -189,7 +193,7 @@ public static class SampleApi
             if (File.Exists(finalPath)) TryDelete(tmp);
             else File.Move(tmp, finalPath);
 
-            return await Ingest(hex, total, anonymous, db, q);
+            return await Ingest(hex, total, anonymous, db, q, name);
         }
 
         app.MapPost("/scan", Upload);
@@ -289,8 +293,7 @@ public static class SampleApi
 
             await q.Db.KeyDeleteAsync(UploadKey(id));
 
-            _ = name;
-            return await Ingest(hex, len, anonymous, db, q);
+            return await Ingest(hex, len, anonymous, db, q, name);
         });
 
         // ---- 轮询：worker 分析完这里就能拿到判定；哈希本身就是凭据，匿名可查 ----
@@ -303,18 +306,22 @@ public static class SampleApi
             var row = await db.LookupAsync(sha);
             if (row is null) return Results.Json(new { error = "没有这个样本" }, statusCode: 404);
 
+            var merged = MergeVerdict(row);
+
             return Results.Ok(new
             {
                 ok = true,
                 sha256 = row.Sha256,
                 size = row.Size,
                 status = row.Status,
-                verdict = row.Verdict,
-                tier = row.Tier,
-                score = row.Score,
+                verdict = merged.Item1,
+                tier = merged.Item2,
+                score = merged.Item3,
+                staticVerdict = row.Verdict,
                 firstSeen = row.FirstSeen,
                 lastSeen = row.LastSeen,
                 summary = Summarize(row.Report),
+                sandbox = SandboxSummary(row.SandboxStatus, row.SandboxReport),
                 reportUrl = row.Report is null ? null : $"/v1/analysis/{sha}",
             });
         }
@@ -326,6 +333,106 @@ public static class SampleApi
     private static void TryDelete(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    /// <summary>静态判定和沙箱判定取更严的那个——脚本静态看着干净、跑起来才露马脚的太多了。</summary>
+    private static (string? Verdict, string? Tier, int? Score) MergeVerdict(Storage.SampleRow row)
+    {
+        var verdict = row.Verdict?.ToLowerInvariant();
+        var tier = row.Tier;
+        var score = row.Score;
+
+        if (string.IsNullOrWhiteSpace(row.SandboxReport)) return (verdict, tier, score);
+
+        try
+        {
+            using var doc = JsonDocument.Parse(row.SandboxReport);
+            var r = doc.RootElement;
+            var sv = r.TryGetProperty("verdict", out var x) ? x.GetString()?.ToLowerInvariant() : null;
+            var st = r.TryGetProperty("tier", out var y) ? y.GetString() : null;
+            var ss = r.TryGetProperty("score", out var z) && z.ValueKind == JsonValueKind.Number
+                ? z.GetInt32() : (int?)null;
+
+            static int Rank(string? a) => a switch
+            {
+                "malicious" => 2,
+                "suspicious" => 1,
+                "unknown" => 1,
+                _ => 0,
+            };
+
+            if (Rank(sv) > Rank(verdict))
+            {
+                verdict = sv;
+                tier ??= st;
+                if (st is not null) tier = st;
+            }
+
+            if (ss.HasValue && (!score.HasValue || ss.Value > score.Value)) score = ss;
+        }
+        catch
+        {
+            // 沙箱报告坏了就按静态的算
+        }
+
+        return (verdict, tier, score);
+    }
+
+    /// <summary>把沙箱报告压成前端能画的一小块。</summary>
+    private static object? SandboxSummary(string? status, string? report)
+    {
+        if (status is null && string.IsNullOrWhiteSpace(report)) return null;
+        if (string.IsNullOrWhiteSpace(report)) return new { status };
+
+        try
+        {
+            using var doc = JsonDocument.Parse(report);
+            var r = doc.RootElement;
+
+            var signals = new List<string>();
+            if (r.TryGetProperty("signals", out var sg) && sg.ValueKind == JsonValueKind.Array)
+                foreach (var x in sg.EnumerateArray().Take(5))
+                    if (x.GetString() is { Length: > 0 } sv) signals.Add(sv);
+
+            var watch = new List<string>();
+            if (r.TryGetProperty("watchApis", out var wa) && wa.ValueKind == JsonValueKind.Array)
+                foreach (var x in wa.EnumerateArray().Take(10))
+                    if (x.GetString() is { Length: > 0 } wv) watch.Add(wv);
+
+            var indicators = new List<string>();
+            if (r.TryGetProperty("indicators", out var idc) && idc.ValueKind == JsonValueKind.Array)
+                foreach (var x in idc.EnumerateArray().Take(6))
+                    if (x.TryGetProperty("name", out var nm) && nm.GetString() is { Length: > 0 } iv) indicators.Add(iv);
+
+            int? apiCount = null;
+            if (r.TryGetProperty("apiCount", out var ac) && ac.ValueKind == JsonValueKind.Number)
+                apiCount = ac.GetInt32();
+
+            bool? dynamicCode = null;
+            if (r.TryGetProperty("dynamicCode", out var dc)) dynamicCode = dc.ValueKind == JsonValueKind.True;
+
+            return new
+            {
+                status,
+                engine = r.TryGetProperty("engine", out var en) ? en.GetString() : null,
+                verdict = r.TryGetProperty("verdict", out var v) ? v.GetString() : null,
+                score = r.TryGetProperty("score", out var sc) && sc.ValueKind == JsonValueKind.Number
+                    ? sc.GetInt32() : (int?)null,
+                apiCount,
+                dynamicCode,
+                signals,
+                watchApis = watch,
+                indicators,
+                runtime = r.TryGetProperty("runtime", out var rt) && rt.ValueKind == JsonValueKind.Number
+                    ? rt.GetDouble() : (double?)null,
+                summary = r.TryGetProperty("summary", out var sm) ? sm.GetString() : null,
+                error = r.TryGetProperty("error", out var er) ? er.GetString() : null,
+            };
+        }
+        catch
+        {
+            return new { status };
+        }
     }
 
     /// <summary>把完整报告压成前端卡片能直接画的一小段。</summary>
@@ -364,6 +471,17 @@ public static class SampleApi
 
             bool? signed = null;
             bool? partial = null;
+            bool? packed = null;
+            string? packer = null;
+            int? embedded = null;
+            if (r.TryGetProperty("unpack", out var up) && up.ValueKind == JsonValueKind.Object)
+            {
+                packed = up.TryGetProperty("packed", out var pk) && pk.ValueKind == JsonValueKind.True;
+                packer = up.TryGetProperty("packer", out var pn) ? pn.GetString() : null;
+                if (up.TryGetProperty("embedded", out var emb) && emb.ValueKind == JsonValueKind.Array)
+                    embedded = emb.GetArrayLength();
+            }
+
             int? sections = null, imports = null;
             if (r.TryGetProperty("partial", out var pt)) partial = pt.ValueKind == JsonValueKind.True;
             if (r.TryGetProperty("pe", out var pe) && pe.ValueKind == JsonValueKind.Object)
@@ -384,6 +502,9 @@ public static class SampleApi
                 partial,
                 sections,
                 imports,
+                packed,
+                packer,
+                embedded,
                 yaraHits = yara,
                 reasons = reasons.ToArray(),
                 behavior = behavior.ToArray(),

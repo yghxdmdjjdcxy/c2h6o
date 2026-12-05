@@ -528,6 +528,19 @@ def analyze_bytes(data: bytes, sha256: str | None = None, yara_rules=None) -> di
         }
     if pe.parse_error:
         report['parseError'] = pe.parse_error
+
+    try:
+        from unpack import detect_packer, find_embedded
+        up = detect_packer(data, pe)
+        if up.get('packed'):
+            up['embedded'] = [
+                {'offset': e['offset'], 'size': e['size'], 'sha256': e['sha256'][:16]}
+                for e in find_embedded(data)
+            ]
+        report['unpack'] = up
+    except Exception:  # noqa: BLE001 - 拆包失败不该影响主判定
+        report['unpack'] = None
+
     return report
 
 
@@ -649,4 +662,13 @@ def analyze_large(path: str, size: int, sha256: str | None = None, yara_rules=No
         }
     if pe.parse_error:
         report['parseError'] = pe.parse_error
+
+    try:
+        from unpack import detect_packer
+        up = detect_packer(head, pe)
+        up['partial'] = True
+        report['unpack'] = up
+    except Exception:  # noqa: BLE001
+        report['unpack'] = None
+
     return report

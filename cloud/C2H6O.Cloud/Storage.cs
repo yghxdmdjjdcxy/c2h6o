@@ -21,6 +21,10 @@ public sealed class Storage : IAsyncDisposable
             last_seen   timestamptz not null default now(),
             report      jsonb
         );
+        alter table samples add column if not exists name text;
+        alter table samples add column if not exists sandbox_status text;
+        alter table samples add column if not exists sandbox_report jsonb;
+        alter table samples add column if not exists sandbox_at timestamptz;
         create index if not exists samples_verdict_idx on samples (verdict);
         create index if not exists samples_status_idx  on samples (status);
 
@@ -59,14 +63,15 @@ public sealed class Storage : IAsyncDisposable
 
     public sealed record SampleRow(
         string Sha256, string Status, string? Verdict, string? Tier, int? Score,
-        string? Source, DateTime FirstSeen, DateTime LastSeen, string? Report, long Size);
+        string? Source, DateTime FirstSeen, DateTime LastSeen, string? Report, long Size,
+        string? Name = null, string? SandboxStatus = null, string? SandboxReport = null);
 
     public async Task<SampleRow?> LookupAsync(string sha)
     {
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select sha256, status, verdict, tier, score, source, first_seen, last_seen, report::text, size
+            select sha256, status, verdict, tier, score, source, first_seen, last_seen, report::text, size, name, sandbox_status, sandbox_report::text
             from samples where sha256 = $1
             """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
@@ -84,23 +89,28 @@ public sealed class Storage : IAsyncDisposable
             reader.GetDateTime(6),
             reader.GetDateTime(7),
             reader.IsDBNull(8) ? null : reader.GetString(8),
-            reader.IsDBNull(9) ? 0L : reader.GetInt64(9));
+            reader.IsDBNull(9) ? 0L : reader.GetInt64(9),
+            reader.IsDBNull(10) ? null : reader.GetString(10),
+            reader.IsDBNull(11) ? null : reader.GetString(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12));
     }
 
     /// <summary>Returns false when the hash is already known (idempotent submit).</summary>
-    public async Task<bool> InsertPendingAsync(string sha, long size, string source)
+    public async Task<bool> InsertPendingAsync(string sha, long size, string source, string? name = null)
     {
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            insert into samples (sha256, size, status, source)
-            values ($1, $2, 'queued', $3)
-            on conflict (sha256) do update set last_seen = now()
+            insert into samples (sha256, size, status, source, name)
+            values ($1, $2, 'queued', $3, $4)
+            on conflict (sha256) do update set last_seen = now(),
+                name = coalesce(nullif(excluded.name, ''), samples.name)
             returning (xmax = 0) as inserted
             """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = size });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = source });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)name ?? DBNull.Value });
 
         var result = await cmd.ExecuteScalarAsync();
         return result is true;
