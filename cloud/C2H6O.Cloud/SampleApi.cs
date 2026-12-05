@@ -20,8 +20,8 @@ public static class SampleApi
     /// <summary>超过这个大小只做头部解析 + 抽样熵，避免 worker 把整个文件读进内存。</summary>
     private const long DeepScanLimit = 64L * 1024 * 1024;
 
-    /// <summary>分片大小，前后端各写死一份。</summary>
-    private const int ChunkSize = 4 * 1024 * 1024;
+    /// <summary>分片大小，前后端各写死一份。压到 2 MB 是为了让中小文件也能多路并发。</summary>
+    private const int ChunkSize = 2 * 1024 * 1024;
 
     private static readonly TimeSpan UploadTtl = TimeSpan.FromHours(24);
 
@@ -210,7 +210,7 @@ public static class SampleApi
         {
             if (!ValidId(id)) return Results.Json(new { error = "上传标识不对" }, statusCode: 400);
             if (offset < 0 || offset % ChunkSize != 0)
-                return Results.Json(new { error = "分片偏移必须是 4 MB 的整数倍" }, statusCode: 400);
+                return Results.Json(new { error = "分片偏移必须是 2 MB 的整数倍" }, statusCode: 400);
 
             if (FreeBytes(c.DataDir) < MinFreeBytes)
                 return Results.Json(new { error = "分析节点的磁盘快满了，等会儿再试" }, statusCode: 507);
@@ -230,7 +230,7 @@ public static class SampleApi
                 {
                     wrote += read;
                     if (wrote > ChunkSize)
-                        return Results.Json(new { error = "单个分片超过 4 MB" }, statusCode: 413);
+                        return Results.Json(new { error = "单个分片超过 2 MB" }, statusCode: 413);
 
                     await fs.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
                 }
