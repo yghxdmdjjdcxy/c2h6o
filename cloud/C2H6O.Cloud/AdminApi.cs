@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
@@ -9,6 +10,7 @@ public sealed record AdminRegisterReq(string Email, string Username, string Pass
 public sealed record AdminLoginReq(string Email, string Password);
 public sealed record AdminVerdictReq(string Verdict);
 public sealed record RejectReq(string? Reason);
+public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 
 /// <summary>
 /// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
@@ -114,6 +116,15 @@ public sealed class AdminApi
             );
             create index if not exists admin_sessions_admin_idx on admin_sessions (admin_id);
 
+
+            create table if not exists ip_bans (
+                ip         text primary key,
+                reason     text,
+                created_by text,
+                created_at timestamptz not null default now(),
+                expires_at timestamptz
+            );
+
             create table if not exists admin_audit (
                 id         bigserial   primary key,
                 admin_id   uuid,
@@ -199,6 +210,39 @@ public sealed class AdminApi
         {
             // 审计失败不能拖垮主流程
         }
+    }
+
+    /// <summary>nginx 的 geo 从这个文件读名单。</summary>
+    public const string BanMapPath = "/etc/nginx/c2h6o-ban.map";
+
+    /// <summary>把库里的名单落到 nginx map 文件并 reload，返回生效条数。</summary>
+    private async Task<int> SyncBanMapAsync()
+    {
+        var ips = new List<string>();
+        await using (var cmd = _ds.CreateCommand(
+            """
+            delete from ip_bans where expires_at is not null and expires_at <= now();
+            select ip from ip_bans order by created_at desc;
+            """))
+        {
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync()) ips.Add(rd.GetString(0));
+        }
+
+        var txt = "# C2H6O 后台生成，勿手改\n" +
+                  string.Join("\n", ips.Select(x => x + " 1;")) + "\n";
+        try
+        {
+            await File.WriteAllTextAsync(BanMapPath, txt);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[ban] 写 map 失败: {ex.Message}");
+            return ips.Count;
+        }
+
+        // reload 交给 systemd 的 c2h6o-ban.path 监听文件变更触发
+        return ips.Count;
     }
 
     private async Task<List<string>> SuperEmailsAsync()
@@ -535,6 +579,85 @@ public sealed class AdminApi
                 ctx.Connection.RemoteIpAddress?.ToString());
 
             return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
+        });
+
+        // ---- IP 封禁
+
+        app.MapGet("/admin/api/bans", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var rows = new List<object>();
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select ip, reason, created_at, expires_at, created_by
+                  from ip_bans order by created_at desc limit 500
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    ip = rd.GetString(0),
+                    reason = rd.IsDBNull(1) ? "" : rd.GetString(1),
+                    createdAt = rd.GetDateTime(2),
+                    expiresAt = rd.IsDBNull(3) ? (DateTime?)null : rd.GetDateTime(3),
+                    by = rd.IsDBNull(4) ? "" : rd.GetString(4),
+                });
+
+            return Results.Json(new { ok = true, items = rows, map = BanMapPath });
+        });
+
+        app.MapPost("/admin/api/bans", async (BanReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var ip = (req.Ip ?? "").Trim();
+            if (!System.Net.IPAddress.TryParse(ip, out _))
+                return Results.Json(new { error = "IP 格式不对" }, statusCode: 400);
+
+            await using (var cmd = self._ds.CreateCommand(
+                """
+                insert into ip_bans (ip, reason, created_by, expires_at)
+                values ($1, $2, $3,
+                        case when $4::int is null then null
+                             else now() + make_interval(mins => $4::int) end)
+                on conflict (ip) do update
+                   set reason = excluded.reason,
+                       created_by = excluded.created_by,
+                       expires_at = excluded.expires_at,
+                       created_at = now()
+                """))
+            {
+                cmd.Parameters.AddWithValue(ip);
+                cmd.Parameters.AddWithValue((object?)req.Reason ?? DBNull.Value);
+                cmd.Parameters.AddWithValue(me.Email);
+                cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)req.Minutes ?? DBNull.Value,
+                    NpgsqlDbType = NpgsqlDbType.Integer });
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            var n = await self.SyncBanMapAsync();
+            await self.AuditAsync(me.Id, "ip-ban", ip + " " + (req.Reason ?? ""),
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, ip, applied = n });
+        });
+
+        app.MapDelete("/admin/api/bans/{ip}", async (string ip, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using (var cmd = self._ds.CreateCommand("delete from ip_bans where ip = $1"))
+            {
+                cmd.Parameters.AddWithValue(ip);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            var n = await self.SyncBanMapAsync();
+            await self.AuditAsync(me.Id, "ip-unban", ip,
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, ip, applied = n });
         });
 
         // ---- 概览
