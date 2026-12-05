@@ -1,0 +1,532 @@
+using System.Security.Cryptography;
+using System.Text;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace C2H6O.Cloud;
+
+public sealed record AdminRegisterReq(string Email, string Username, string Password, string? Ticket);
+public sealed record AdminLoginReq(string Email, string Password);
+public sealed record AdminVerdictReq(string Verdict);
+
+/// <summary>
+/// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
+/// 而且要主管理员审核通过才生效 —— 否则任何人注册个号就能看全站数据。
+/// </summary>
+public sealed class AdminApi
+{
+    /// <summary>首个管理员。用这个邮箱注册直接拿超级权限，不需要别人审。</summary>
+    public const string SuperEmail = "18088255969@163.com";
+
+    private const string CookieName = "c2h6o_adm";
+    private const int Pbkdf2Iterations = 120_000;
+    private static readonly TimeSpan SessionTtl = TimeSpan.FromDays(3);
+
+    private readonly NpgsqlDataSource _ds;
+    private readonly IMailer _mail;
+
+    public AdminApi(Storage storage, IMailer mail)
+    {
+        _ds = storage.Ds;
+        _mail = mail;
+    }
+
+    public async Task EnsureSchemaAsync()
+    {
+        const string sql = """
+            create table if not exists admins (
+                id          uuid primary key default gen_random_uuid(),
+                email       text        not null,
+                username    text        not null,
+                pass_hash   text        not null,
+                role        text        not null default 'admin',    -- super | admin
+                status      text        not null default 'pending',  -- pending | active | rejected
+                created_at  timestamptz not null default now(),
+                approved_at timestamptz,
+                approved_by text,
+                last_login_at timestamptz
+            );
+            create unique index if not exists admins_email_idx on admins (lower(email));
+
+            create table if not exists admin_sessions (
+                sid        char(64)    primary key,
+                admin_id   uuid        not null references admins(id) on delete cascade,
+                created_at timestamptz not null default now(),
+                expires_at timestamptz not null
+            );
+            create index if not exists admin_sessions_admin_idx on admin_sessions (admin_id);
+
+            create table if not exists admin_audit (
+                id         bigserial   primary key,
+                admin_id   uuid,
+                action     text        not null,
+                detail     text,
+                ip         text,
+                created_at timestamptz not null default now()
+            );
+            create index if not exists admin_audit_at_idx on admin_audit (created_at desc);
+            """;
+        await using var cmd = _ds.CreateCommand(sql);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static string HashPassword(string password)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var key = Rfc2898DeriveBytes.Pbkdf2(password, salt, Pbkdf2Iterations,
+                                            HashAlgorithmName.SHA256, 32);
+        return $"pbkdf2-sha256${Pbkdf2Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(key)}";
+    }
+
+    private static bool VerifyPassword(string password, string stored)
+    {
+        var parts = stored.Split('$');
+        if (parts.Length != 4 || parts[0] != "pbkdf2-sha256") return false;
+        if (!int.TryParse(parts[1], out var iterations)) return false;
+        var salt = Convert.FromBase64String(parts[2]);
+        var expected = Convert.FromBase64String(parts[3]);
+        var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations,
+                                               HashAlgorithmName.SHA256, expected.Length);
+        return CryptographicOperations.FixedTimeEquals(actual, expected);
+    }
+
+    private static string Sha256Hex(string raw) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
+
+    private sealed record AdminRow(Guid Id, string Email, string Username, string Role, string Status);
+
+    private async Task<AdminRow?> SessionAdminAsync(HttpContext ctx)
+    {
+        var sid = ctx.Request.Cookies[CookieName];
+        if (string.IsNullOrEmpty(sid) || sid.Length != 64) return null;
+
+        await using var cmd = _ds.CreateCommand(
+            """
+            select a.id, a.email, a.username, a.role, a.status
+              from admin_sessions s
+              join admins a on a.id = s.admin_id
+             where s.sid = $1 and s.expires_at > now() and a.status = 'active'
+            """);
+        cmd.Parameters.AddWithValue(Sha256Hex(sid));
+        await using var rd = await cmd.ExecuteReaderAsync();
+        if (!await rd.ReadAsync()) return null;
+        return new AdminRow(rd.GetGuid(0), rd.GetString(1), rd.GetString(2), rd.GetString(3), rd.GetString(4));
+    }
+
+    private void SetCookie(HttpContext ctx, string sid) =>
+        ctx.Response.Cookies.Append(CookieName, sid, new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = ctx.Request.IsHttps,
+            Path = "/",
+            MaxAge = SessionTtl,
+        });
+
+    private async Task AuditAsync(Guid? adminId, string action, string? detail, string? ip)
+    {
+        try
+        {
+            await using var cmd = _ds.CreateCommand(
+                "insert into admin_audit (admin_id, action, detail, ip) values ($1, $2, $3, $4)");
+            cmd.Parameters.AddWithValue((object?)adminId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(action);
+            cmd.Parameters.AddWithValue((object?)detail ?? DBNull.Value);
+            cmd.Parameters.AddWithValue((object?)ip ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        catch (NpgsqlException)
+        {
+            // 审计失败不能拖垮主流程
+        }
+    }
+
+    private async Task<List<string>> SuperEmailsAsync()
+    {
+        var list = new List<string>();
+        await using var cmd = _ds.CreateCommand(
+            "select email from admins where role = 'super' and status = 'active'");
+        await using var rd = await cmd.ExecuteReaderAsync();
+        while (await rd.ReadAsync()) list.Add(rd.GetString(0));
+        if (list.Count == 0) list.Add(SuperEmail);   // 还没人注册时，通知落到预置地址
+        return list;
+    }
+
+    // ---------------------------------------------------------------- endpoints
+
+    public static void MapAdminApi(WebApplication app)
+    {
+        var self = app.Services.GetRequiredService<AdminApi>();
+
+        app.MapPost("/admin/api/register", async (AdminRegisterReq req, Captcha captcha, HttpContext ctx) =>
+        {
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            var user = (req.Username ?? "").Trim();
+            if (email.Length < 5 || !email.Contains('@'))
+                return Results.Json(new { error = "邮箱不对" }, statusCode: 400);
+            if (user.Length < 2 || user.Length > 24)
+                return Results.Json(new { error = "用户名 2~24 个字符" }, statusCode: 400);
+            if ((req.Password ?? "").Length < 10)
+                return Results.Json(new { error = "密码至少 10 位" }, statusCode: 400);
+            if (!captcha.ConsumeTicket(req.Ticket))
+                return Results.Json(new { error = "人机验证没过或者过期了", code = "captcha" }, statusCode: 400);
+
+            var isSuper = email == SuperEmail;
+            var hash = HashPassword(req.Password!);
+
+            try
+            {
+                await using var cmd = self._ds.CreateCommand(
+                    """
+                    insert into admins (email, username, pass_hash, role, status, approved_at, approved_by)
+                    values ($1, $2, $3, $4, $5, $6, $7)
+                    returning id
+                    """);
+                cmd.Parameters.AddWithValue(email);
+                cmd.Parameters.AddWithValue(user);
+                cmd.Parameters.AddWithValue(hash);
+                cmd.Parameters.AddWithValue(isSuper ? "super" : "admin");
+                cmd.Parameters.AddWithValue(isSuper ? "active" : "pending");
+                cmd.Parameters.AddWithValue(isSuper ? DateTime.UtcNow : DBNull.Value);
+                cmd.Parameters.AddWithValue(isSuper ? "bootstrap" : DBNull.Value);
+                var id = (Guid)(await cmd.ExecuteScalarAsync())!;
+
+                await self.AuditAsync(id, "register", $"{email} as {(isSuper ? "super" : "admin")}",
+                                      ctx.Connection.RemoteIpAddress?.ToString());
+
+                if (!isSuper)
+                {
+                    foreach (var to in await self.SuperEmailsAsync())
+                    {
+                        try
+                        {
+                            await self._mail.SendAsync(to, $"[C2H6O] 新的管理员申请：{user}",
+                                $"<p>邮箱：{email}</p><p>用户名：{user}</p><p>到 <a href=\"https://c2h6o-antivirus.ccwu.cc/admin\">/admin</a> 审核。</p>",
+                                $"新管理员申请 {user} <{email}>，请到 /admin 审核。");
+                        }
+                        catch (Exception)
+                        {
+                            // 邮件挂了不影响注册本身
+                        }
+                    }
+                }
+
+                return Results.Json(new
+                {
+                    ok = true,
+                    status = isSuper ? "active" : "pending",
+                    message = isSuper
+                        ? "超级管理员已激活，可以直接登录"
+                        : "申请已提交，等主管理员审核通过后会发邮件通知你",
+                });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return Results.Json(new { error = "这个邮箱已经申请过了" }, statusCode: 409);
+            }
+        });
+
+        app.MapPost("/admin/api/login", async (AdminLoginReq req, Captcha captcha, HttpContext ctx) =>
+        {
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            await using var cmd = self._ds.CreateCommand(
+                "select id, username, pass_hash, role, status from admins where lower(email) = $1");
+            cmd.Parameters.AddWithValue(email);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            if (!await rd.ReadAsync())
+                return Results.Json(new { error = "邮箱或密码不对" }, statusCode: 401);
+
+            var id = rd.GetGuid(0);
+            var username = rd.GetString(1);
+            var passHash = rd.GetString(2);
+            var role = rd.GetString(3);
+            var status = rd.GetString(4);
+
+            if (!VerifyPassword(req.Password ?? "", passHash))
+                return Results.Json(new { error = "邮箱或密码不对" }, statusCode: 401);
+            if (status == "pending")
+                return Results.Json(new { error = "还在等主管理员审核", code = "pending" }, statusCode: 403);
+            if (status != "active")
+                return Results.Json(new { error = "这个管理员账号已被拒绝或停用", code = status }, statusCode: 403);
+
+            var sid = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            await using (var ins = self._ds.CreateCommand(
+                "insert into admin_sessions (sid, admin_id, expires_at) values ($1, $2, now() + interval '3 days')"))
+            {
+                ins.Parameters.AddWithValue(Sha256Hex(sid));
+                ins.Parameters.AddWithValue(id);
+                await ins.ExecuteNonQueryAsync();
+            }
+            await using (var touch = self._ds.CreateCommand("update admins set last_login_at = now() where id = $1"))
+            {
+                touch.Parameters.AddWithValue(id);
+                await touch.ExecuteNonQueryAsync();
+            }
+
+            self.SetCookie(ctx, sid);
+            await self.AuditAsync(id, "login", null, ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, username, role });
+        });
+
+        app.MapPost("/admin/api/logout", async (HttpContext ctx) =>
+        {
+            var sid = ctx.Request.Cookies[CookieName];
+            if (!string.IsNullOrEmpty(sid) && sid.Length == 64)
+            {
+                await using var cmd = self._ds.CreateCommand("delete from admin_sessions where sid = $1");
+                cmd.Parameters.AddWithValue(Sha256Hex(sid));
+                await cmd.ExecuteNonQueryAsync();
+            }
+            ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+            return Results.Json(new { ok = true });
+        });
+
+        app.MapGet("/admin/api/me", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            return me is null
+                ? Results.Json(new { error = "未登录" }, statusCode: 401)
+                : Results.Json(new { ok = true, email = me.Email, username = me.Username, role = me.Role });
+        });
+
+        // ---- 审核（仅超级管理员）
+
+        app.MapGet("/admin/api/pending", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null || me.Role != "super") return Results.Json(new { error = "没权限" }, statusCode: 403);
+
+            var rows = new List<object>();
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select id, email, username, created_at
+                  from admins where status = 'pending' order by created_at
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new { id = rd.GetGuid(0), email = rd.GetString(1), username = rd.GetString(2),
+                               createdAt = rd.GetDateTime(3).ToString("yyyy-MM-dd HH:mm") });
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        app.MapPost("/admin/api/approve/{id:guid}", async (Guid id, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null || me.Role != "super") return Results.Json(new { error = "没权限" }, statusCode: 403);
+
+            string? email = null, user = null;
+            await using (var cmd = self._ds.CreateCommand(
+                "update admins set status = 'active', approved_at = now(), approved_by = $2 where id = $1 and status = 'pending' returning email, username"))
+            {
+                cmd.Parameters.AddWithValue(id);
+                cmd.Parameters.AddWithValue(me.Email);
+                await using var rd = await cmd.ExecuteReaderAsync();
+                if (await rd.ReadAsync()) { email = rd.GetString(0); user = rd.GetString(1); }
+            }
+            if (email is null) return Results.Json(new { error = "没有这个待审申请" }, statusCode: 404);
+
+            try
+            {
+                await self._mail.SendAsync(email, "[C2H6O] 管理员申请已通过",
+                    "<p>你的管理员申请已通过，可以登录 <a href=\"https://c2h6o-antivirus.ccwu.cc/admin\">/admin</a> 了。</p>",
+                    "你的管理员申请已通过，登录 https://c2h6o-antivirus.ccwu.cc/admin");
+            }
+            catch (Exception) { }
+
+            await self.AuditAsync(me.Id, "approve", email, ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, email, username = user });
+        });
+
+        app.MapPost("/admin/api/reject/{id:guid}", async (Guid id, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null || me.Role != "super") return Results.Json(new { error = "没权限" }, statusCode: 403);
+
+            await using var cmd = self._ds.CreateCommand(
+                "update admins set status = 'rejected', approved_by = $2 where id = $1 and status = 'pending'");
+            cmd.Parameters.AddWithValue(id);
+            cmd.Parameters.AddWithValue(me.Email);
+            var n = await cmd.ExecuteNonQueryAsync();
+            await self.AuditAsync(me.Id, "reject", id.ToString(), ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = n > 0 });
+        });
+
+        // ---- 概览
+
+        app.MapGet("/admin/api/overview", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select
+                  (select count(*) from samples)                                        as samples,
+                  (select count(*) from samples where verdict = 'malicious')            as malicious,
+                  (select count(*) from samples where last_seen > now() - interval '1 day') as today,
+                  (select count(*) from accounts)                                       as accounts,
+                  (select count(*) from accounts where status = 'active')               as accounts_active,
+                  (select count(*) from orders)                                         as orders,
+                  (select coalesce(sum(fen), 0) from orders where paid_at is not null) as revenue,
+                  (select count(*) from samples where sandbox_status = 'running')       as sandbox_busy,
+                  (select count(*) from admins where status = 'pending')                as pending_admins
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            await rd.ReadAsync();
+            return Results.Json(new
+            {
+                ok = true,
+                samples = rd.GetInt64(0),
+                malicious = rd.GetInt64(1),
+                today = rd.GetInt64(2),
+                accounts = rd.GetInt64(3),
+                accountsActive = rd.GetInt64(4),
+                orders = rd.GetInt64(5),
+                revenueCents = rd.GetInt64(6),
+                sandboxBusy = rd.GetInt64(7),
+                pendingAdmins = rd.GetInt64(8),
+                me = new { email = me.Email, username = me.Username, role = me.Role },
+            });
+        });
+
+        // ---- 样本
+
+        app.MapGet("/admin/api/samples", async (string? q, int? limit, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var take = Math.Clamp(limit ?? 50, 1, 200);
+            var kw = (q ?? "").Trim().ToLowerInvariant();
+
+            await using var cmd = kw.Length == 0
+                ? self._ds.CreateCommand(
+                    """
+                    select sha256, name, verdict, tier, score, size, status, sandbox_status, last_seen
+                      from samples order by last_seen desc limit $1
+                    """)
+                : self._ds.CreateCommand(
+                    """
+                    select sha256, name, verdict, tier, score, size, status, sandbox_status, last_seen
+                      from samples
+                     where sha256 like $1 or lower(coalesce(name, '')) like $1
+                     order by last_seen desc limit $2
+                    """);
+            if (kw.Length == 0)
+                cmd.Parameters.AddWithValue(take);
+            else
+            {
+                cmd.Parameters.AddWithValue($"{kw}%");
+                cmd.Parameters.AddWithValue(take);
+            }
+
+            var rows = new List<object>();
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    sha256 = rd.GetString(0),
+                    name = rd.IsDBNull(1) ? null : rd.GetString(1),
+                    verdict = rd.IsDBNull(2) ? null : rd.GetString(2),
+                    tier = rd.IsDBNull(3) ? null : rd.GetString(3),
+                    score = rd.IsDBNull(4) ? (int?)null : rd.GetInt32(4),
+                    size = rd.GetInt64(5),
+                    status = rd.IsDBNull(6) ? null : rd.GetString(6),
+                    sandbox = rd.IsDBNull(7) ? null : rd.GetString(7),
+                    lastSeen = rd.GetDateTime(8).ToString("MM-dd HH:mm"),
+                });
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        app.MapPost("/admin/api/samples/{sha}/verdict", async (string sha, AdminVerdictReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var v = (req.Verdict ?? "").Trim().ToLowerInvariant();
+            if (v is not ("clean" or "suspicious" or "malicious"))
+                return Results.Json(new { error = "只能设 clean / suspicious / malicious" }, statusCode: 400);
+
+            await using var cmd = self._ds.CreateCommand(
+                "update samples set verdict = $2, tier = $2 where sha256 = $1");
+            cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
+            cmd.Parameters.AddWithValue(v);
+            var n = await cmd.ExecuteNonQueryAsync();
+            await self.AuditAsync(me.Id, "set-verdict", $"{sha} -> {v}", ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = n > 0 });
+        });
+
+        app.MapDelete("/admin/api/samples/{sha}", async (string sha, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand("delete from samples where sha256 = $1");
+            cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
+            var n = await cmd.ExecuteNonQueryAsync();
+            await self.AuditAsync(me.Id, "delete-sample", sha, ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = n > 0 });
+        });
+
+        // ---- 账号与订单
+
+        app.MapGet("/admin/api/accounts", async (string? q, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var kw = (q ?? "").Trim().ToLowerInvariant();
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select id, email, coalesce(display_name, ''), status, created_at,
+                       coalesce(last_login_at, created_at)
+                  from accounts
+                 where $1 = '' or lower(email) like $2
+                 order by created_at desc limit 100
+                """);
+            cmd.Parameters.AddWithValue(kw);
+            cmd.Parameters.AddWithValue($"{kw}%");
+
+            var rows = new List<object>();
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    id = rd.GetGuid(0),
+                    email = rd.GetString(1),
+                    name = rd.GetString(2),
+                    status = rd.GetString(3),
+                    createdAt = rd.GetDateTime(4).ToString("yyyy-MM-dd"),
+                    lastLogin = rd.GetDateTime(5).ToString("MM-dd HH:mm"),
+                });
+            return Results.Json(new { ok = true, items = rows });
+        });
+
+        app.MapGet("/admin/api/orders", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var rows = new List<object>();
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select id, account_id, plan, fen, status, created_at
+                  from orders order by created_at desc limit 100
+                """);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+                rows.Add(new
+                {
+                    id = rd.GetString(0),
+                    account = rd.IsDBNull(1) ? null : rd.GetGuid(1).ToString(),
+                    plan = rd.IsDBNull(2) ? null : rd.GetString(2),
+                    amount = rd.GetInt32(3),
+                    status = rd.IsDBNull(4) ? null : rd.GetString(4),
+                    createdAt = rd.GetDateTime(5).ToString("MM-dd HH:mm"),
+                });
+            return Results.Json(new { ok = true, items = rows });
+        });
+    }
+}

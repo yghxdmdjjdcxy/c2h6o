@@ -411,6 +411,15 @@ public static class SampleApi
             bool? dynamicCode = null;
             if (r.TryGetProperty("dynamicCode", out var dc)) dynamicCode = dc.ValueKind == JsonValueKind.True;
 
+            Dictionary<string, int>? counts = null;
+            if (r.TryGetProperty("counts", out var cn) && cn.ValueKind == JsonValueKind.Object)
+            {
+                counts = new Dictionary<string, int>();
+                foreach (var prop in cn.EnumerateObject())
+                    if (prop.Value.ValueKind == JsonValueKind.Number)
+                        counts[prop.Name] = prop.Value.GetInt32();
+            }
+
             return new
             {
                 status,
@@ -420,6 +429,7 @@ public static class SampleApi
                     ? sc.GetInt32() : (int?)null,
                 apiCount,
                 dynamicCode,
+                counts,
                 signals,
                 watchApis = watch,
                 indicators,
@@ -427,6 +437,16 @@ public static class SampleApi
                     ? rt.GetDouble() : (double?)null,
                 summary = r.TryGetProperty("summary", out var sm) ? sm.GetString() : null,
                 error = r.TryGetProperty("error", out var er) ? er.GetString() : null,
+                // 真实虚拟机跑出有害 -> 已写进样本库，客户端下次同步即拦截
+                filed = r.TryGetProperty("filed", out var fd) && fd.ValueKind == JsonValueKind.True,
+                vm = r.TryGetProperty("vm", out var vmEl) && vmEl.ValueKind == JsonValueKind.Object
+                    ? new
+                    {
+                        image = vmEl.TryGetProperty("image", out var vi) ? vi.GetString() : null,
+                        observation = vmEl.TryGetProperty("observation", out var vo) && vo.ValueKind == JsonValueKind.Number
+                            ? vo.GetInt32() : (int?)null,
+                    }
+                    : null,
             };
         }
         catch

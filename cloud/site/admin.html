@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C2H6O · 管理后台</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --ink:#111827; --mut:#6b7280;
+    --blue:#2563eb; --blue-d:#1d4ed8; --red:#b42318; --red-bg:#fdecea;
+    --green:#067647; --green-bg:#e8f5ec; --amber:#b54708; --amber-bg:#fff4e5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink)}
+  a{color:var(--blue);text-decoration:none}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;background:#fff}
+  input:focus,select:focus{outline:none;border-color:var(--blue)}
+
+  #gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .gatebox{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+           padding:26px 24px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .logo{width:34px;height:34px;border-radius:9px;background:var(--blue);color:#fff;display:flex;
+        align-items:center;justify-content:center;font-weight:700}
+  .brand b{font-size:16px;letter-spacing:.4px}
+  .brand small{display:block;color:var(--mut);font-size:11px;letter-spacing:1.6px}
+  .tabs{display:flex;gap:6px;margin:16px 0 14px;background:#f1f3f6;padding:4px;border-radius:9px}
+  .tabs button{flex:1;padding:8px;background:transparent;color:var(--mut);border-radius:7px;font-size:13px}
+  .tabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+  .field{margin-bottom:11px}
+  .field label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
+  .pri{width:100%;padding:11px;background:var(--blue);color:#fff;font-weight:600}
+  .pri:hover{background:var(--blue-d)}
+  .pri:disabled{opacity:.55;cursor:default}
+  .msg{margin-top:11px;font-size:13px;padding:9px 11px;border-radius:8px;display:none}
+  .msg.show{display:block}
+  .msg.err{background:var(--red-bg);color:var(--red)}
+  .msg.ok{background:var(--green-bg);color:var(--green)}
+
+  #app{display:none;min-height:100vh}
+  #app.on{display:grid;grid-template-columns:212px 1fr}
+  aside{background:#0f172a;color:#cbd5e1;padding:18px 12px;display:flex;flex-direction:column}
+  aside .brand b{color:#fff}
+  aside .brand small{color:#64748b}
+  nav{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+  nav a{padding:9px 11px;border-radius:8px;color:#cbd5e1;font-size:13.5px}
+  nav a.on{background:#1e293b;color:#fff;font-weight:600}
+  nav a:hover{background:#1e293b}
+  .who{margin-top:auto;font-size:12px;color:#94a3b8;padding:10px 11px;border-top:1px solid #1e293b}
+  .who b{display:block;color:#e2e8f0;font-size:13px}
+  .who button{margin-top:9px;width:100%;padding:7px;background:#1e293b;color:#cbd5e1;font-size:12px}
+  .who button:hover{background:#334155;color:#fff}
+
+  main{padding:22px 26px;overflow:auto}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:18px}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+  .stat .k{font-size:12px;color:var(--mut)}
+  .stat .v{font-size:23px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .stat.warn .v{color:var(--amber)}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px}
+  .panel .hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .panel .hd h2{font-size:14px;margin:0;flex:1}
+  .panel .hd input{max-width:260px}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--mut);font-weight:500;padding:9px 16px;background:#fafbfc;border-bottom:1px solid var(--line);
+     font-size:12px;white-space:nowrap}
+  td{padding:10px 16px;border-bottom:1px solid #f1f3f5;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tr:hover td{background:#fafbfc}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--mut)}
+  .name{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .tag.malicious{background:var(--red-bg);color:var(--red)}
+  .tag.suspicious{background:var(--amber-bg);color:var(--amber)}
+  .tag.clean{background:var(--green-bg);color:var(--green)}
+  .tag.gray{background:#f1f3f6;color:var(--mut)}
+
+  .act{display:flex;gap:6px}
+  .act button{padding:4px 9px;font-size:12px;background:#f1f3f6;color:#374151;border-radius:6px}
+  .act button:hover{background:#e5e7eb}
+  .act button.danger{color:var(--red);background:var(--red-bg)}
+  .act button.go{color:#fff;background:var(--green)}
+  .act button.no{color:var(--red);background:var(--red-bg)}
+
+  .empty{padding:34px;text-align:center;color:var(--mut);font-size:13px}
+  .hint{font-size:12px;color:var(--mut);padding:10px 16px;background:#fafbfc;border-top:1px solid var(--line)}
+
+  @media (max-width:760px){
+    #app.on{grid-template-columns:1fr}
+    aside{flex-direction:row;align-items:center;overflow-x:auto;padding:10px}
+    aside .brand small{display:none}
+    nav{flex-direction:row;margin:0 0 0 12px}
+    nav a{white-space:nowrap;font-size:12.5px;padding:7px 10px}
+    .who{margin:0 0 0 auto;border:0;padding:0 0 0 12px;display:flex;align-items:center;gap:8px}
+    .who b{display:none}
+    .who button{margin:0;width:auto;white-space:nowrap}
+    main{padding:16px}
+    .name{max-width:120px}
+  }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="gatebox">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div><b>C2H6O</b><small>ADMIN CONSOLE</small></div>
+    </div>
+    <div class="tabs">
+      <button id="tab-login" class="on" type="button">登录</button>
+      <button id="tab-reg" type="button">申请管理员</button>
+    </div>
+
+    <div id="pane-login">
+      <div class="field"><label>邮箱</label><input id="l-email" type="email" autocomplete="username" placeholder="you@example.com"></div>
+      <div class="field"><label>密码</label><input id="l-pw" type="password" autocomplete="current-password" placeholder="密码"></div>
+      <button id="btn-login" class="pri" type="button">登录</button>
+    </div>
+
+    <div id="pane-reg" style="display:none">
+      <div class="field"><label>邮箱</label><input id="r-email" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      <div class="field"><label>用户名</label><input id="r-name" type="text" placeholder="2~24 个字符"></div>
+      <div class="field"><label>密码</label><input id="r-pw" type="password" autocomplete="new-password" placeholder="至少 10 位"></div>
+      <button id="btn-reg" class="pri" type="button">提交申请</button>
+      <div class="hint" style="margin-top:12px;border:0;background:transparent;padding:0">
+        第一个管理员（18088255969@163.com）注册即生效；其他人提交后要等主管理员审核，通过会发邮件。
+      </div>
+    </div>
+
+    <div id="gate-msg" class="msg"></div>
+  </div>
+</div>
+
+<div id="app">
+  <aside>
+    <div class="brand">
+      <div class="logo">C</div>
+      <div><b>C2H6O</b><small>ADMIN</small></div>
+    </div>
+    <nav>
+      <a href="#overview" data-view="overview" class="on">概览</a>
+      <a href="#samples" data-view="samples">样本</a>
+      <a href="#pending" data-view="pending">管理员审核</a>
+      <a href="#accounts" data-view="accounts">账号</a>
+      <a href="#orders" data-view="orders">订单</a>
+    </nav>
+    <div class="who">
+      <b id="who-name">—</b>
+      <span id="who-role"></span>
+      <button id="btn-logout" type="button">退出</button>
+    </div>
+  </aside>
+
+  <main>
+    <h1 id="view-title">概览</h1>
+    <div class="sub" id="view-sub">全站数据一眼看完</div>
+
+    <section id="v-overview">
+      <div class="stats">
+        <div class="stat"><div class="k">样本总数</div><div class="v" id="st-samples">—</div></div>
+        <div class="stat"><div class="k">今日新增</div><div class="v" id="st-today">—</div></div>
+        <div class="stat"><div class="k">判定恶意</div><div class="v" id="st-mal">—</div></div>
+        <div class="stat warn"><div class="k">沙箱运行中</div><div class="v" id="st-busy">—</div></div>
+        <div class="stat"><div class="k">账号总数</div><div class="v" id="st-acc">—</div></div>
+        <div class="stat"><div class="k">订单</div><div class="v" id="st-ord">—</div></div>
+        <div class="stat"><div class="k">累计收入</div><div class="v" id="st-rev">—</div></div>
+        <div class="stat warn"><div class="k">待审管理员</div><div class="v" id="st-pend">—</div></div>
+      </div>
+    </section>
+
+    <section id="v-samples" style="display:none">
+      <div class="panel">
+        <div class="hd">
+          <h2>样本库</h2>
+          <input id="q-sample" placeholder="SHA 前缀或文件名，回车搜索">
+        </div>
+        <div id="tb-samples"></div>
+      </div>
+    </section>
+
+    <section id="v-pending" style="display:none">
+      <div class="panel">
+        <div class="hd"><h2>待审核的管理员申请</h2></div>
+        <div id="tb-pending"></div>
+        <div class="hint" id="pending-hint" style="display:none">
+          只有超级管理员能审核。当前账号没有这个权限。
+        </div>
+      </div>
+    </section>
+
+    <section id="v-accounts" style="display:none">
+      <div class="panel">
+        <div class="hd">
+          <h2>开放平台账号</h2>
+          <input id="q-account" placeholder="按邮箱前缀搜索，回车">
+        </div>
+        <div id="tb-accounts"></div>
+      </div>
+    </section>
+
+    <section id="v-orders" style="display:none">
+      <div class="panel">
+        <div class="hd"><h2>最近订单</h2></div>
+        <div id="tb-orders"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/assets/captcha.js?v=9"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var me = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch(path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function money(cents) { return '¥' + ((cents || 0) / 100).toFixed(2); }
+  function bytes(n) {
+    if (n == null) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+  function gateMsg(text, ok) {
+    var m = $('gate-msg');
+    m.textContent = text;
+    m.className = 'msg show ' + (ok ? 'ok' : 'err');
+  }
+  function tag(v) {
+    var s = (v || '').toLowerCase();
+    var cls = s === 'malicious' ? 'malicious' : s === 'suspicious' ? 'suspicious' : s === 'clean' ? 'clean' : 'gray';
+    return '<span class="tag ' + cls + '">' + esc(v || '—') + '</span>';
+  }
+
+  // ---------------- 登录 / 注册
+
+  $('tab-login').onclick = function () { switchTab(true); };
+  $('tab-reg').onclick = function () { switchTab(false); };
+  function switchTab(login) {
+    $('tab-login').className = login ? 'on' : '';
+    $('tab-reg').className = login ? '' : 'on';
+    $('pane-login').style.display = login ? '' : 'none';
+    $('pane-reg').style.display = login ? 'none' : '';
+    $('gate-msg').className = 'msg';
+  }
+
+  $('btn-login').onclick = function () {
+    var email = $('l-email').value.trim(), pw = $('l-pw').value;
+    if (!email || !pw) return gateMsg('邮箱和密码都要填');
+    var btn = this; btn.disabled = true;
+    C2H6O.captcha({ title: '登录前扫描', hint: '点掉伪装成文档的可执行文件，剩下的别动。' })
+      .then(function (ticket) {
+        return api('/admin/api/login', { method: 'POST', body: { email: email, password: pw, ticket: ticket } });
+      })
+      .then(function (j) { enter(j); })
+      .catch(function (e) { gateMsg(e.message); })
+      .finally(function () { btn.disabled = false; });
+  };
+
+  $('btn-reg').onclick = function () {
+    var email = $('r-email').value.trim(), name = $('r-name').value.trim(), pw = $('r-pw').value;
+    if (!email || !name || !pw) return gateMsg('三项都要填');
+    if (pw.length < 10) return gateMsg('密码至少 10 位');
+    var btn = this; btn.disabled = true;
+    C2H6O.captcha({ title: '申请前扫描', hint: '9 个文件里 2 个是伪装的，点掉它们再提交。' })
+      .then(function (ticket) {
+        return api('/admin/api/register', {
+          method: 'POST', body: { email: email, username: name, password: pw, ticket: ticket }
+        });
+      })
+      .then(function (j) {
+        if (j.status === 'active') { gateMsg(j.message, true); setTimeout(function () { switchTab(true); }, 900); }
+        else gateMsg(j.message, true);
+      })
+      .catch(function (e) { gateMsg(e.message); })
+      .finally(function () { btn.disabled = false; });
+  };
+
+  $('btn-logout').onclick = function () {
+    api('/admin/api/logout', { method: 'POST' }).finally(function () {
+      me = null;
+      $('app').className = '';
+      $('gate').style.display = '';
+      $('l-pw').value = '';
+    });
+  };
+
+  // ---------------- 视图切换
+
+  var cur = 'overview';
+  document.querySelectorAll('nav a').forEach(function (a) {
+    a.onclick = function (e) {
+      e.preventDefault();
+      show(a.dataset.view);
+    };
+  });
+
+  function show(view) {
+    cur = view;
+    document.querySelectorAll('nav a').forEach(function (a) {
+      a.className = a.dataset.view === view ? 'on' : '';
+    });
+    ['overview', 'samples', 'pending', 'accounts', 'orders'].forEach(function (v) {
+      $('v-' + v).style.display = v === view ? '' : 'none';
+    });
+    var T = {
+      overview: ['概览', '全站数据一眼看完'],
+      samples: ['样本', '搜索、改判定、删除'],
+      pending: ['管理员审核', '通过的申请会发邮件通知本人'],
+      accounts: ['账号', '开放平台注册用户'],
+      orders: ['订单', '最近 100 笔'],
+    }[view];
+    $('view-title').textContent = T[0];
+    $('view-sub').textContent = T[1];
+    if (view === 'overview') loadOverview();
+    if (view === 'samples') loadSamples();
+    if (view === 'pending') loadPending();
+    if (view === 'accounts') loadAccounts();
+    if (view === 'orders') loadOrders();
+  }
+
+  // ---------------- 数据
+
+  function loadOverview() {
+    api('/admin/api/overview').then(function (j) {
+      $('st-samples').textContent = j.samples;
+      $('st-today').textContent = j.today;
+      $('st-mal').textContent = j.malicious;
+      $('st-busy').textContent = j.sandboxBusy;
+      $('st-acc').textContent = j.accounts;
+      $('st-ord').textContent = j.orders;
+      $('st-rev').textContent = money(j.revenueCents);
+      $('st-pend').textContent = j.pendingAdmins;
+    }).catch(function (e) { if (/未登录/.test(e.message)) logout(); });
+  }
+
+  function loadSamples() {
+    var q = $('q-sample').value.trim();
+    api('/admin/api/samples?limit=80&q=' + encodeURIComponent(q)).then(function (j) {
+      if (!j.items.length) { $('tb-samples').innerHTML = '<div class="empty">没有匹配的样本</div>'; return; }
+      var h = '<table><thead><tr><th>文件</th><th>判定</th><th>分</th><th>沙箱</th><th>大小</th><th>最后出现</th><th></th></tr></thead><tbody>';
+      j.items.forEach(function (s) {
+        h += '<tr>'
+          + '<td><div class="name" title="' + esc(s.name || s.sha256) + '">' + esc(s.name || '（未命名）') + '</div>'
+          + '<div class="mono">' + esc(s.sha256.slice(0, 16)) + '…</div></td>'
+          + '<td>' + tag(s.verdict) + '</td>'
+          + '<td class="mono">' + (s.score == null ? '—' : s.score) + '</td>'
+          + '<td class="mono">' + esc(s.sandbox || '—') + '</td>'
+          + '<td class="mono">' + bytes(s.size) + '</td>'
+          + '<td class="mono">' + esc(s.lastSeen) + '</td>'
+          + '<td><div class="act">'
+          + '<button data-v="clean" data-s="' + esc(s.sha256) + '">干净</button>'
+          + '<button data-v="malicious" data-s="' + esc(s.sha256) + '">恶意</button>'
+          + '<button class="danger" data-del="' + esc(s.sha256) + '">删</button>'
+          + '</div></td></tr>';
+      });
+      $('tb-samples').innerHTML = h + '</tbody></table>';
+      bindSampleActions();
+    });
+  }
+
+  function bindSampleActions() {
+    $('tb-samples').querySelectorAll('button[data-v]').forEach(function (b) {
+      b.onclick = function () {
+        api('/admin/api/samples/' + b.dataset.s + '/verdict',
+            { method: 'POST', body: { verdict: b.dataset.v } }).then(loadSamples);
+      };
+    });
+    $('tb-samples').querySelectorAll('button[data-del]').forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm('删掉这条样本记录？')) return;
+        api('/admin/api/samples/' + b.dataset.del, { method: 'DELETE' }).then(loadSamples);
+      };
+    });
+  }
+
+  function loadPending() {
+    if (!me || me.role !== 'super') {
+      $('tb-pending').innerHTML = '<div class="empty">只有超级管理员能看这个列表</div>';
+      $('pending-hint').style.display = 'block';
+      return;
+    }
+    $('pending-hint').style.display = 'none';
+    api('/admin/api/pending').then(function (j) {
+      if (!j.items.length) { $('tb-pending').innerHTML = '<div class="empty">没有待审申请</div>'; return; }
+      var h = '<table><thead><tr><th>邮箱</th><th>用户名</th><th>申请时间</th><th></th></tr></thead><tbody>';
+      j.items.forEach(function (p) {
+        h += '<tr><td>' + esc(p.email) + '</td><td>' + esc(p.username) + '</td>'
+          + '<td class="mono">' + esc(p.createdAt) + '</td>'
+          + '<td><div class="act"><button class="go" data-ok="' + p.id + '">通过</button>'
+          + '<button class="no" data-no="' + p.id + '">拒绝</button></div></td></tr>';
+      });
+      $('tb-pending').innerHTML = h + '</tbody></table>';
+      $('tb-pending').querySelectorAll('button[data-ok]').forEach(function (b) {
+        b.onclick = function () {
+          api('/admin/api/approve/' + b.dataset.ok, { method: 'POST' }).then(loadPending);
+        };
+      });
+      $('tb-pending').querySelectorAll('button[data-no]').forEach(function (b) {
+        b.onclick = function () {
+          if (!confirm('拒绝这个申请？')) return;
+          api('/admin/api/reject/' + b.dataset.no, { method: 'POST' }).then(loadPending);
+        };
+      });
+    });
+  }
+
+  function loadAccounts() {
+    var q = $('q-account').value.trim();
+    api('/admin/api/accounts?q=' + encodeURIComponent(q)).then(function (j) {
+      if (!j.items.length) { $('tb-accounts').innerHTML = '<div class="empty">没有账号</div>'; return; }
+      var h = '<table><thead><tr><th>邮箱</th><th>昵称</th><th>状态</th><th>注册</th><th>最近登录</th></tr></thead><tbody>';
+      j.items.forEach(function (a) {
+        h += '<tr><td>' + esc(a.email) + '</td><td>' + esc(a.name || '—') + '</td>'
+          + '<td>' + tag(a.status === 'active' ? 'clean' : 'gray') + '</td>'
+          + '<td class="mono">' + esc(a.createdAt) + '</td>'
+          + '<td class="mono">' + esc(a.lastLogin) + '</td></tr>';
+      });
+      $('tb-accounts').innerHTML = h + '</tbody></table>';
+    });
+  }
+
+  function loadOrders() {
+    api('/admin/api/orders').then(function (j) {
+      if (!j.items.length) { $('tb-orders').innerHTML = '<div class="empty">还没有订单</div>'; return; }
+      var h = '<table><thead><tr><th>#</th><th>套餐</th><th>金额</th><th>状态</th><th>时间</th></tr></thead><tbody>';
+      j.items.forEach(function (o) {
+        h += '<tr><td class="mono">' + o.id + '</td><td>' + esc(o.plan || '—') + '</td>'
+          + '<td>' + money(o.amount) + '</td><td>' + tag(o.status) + '</td>'
+          + '<td class="mono">' + esc(o.createdAt) + '</td></tr>';
+      });
+      $('tb-orders').innerHTML = h + '</tbody></table>';
+    });
+  }
+
+  $('q-sample').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadSamples(); });
+  $('q-account').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadAccounts(); });
+
+  function logout() {
+    me = null;
+    $('app').className = '';
+    $('gate').style.display = '';
+  }
+
+  function enter(j) {
+    me = j;
+    $('gate').style.display = 'none';
+    $('app').className = 'on';
+    $('who-name').textContent = j.username || '管理员';
+    $('who-role').textContent = j.role === 'super' ? '超级管理员' : '管理员';
+    show('overview');
+  }
+
+  // 已登录就直接进去
+  api('/admin/api/me').then(function (j) {
+    if (j.ok) enter({ username: j.username, role: j.role, email: j.email });
+  }).catch(function () { });
+})();
+</script>
+</body>
+</html>

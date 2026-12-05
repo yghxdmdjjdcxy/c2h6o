@@ -445,7 +445,9 @@ def verdict_for(risk: float, yara_matches: list) -> tuple[str, str, int]:
         return 'suspicious', 'sandbox', 62
     if risk >= 12:
         return 'suspicious', 'observe', 45
-    return 'clean', 'clean', 95
+    # 这个字段是“威胁分”，不是“干净度”。干净样本就该是 0，
+    # 之前给 95 会让前端出现「判定分 95 · 分级 clean」这种自相矛盾的卡片。
+    return 'clean', 'clean', 0
 
 
 # ---------------------------------------------------------------- 主入口

@@ -1,0 +1,14 @@
+[Unit]
+Description=C2H6O sandbox host relay (guest agent endpoint over QEMU NAT)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/c2h6o-cloud/tools/winvm/host_server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

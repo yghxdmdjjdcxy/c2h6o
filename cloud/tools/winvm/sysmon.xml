@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  C2H6O sandbox Sysmon profile.
+
+  Goal: capture everything a sample does, but not drown in Windows' own noise.
+  ImageLoad is deliberately absent (it alone is thousands of events per run).
+  ProcessAccess is include-only on lsass, which is the credential-theft signal
+  we actually score.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256</HashAlgorithms>
+  <CheckRevocation/>
+  <EventFiltering>
+    <RuleGroup name="" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+        <Image condition="end with">\conhost.exe</Image>
+        <Image condition="end with">\WmiPrvSE.exe</Image>
+        <Image condition="end with">\taskhostw.exe</Image>
+        <Image condition="end with">\dllhost.exe</Image>
+        <Image condition="end with">\RuntimeBroker.exe</Image>
+        <Image condition="end with">\SearchIndexer.exe</Image>
+        <Image condition="end with">\TrustedInstaller.exe</Image>
+        <Image condition="end with">\curl.exe</Image>
+        <Image condition="end with">\schtasks.exe</Image>
+        <Image condition="end with">\wevtutil.exe</Image>
+      </ProcessCreate>
+
+      <NetworkConnect onmatch="exclude">
+        <Image condition="end with">\svchost.exe</Image>
+        <Image condition="is">System</Image>
+        <DestinationPort condition="is">123</DestinationPort>
+      </NetworkConnect>
+
+      <FileCreate onmatch="exclude">
+        <TargetFilename condition="begin with">C:\Windows\Prefetch\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\SoftwareDistribution\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\servicing\</TargetFilename>
+        <TargetFilename condition="end with">.etl</TargetFilename>
+        <TargetFilename condition="end with">.tmp</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Logs\</TargetFilename>
+        <TargetFilename condition="begin with">C:\ProgramData\Microsoft\Windows\WER\</TargetFilename>
+      </FileCreate>
+
+      <RegistryEvent onmatch="exclude">
+        <TargetObject condition="begin with">HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Diagnostics\</TargetObject>
+        <TargetObject condition="begin with">HKLM\SYSTEM\CurrentControlSet\Services\EventLog\</TargetObject>
+        <TargetObject condition="begin with">HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\</TargetObject>
+      </RegistryEvent>
+
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="is">wpad</QueryName>
+        <QueryName condition="is">isatap</QueryName>
+      </DnsQuery>
+
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

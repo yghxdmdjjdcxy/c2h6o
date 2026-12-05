@@ -16,6 +16,7 @@ builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<IMailer, SmtpMailer>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
+builder.Services.AddSingleton<AdminApi>();
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -34,6 +35,9 @@ await accounts.EnsureSchemaAsync();
 var billing = app.Services.GetRequiredService<Billing>();
 await billing.EnsureSchemaAsync();
 
+var adminApi = app.Services.GetRequiredService<AdminApi>();
+await adminApi.EnsureSchemaAsync();
+
 // 鉴权：/healthz、/account/*、/captcha/*、/download/* 放行，其余 /v1 要令牌。
 // 令牌分两类：内置令牌（客户端随程序走，全权限）+ 用户在开放平台申请的 API Key（带月配额）。
 app.Use(async (ctx, next) =>
@@ -41,6 +45,7 @@ app.Use(async (ctx, next) =>
     var path = ctx.Request.Path;
     if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account")
         || path.StartsWithSegments("/scan")
+        || path.StartsWithSegments("/admin")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
         await next();
@@ -111,6 +116,7 @@ app.MapAccountApi();
 app.MapCaptchaApi();
 app.MapSampleApi();
 app.MapBillingApi();
+AdminApi.MapAdminApi(app);
 
 app.MapGet("/healthz", async (Storage db, Queue q) =>
 {

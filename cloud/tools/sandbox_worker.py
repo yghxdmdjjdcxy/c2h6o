@@ -26,6 +26,13 @@ DATA = os.environ.get("C2H6O_DATA", "/data")
 QUEUE = "c2h6o:sandbox:pri"
 SCRIPT_EXT = {'.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.psm1', '.hta'}
 
+# 真实 Windows 虚拟机沙箱（QEMU/KVM + Sysmon）。跑不通就回退到 Speakeasy。
+WINVM_DIR = os.environ.get('C2H6O_WINVM_DIR', '/opt/c2h6o-cloud/tools/winvm')
+WINVM_PY = os.environ.get('C2H6O_WINVM_PY', '/opt/c2h6o-cloud/venv/bin/python')
+WINVM_ENABLED = os.environ.get('C2H6O_WINVM', '1') != '0'
+WINVM_EXT = {'.exe', '.dll', '.sys', '.scr', '.com', '.cpl',
+             '.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.hta', '.psm1'}
+
 INJECT = ('virtualallocex', 'writeprocessmemory', 'createremotethread',
           'ntmapviewofsection', 'queueuserapc', 'setthreadcontext')
 PERSIST = ('regsetvalue', 'regcreatekey', 'createservice', 'startservice')
@@ -107,6 +114,53 @@ def summarize(rep: dict) -> dict:
     }
 
 
+def _winvm_reset() -> None:
+    """QEMU 没按时收尾时强制回到干净快照，避免下一个样本继承脏状态。"""
+    import subprocess
+    vmctl = os.path.join(WINVM_DIR, 'vmctl.py')
+    for args in (['stop'], ['start'], ['load']):
+        try:
+            subprocess.run([WINVM_PY, vmctl] + args, capture_output=True, timeout=120)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def run_winvm(path: str, sha: str, ext: str, timeout: float = 280.0) -> dict:
+    """在真实 Windows 虚拟机里跑一遍，拿 Sysmon 行为日志。"""
+    import subprocess
+
+    try:
+        p = subprocess.run(
+            [WINVM_PY, os.path.join(WINVM_DIR, 'run_sample.py'), sha, path, ext],
+            capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _winvm_reset()
+        return {'engine': 'WINVM-1.0', 'verdict': 'unknown',
+                'error': '真实沙箱执行超时'}
+    except Exception as exc:  # noqa: BLE001
+        return {'engine': 'WINVM-1.0', 'verdict': 'unknown',
+                'error': '%s: %s' % (type(exc).__name__, exc)}
+
+    lines = [ln for ln in (p.stdout or '').strip().splitlines() if ln.startswith('{')]
+    print('winvm rc=%s out=%r err=%r' % (p.returncode, (p.stdout or '')[:160],
+                                       (p.stderr or '')[:300]), flush=True)
+    if not lines:
+        tail = (p.stderr or '').strip()[-200:]
+        # 留在盘上，否则 systemd 日志里只剩一句 unknown 没法定位
+        try:
+            with open('/data/sandbox/log/winvm-err.log', 'w') as fh:
+                fh.write('rc=%s\nstdout:\n%s\nstderr:\n%s\n'
+                         % (p.returncode, (p.stdout or '')[:2000], (p.stderr or '')[:4000]))
+        except OSError:
+            pass
+        return {'engine': 'WINVM-1.0', 'verdict': 'unknown',
+                'error': '沙箱没有返回报告 %s' % tail}
+    try:
+        return json.loads(lines[-1])
+    except json.JSONDecodeError as exc:
+        return {'engine': 'WINVM-1.0', 'verdict': 'unknown', 'error': str(exc)}
+
+
 def run_pe(path: str, out) -> None:
     try:
         import speakeasy
@@ -119,13 +173,22 @@ def run_pe(path: str, out) -> None:
                  'error': f'{type(exc).__name__}: {exc}'[:300]})
 
 
-def sandbox(path: str, name: str | None) -> tuple[dict, str]:
+def sandbox(path: str, name: str | None, sha: str = '') -> tuple[dict, str]:
     ext = os.path.splitext(name or '')[1].lower()
     try:
         with open(path, 'rb') as f:
             head = f.read(2)
     except OSError:
         return {'engine': 'none', 'verdict': 'unknown', 'error': '样本文件读不到'}, 'error'
+
+    runnable = ext in WINVM_EXT or head == b'MZ'
+    print('dispatch ext=%r runnable=%s enabled=%s sha=%s' % (ext, runnable, WINVM_ENABLED, bool(sha)), flush=True)
+    if runnable and WINVM_ENABLED and sha:
+        report = run_winvm(path, sha, ext.lstrip('.'))
+        if report.get('verdict') in ('malicious', 'suspicious', 'clean'):
+            return report, 'winvm'
+        # 虚拟机没跑起来就退回模拟执行，至少别让整条链路停摆
+        report['fallback'] = 'speakeasy'
 
     if ext in SCRIPT_EXT:
         return analyze_script(path, ext), 'script'
@@ -184,7 +247,15 @@ def main() -> None:
 
             cur.execute("update samples set sandbox_status='running' where sha256=%s", (sha,))
             started = time.time()
-            report, kind = sandbox(path, name)
+            report, kind = sandbox(path, name, sha)
+            if report.get('verdict') == 'malicious':
+                # 沙箱跑出来有害：直接落库为恶意，/v1/lookup 立刻能查到，
+                # 客户端下次同步就会拦。filed 标记给前端显示"已入库"。
+                report['filed'] = True
+                # tier 也要跟着翻，否则 /scan 顶层还是 clean，前端会自相矛盾
+                cur.execute("update samples set verdict='malicious', tier='malicious',"
+                            " score=greatest(coalesce(score,0), %s) where sha256=%s",
+                            (int(report.get('score') or 0), sha))
             cur.execute(
                 "update samples set sandbox_status='done', sandbox_report=%s::jsonb,"
                 " sandbox_at=now() where sha256=%s",

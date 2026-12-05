@@ -21,7 +21,12 @@ RULES = [
     ('远程执行', 14, r'(enter-pssession|invoke-command|psexec|\bnet\s+use\b|winrm)'),
     ('隐藏窗口', 6, r'(-windowstyle\s+hidden|-w\s+hidden|wscript\.shell|createobject)'),
     ('进程创建', 6, r'(start-process|invoke-expression|\biex\b|cmd\s*/c|shell\s*\()'),
-    ('破坏/清除', 10, r'(remove-item|del\s+/[fq]|format\s+|cipher\s+/w|vssadmin\s+delete)'),
+    # 删盘符根目录、删掉所有文件关联 —— 这类没有“误报”的余地，单独命中就该判恶意。
+    # 正常脚本会删临时目录，但不会 rd /s /q c:\ 或 rd /s /q %systemdrive%。
+    ('清空系统盘', 60, r'\b(?:rd|rmdir)\s+/s\s+/q\s+(?:[a-z]:\\|%systemdrive%|%windir%|%homedrive%)'),
+    ('删除注册表关联', 30, r'\breg\s+delete\s+hkc[rs]'),
+    ('结束系统进程', 14, r'taskkill[^\r\n]*explorer\.exe'),
+    ('破坏/清除', 10, r'(remove-item|deltree|\bdel\s+/[fsq]|\brd\s+/s|format\s+[a-z]:|cipher\s+/w|vssadmin\s+delete)'),
 ]
 
 SNIPPET = re.compile(r'.{0,80}(?:invoke-webrequest|downloadstring|frombase64string|set-mppreference'

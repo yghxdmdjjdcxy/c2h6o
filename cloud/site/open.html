@@ -184,6 +184,9 @@ pre .s{color:#8fce9a}
   .chips{display:flex;flex-wrap:wrap;gap:7px}
   .chip{font-size:11.8px;background:#f1f5fc;border:1px solid #e2e9f6;border-radius:7px;padding:4px 9px;color:#31507a}
   .hash{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim);margin-top:14px;word-break:break-all}
+  .filed{margin-top:12px;padding:10px 13px;border-radius:10px;background:#fdeaea;border:1px solid #f6c9c6;
+    color:#8f1d14;font-size:12.8px;line-height:1.65}
+  .filed b{font-weight:700}
   .plan .plan-name{font-size:13px;font-weight:600;color:var(--dim)}
   .plan .plan-fen{font-size:27px;font-weight:700;color:#153a72;line-height:1.3;margin-top:2px}
   .plan .plan-credits{font-size:12.8px;color:#1c2a3a;font-weight:600}
@@ -741,17 +744,28 @@ pre .s{color:#8fce9a}
       + esc(msg) + '</div></div></div>';
   }
 
+  // XHR 的 e.loaded 是「已交给内核发送缓冲」的字节，不是「已经到达服务端」的字节。
+  // 链路还没消化完，前一两秒就能报出几十 MB/s 的假峰值，所以用 2.5 秒滑动窗口算速率。
+  var _tickSamples = [];
+  var _tune = null;   // 上传期间的动态并发回调
+
   function tickBar(file, loaded, t0, label) {
     var p = Math.min(99, Math.round(loaded / file.size * 100));
     $('scan-pct').textContent = p + '%';
     $('scan-bar').style.width = p + '%';
-    var sec = (Date.now() - t0) / 1000;
-    if (sec > 0.6 && loaded > 0) {
-      var speed = loaded / sec;
-      $('scan-eta').textContent = (label ? label + ' · ' : '')
-        + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size)
-        + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((file.size - loaded) / speed);
-    }
+
+    var now = Date.now();
+    _tickSamples.push([now, loaded]);
+    while (_tickSamples.length > 2 && now - _tickSamples[0][0] > 2500) _tickSamples.shift();
+    var dt = (now - _tickSamples[0][0]) / 1000;
+    var speed = dt > 0.5
+      ? (loaded - _tickSamples[0][1]) / dt                 // 窗口内真实增量
+      : loaded / Math.max(1, (now - t0) / 1000);           // 起步阶段按至少 1 秒算
+    if (!isFinite(speed) || speed <= 0) return;
+    if (_tune) _tune(speed);
+    $('scan-eta').textContent = (label ? label + ' · ' : '')
+      + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size)
+      + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((file.size - loaded) / speed);
   }
 
   function uploadFile(file) {
@@ -763,6 +777,7 @@ pre .s{color:#8fce9a}
     $('scan-pct').textContent = '0%';
     $('scan-bar').style.width = '0%';
     $('scan-eta').textContent = '';
+    _tickSamples = [];
 
     var t0 = Date.now();
 
@@ -784,7 +799,10 @@ pre .s{color:#8fce9a}
     try { localStorage.setItem(key, JSON.stringify({ id: id, name: file.name, size: file.size })); } catch (e) { }
 
     var total = Math.ceil(file.size / CHUNK);
-    var CONCURRENCY = 4;   // 单条 TCP 在高延迟链路跑不满带宽；实测四路比单路快约六倍
+    // 并发数不写死：起点保守，实测速率涨了就加路，掉了就砍半。
+    // 单条 TCP 在高延迟链路上跑不满带宽，但一路猛加只会让所有人一起丢包，
+    // 所以按 2.5 秒窗口的实际吞吐做加性增、乘性减。
+    var START_LANES = 4, MAX_LANES = 16;
 
     (saved ? api('/scan/resume/' + id).catch(function () { return { received: [] }; })
            : Promise.resolve({ received: [] }))
@@ -805,25 +823,46 @@ pre .s{color:#8fce9a}
         var queue = [];
         for (var i = 0; i < total; i++) if (!done[i]) queue.push(i);
 
-        var lanes = Math.max(1, Math.min(CONCURRENCY, queue.length));
         if (completed > 0) {
           $('scan-eta').textContent = '接着上次传：已完成 ' + fmtSize(completed)
             + (queue.length ? '，剩下 ' + queue.length + ' 片' : '');
         }
-        if (queue.length > 1) {
-          $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size) + ' · ' + lanes + ' 路并发';
+
+        var target = Math.max(1, Math.min(START_LANES, queue.length));
+        var active = 0, cursor = 0, settle = null;
+        var allDone = new Promise(function (r) { settle = r; });
+        var tuneAt = 0, tuneSpeed = 0;
+
+        function showLanes() {
+          if (queue.length > 1) {
+            $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size) + ' · ' + target + ' 路并发';
+          }
         }
+        showLanes();
 
-        var cursor = 0;
+        // 速率涨 25% 加一路，掉 35% 砍半；基准用 0.6/0.4 平滑，避免抖一下就改
+        function tune(speed) {
+          var now = Date.now();
+          if (now - tuneAt < 2600) return;
+          tuneAt = now;
+          if (tuneSpeed > 0) {
+            var ratio = speed / tuneSpeed;
+            if (ratio > 1.25) target = Math.min(MAX_LANES, target + 1);
+            else if (ratio < 0.65) target = Math.max(1, Math.round(target / 2));
+            showLanes();
+          }
+          tuneSpeed = tuneSpeed > 0 ? tuneSpeed * 0.6 + speed * 0.4 : speed;
+          reconcile();
+        }
+        _tune = tune;
 
-        // 每条通道只负责「取一片 → 传完 → 再取下一片」，天然就是并发池
         function pump() {
-          if (cursor >= queue.length) return Promise.resolve();
           var idx = queue[cursor++];
           var start = idx * CHUNK;
           var end = Math.min(file.size, start + CHUNK);
           var blob = file.slice(start, end);
           inflight[idx] = 0;
+          active++;
 
           function attempt(n) {
             return xhrPut('/scan/chunk/' + id + '?offset=' + start, blob, function (e) {
@@ -837,18 +876,28 @@ pre .s{color:#8fce9a}
             });
           }
 
-          return attempt(0).then(function () {
+          attempt(0).then(function () {
+            active--;
             completed += (end - start);
             delete inflight[idx];
             tickBar(file, totalLoaded(), t0, '');
-            return pump();
+            reconcile();
+          }).catch(function (e) {
+            active--;
+            _tune = null;
+            failUpload(e.message || '上传失败');
           });
         }
 
-        var running = [];
-        for (var k = 0; k < lanes; k++) running.push(pump());
+        // 补位到目标并发；目标调小后，多出来的通道跑完手上这片就自然退出
+        function reconcile() {
+          while (active < target && cursor < queue.length) pump();
+          if (active === 0 && cursor >= queue.length) settle();
+        }
 
-        return Promise.all(running).then(function () {
+        reconcile();
+
+        return allDone.then(function () {
           $('scan-eta').textContent = '分片到齐，正在校验哈希并入库…';
           $('scan-pct').textContent = '99%';
           $('scan-bar').style.width = '99%';
@@ -934,10 +983,16 @@ pre .s{color:#8fce9a}
 
     var sb = j.sandbox;
     if (sb && sb.status && sb.status !== 'skip') {
-      var sbName = { queued: '排队中', running: '模拟执行中', done: '已完成',
-                     error: '执行失败', timeout: '模拟超时' }[sb.status] || sb.status;
-      html += '<div class="sub">云沙箱 · ' + esc(sbName)
+      var real = sb.engine === 'WINVM-1.0';
+      var sbName = { queued: '排队中', running: real ? '真机运行中' : '模拟执行中', done: '已完成',
+                     error: '执行失败', timeout: '执行超时' }[sb.status] || sb.status;
+      html += '<div class="sub">' + (real ? '真机沙箱' : '云沙箱') + ' · ' + esc(sbName)
         + (sb.engine ? ' · ' + esc(sb.engine) : '') + '</div>';
+
+      if (real && sb.vm && sb.vm.image) {
+        html += '<div class="hint" style="margin-top:2px">' + esc(sb.vm.image)
+          + '，真实执行 ' + (sb.vm.observation || 65) + ' 秒，Sysmon 全程记录</div>';
+      }
 
       if (sb.signals && sb.signals.length) {
         html += '<ul class="reasons">' + sb.signals.map(function (x) {
@@ -953,6 +1008,18 @@ pre .s{color:#8fce9a}
         html += '<div class="sub">关键 API</div><div class="chips">' + sb.watchApis.map(function (x) {
           return '<span class="chip mono">' + esc(x) + '</span>';
         }).join('') + '</div>';
+      }
+      if (sb.counts) {
+        var cnames = [['process', '进程'], ['network', '外连'], ['dns', 'DNS'],
+                      ['file', '文件'], ['registry', '注册表'], ['inject', '注入']];
+        var cparts = [];
+        cnames.forEach(function (p) { if (sb.counts[p[0]]) cparts.push(p[1] + ' ' + sb.counts[p[0]]); });
+        if (cparts.length) {
+          html += '<div class="hint" style="margin-top:6px">捕获行为：' + esc(cparts.join(' · ')) + '</div>';
+        }
+      }
+      if (sb.filed) {
+        html += '<div class="filed"><b>已入库</b> · 这份样本已标为恶意，客户端下次同步病毒库就会拦截它</div>';
       }
       if (sb.error) html += '<div class="hint" style="margin-top:8px">' + esc(sb.error) + '</div>';
       else if (sb.apiCount) {

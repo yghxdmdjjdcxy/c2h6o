@@ -1,0 +1,16 @@
+[Unit]
+Description=C2H6O Windows sandbox VM (QEMU/KVM)
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/data/sandbox/vm/qemu.pid
+ExecStartPre=-/usr/bin/python3 /opt/c2h6o-cloud/tools/winvm/vmctl.py stop
+ExecStart=/usr/bin/qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -drive file=/data/sandbox/vm/win10.qcow2,if=ide,index=0,format=qcow2,cache=writeback -netdev user,id=n1 -device e1000,netdev=n1 -display none -vga std -monitor unix:/data/sandbox/vm/mon.sock,server,nowait -pidfile /data/sandbox/vm/qemu.pid -rtc base=utc,clock=host -no-reboot -serial file:/data/sandbox/log/serial.log -daemonize
+ExecStop=-/usr/bin/python3 /opt/c2h6o-cloud/tools/winvm/vmctl.py stop
+TimeoutStopSec=40
+MemoryMax=4G
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
