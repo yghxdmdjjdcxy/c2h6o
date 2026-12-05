@@ -59,7 +59,7 @@ public sealed class SmtpMailer : IMailer
         if (!string.IsNullOrWhiteSpace(_cfg.SmtpUser))
             await client.AuthenticateAsync(_cfg.SmtpUser, _cfg.SmtpPass);
 
-        await client.SendAsync(msg);
+        await client.SendAsync(new MailKit.SendRequest(msg));
         await client.DisconnectAsync(true);
 
         _log.LogInformation("邮件已发往 {To}：{Subject}", to, subject);

@@ -286,7 +286,7 @@ public static class AccountApi
         });
 
         // ---- 控制台聚合：概览页那排数字 ----
-        app.MapGet("/account/stats", async (int? days, Accounts acc, CloudConfig cfg, HttpContext ctx) =>
+        app.MapGet("/account/stats", async (int? days, Accounts acc, CloudConfig cfg, Billing bill, HttpContext ctx) =>
         {
             var row = await CurrentAccount(acc, ctx);
             if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
@@ -295,6 +295,7 @@ public static class AccountApi
             var st = await acc.StatsAsync(row.Id, d);
             var daily = await acc.DailyUsageAsync(row.Id, d);
             var byEp = await acc.ByEndpointAsync(row.Id, d);
+            var credits = await bill.CreditsAsync(row.Id);
 
             return Results.Ok(new
             {
@@ -302,6 +303,7 @@ public static class AccountApi
                 today = st.Today,
                 month = st.Month,
                 monthQuota = cfg.DefaultMonthlyQuota,
+                credits,
                 ok_ = st.Ok,
                 total = st.Total,
                 daily = daily.Select(x => new { day = x.Day.ToString("MM-dd"), count = x.Count }),

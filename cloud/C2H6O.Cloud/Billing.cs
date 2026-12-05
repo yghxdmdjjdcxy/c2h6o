@@ -1,0 +1,183 @@
+using Npgsql;
+using NpgsqlTypes;
+
+namespace C2H6O.Cloud;
+
+/// <summary>
+/// 额度与订单。额度是账户级的，跟 API Key 的月配额叠加使用：
+/// 中间件判的是 本月已用 >= Key 月配额 + 账户余额。
+///
+/// 支付通道没有接入——那需要商户资质。所以现在只有两条路进额度：
+/// 管理员发兑换码，或者（将来）支付回调把订单置为 paid。
+/// 订单表和回调入口先留着，接支付宝/微信时只补一个验签函数。
+/// </summary>
+public sealed class Billing
+{
+    private readonly NpgsqlDataSource _ds;
+
+    public Billing(Storage storage) => _ds = storage.Ds;
+
+    public sealed record Plan(string Id, string Name, int Fen, long Credits, string Note);
+    public sealed record OrderRow(string Id, string Plan, int Fen, long Credits, string Status,
+        string? Channel, DateTime CreatedAt, DateTime? PaidAt);
+
+    public static readonly Plan[] Plans =
+    {
+        new("starter",  "体验包", 900,   20_000,  "适合接进个人项目试水"),
+        new("standard", "标准包", 3900,  120_000, "日常开发与小组内共用"),
+        new("team",     "团队包", 19900, 800_000, "多 Key 分发、长期跑量"),
+    };
+
+    private const string Schema = """
+        create table if not exists wallet (
+            account_id uuid primary key references accounts(id) on delete cascade,
+            credits    bigint      not null default 0,
+            updated_at timestamptz not null default now()
+        );
+
+        create table if not exists orders (
+            id         text        primary key,
+            account_id uuid        not null references accounts(id) on delete cascade,
+            plan       text        not null,
+            fen        int         not null,
+            credits    bigint      not null,
+            status     text        not null default 'pending',
+            channel    text,
+            created_at timestamptz not null default now(),
+            paid_at    timestamptz
+        );
+        create index if not exists orders_account_idx on orders (account_id, created_at desc);
+
+        create table if not exists redeem_codes (
+            code       text        primary key,
+            credits    bigint      not null,
+            note       text,
+            created_at timestamptz not null default now(),
+            used_at    timestamptz,
+            used_by    uuid        references accounts(id)
+        );
+        """;
+
+    public async Task EnsureSchemaAsync()
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = Schema;
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<long> CreditsAsync(Guid accountId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "select coalesce((select credits from wallet where account_id = $1), 0)";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        var v = await cmd.ExecuteScalarAsync();
+        return v is long l ? l : 0;
+    }
+
+    public async Task<List<OrderRow>> OrdersAsync(Guid accountId, int limit = 20)
+    {
+        if (limit is < 1 or > 100) limit = 20;
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select id, plan, fen, credits, status, channel, created_at, paid_at
+            from orders where account_id = $1
+            order by created_at desc limit $2
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = limit });
+
+        var list = new List<OrderRow>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            list.Add(new OrderRow(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetString(4),
+                r.IsDBNull(5) ? null : r.GetString(5), r.GetDateTime(6),
+                r.IsDBNull(7) ? null : r.GetDateTime(7)));
+        return list;
+    }
+
+    /// <summary>下单只产生一条 pending 记录，不动额度——钱没到之前不能先给货。</summary>
+    public async Task<OrderRow?> CreateOrderAsync(Guid accountId, string planId)
+    {
+        var plan = Plans.FirstOrDefault(p => p.Id == planId);
+        if (plan is null) return null;
+
+        var id = $"CH-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(0x100000, 0xFFFFFF):X}";
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            insert into orders (id, account_id, plan, fen, credits, status)
+            values ($1, $2, $3, $4, $5, 'pending')
+            returning created_at
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = id });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = plan.Id });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = plan.Fen });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = plan.Credits });
+        var created = (DateTime)(await cmd.ExecuteScalarAsync())!;
+
+        return new OrderRow(id, plan.Id, plan.Fen, plan.Credits, "pending", null, created, null);
+    }
+
+    /// <summary>核销兑换码：同一个事务里标记已用 + 加额度，避免并发双花。</summary>
+    public async Task<(bool Ok, string Error, long Credits)> RedeemAsync(Guid accountId, string rawCode)
+    {
+        var code = (rawCode ?? "").Trim().ToUpperInvariant();
+        if (code.Length is < 8 or > 40) return (false, "兑换码格式不对", 0);
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using var pick = conn.CreateCommand();
+        pick.Transaction = tx;
+        pick.CommandText = """
+            update redeem_codes set used_at = now(), used_by = $1
+            where code = $2 and used_at is null
+            returning credits
+            """;
+        pick.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        pick.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = code });
+        var picked = await pick.ExecuteScalarAsync();
+        if (picked is not long add)
+        {
+            await tx.RollbackAsync();
+            return (false, "兑换码无效，或者已经被用过了", 0);
+        }
+
+        await using var bump = conn.CreateCommand();
+        bump.Transaction = tx;
+        bump.CommandText = """
+            insert into wallet (account_id, credits) values ($1, $2)
+            on conflict (account_id) do update
+                set credits = wallet.credits + excluded.credits, updated_at = now()
+            returning credits
+            """;
+        bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = add });
+        var total = (long)(await bump.ExecuteScalarAsync())!;
+
+        await tx.CommitAsync();
+        return (true, "", total);
+    }
+
+    /// <summary>生成兑换码，只有内置令牌能调。</summary>
+    public async Task<string> IssueCodeAsync(long credits, string? note)
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var code = "C2H6O-" + string.Concat(Enumerable.Range(0, 4).Select(_ => alphabet[Random.Shared.Next(alphabet.Length)]))
+                   + "-" + string.Concat(Enumerable.Range(0, 4).Select(_ => alphabet[Random.Shared.Next(alphabet.Length)]));
+
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "insert into redeem_codes (code, credits, note) values ($1, $2, $3)";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = code });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = credits });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)note ?? DBNull.Value });
+        await cmd.ExecuteNonQueryAsync();
+        return code;
+    }
+}

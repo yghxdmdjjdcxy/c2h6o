@@ -38,6 +38,12 @@ public sealed class Accounts
         );
         create index if not exists email_tokens_account_idx on email_tokens (account_id, kind);
 
+        create table if not exists wallet (
+            account_id uuid primary key references accounts(id) on delete cascade,
+            credits    bigint      not null default 0,
+            updated_at timestamptz not null default now()
+        );
+
         create table if not exists api_keys (
             id            uuid primary key default gen_random_uuid(),
             account_id    uuid        not null references accounts(id) on delete cascade,
@@ -329,7 +335,7 @@ public sealed class Accounts
         Guid Id, string Name, string Prefix, long Quota,
         DateTime CreatedAt, DateTime? LastUsedAt, DateTime? RevokedAt);
 
-    public sealed record KeyAuth(Guid Id, Guid AccountId, string Prefix, long Quota);
+    public sealed record KeyAuth(Guid Id, Guid AccountId, string Prefix, long Quota, long Credits);
 
     private static string HashKey(string raw) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
@@ -400,7 +406,8 @@ public sealed class Accounts
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select k.id, k.account_id, k.prefix, k.monthly_quota
+            select k.id, k.account_id, k.prefix, k.monthly_quota,
+                   coalesce((select w.credits from wallet w where w.account_id = k.account_id), 0)
             from api_keys k join accounts a on a.id = k.account_id
             where k.key_hash = $1 and k.revoked_at is null and a.status = 'active'
             limit 1
@@ -409,7 +416,7 @@ public sealed class Accounts
 
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
-        return new KeyAuth(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt64(3));
+        return new KeyAuth(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4));
     }
 
     public async Task TouchKeyAsync(Guid keyId)

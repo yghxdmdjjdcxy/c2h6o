@@ -95,6 +95,9 @@ button{font:inherit}
 .card .hd .sp{flex:1}
 .card .bd{padding:18px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:1000px){.grid3{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.grid3{grid-template-columns:1fr}}
 @media(max-width:1000px){.grid4{grid-template-columns:repeat(2,1fr)}}
 .metric{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .metric .k{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);font-weight:600}
@@ -153,13 +156,42 @@ pre .s{color:#8fce9a}
 
 @media(max-width:860px){
   .side{position:static;top:auto;bottom:auto;width:auto;border-right:0;border-bottom:1px solid var(--line)}
-  .side nav{display:flex;overflow-x:auto;gap:4px;padding:8px}
+  .side nav{display:flex;flex-wrap:wrap;overflow:visible;gap:4px;padding:8px}
+  .side nav button{font-size:12.4px;padding:6px 9px}
   .side nav button{white-space:nowrap;margin:0;width:auto}
   .side .who{display:none}
   .main{margin-left:0;padding:16px 14px 50px}
   .ep{grid-template-columns:52px 1fr;gap:6px}
   .ep .d{display:none}
 }
+  .drop{border:2px dashed #cfd9ea;border-radius:16px;padding:44px 20px;text-align:center;background:#fbfcff;cursor:pointer;transition:.18s}
+  .drop.over{border-color:#1f5fd0;background:#f2f7ff}
+  .drop-ico{font-size:26px;color:#9fb0cc;margin-bottom:8px}
+  .drop-t{font-size:15px;font-weight:600;color:#1c2a3a}
+  .drop-s{font-size:12.5px;color:var(--dim);margin-top:6px}
+  .pbar{height:7px;background:#e9eef7;border-radius:99px;overflow:hidden}
+  .pbar i{display:block;height:100%;background:linear-gradient(90deg,#2f7cf0,#1758c4);transition:width .2s}
+  .verdict{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;flex:none}
+  .v-bad{background:#fdeaea;color:#b42318}
+  .v-ok{background:#e9f8ef;color:#0a7a45}
+  .v-wait{background:#fff6e5;color:#9a6700}
+  .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px}
+  .kv div{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;border-bottom:1px dashed #eef1f7;padding-bottom:6px}
+  .kv span{color:var(--dim)}
+  .kv b{font-weight:600;color:#1c2a3a}
+  .sub{font-size:11.5px;font-weight:600;letter-spacing:.05em;color:var(--dim);margin:16px 0 8px;text-transform:uppercase}
+  .reasons{margin:0;padding-left:18px;font-size:12.8px;color:#3c4a5e;line-height:1.85}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{font-size:11.8px;background:#f1f5fc;border:1px solid #e2e9f6;border-radius:7px;padding:4px 9px;color:#31507a}
+  .hash{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim);margin-top:14px;word-break:break-all}
+  .plan .plan-name{font-size:13px;font-weight:600;color:var(--dim)}
+  .plan .plan-fen{font-size:27px;font-weight:700;color:#153a72;line-height:1.3;margin-top:2px}
+  .plan .plan-credits{font-size:12.8px;color:#1c2a3a;font-weight:600}
+  .plan .plan-note{font-size:12px;color:var(--dim);margin:9px 0 15px;line-height:1.65}
+  .otable{display:flex;flex-direction:column;gap:9px}
+  .orow{display:grid;grid-template-columns:1.5fr .8fr .8fr .6fr auto;gap:10px;align-items:center;font-size:12.5px;padding:9px 11px;border:1px solid var(--line);border-radius:10px}
+  .orow code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#31507a}
+  .orow .num{text-align:right;font-variant-numeric:tabular-nums}
 </style>
 </head><body>
 
@@ -244,6 +276,8 @@ pre .s{color:#8fce9a}
     <div class="head"><a class="brand" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a></div>
     <nav>
       <button data-tab="overview" class="on"><span class="ico">▦</span>概览</button>
+      <button data-tab="scan"><span class="ico">◈</span>样本检测</button>
+      <button data-tab="billing"><span class="ico">◉</span>额度</button>
       <button data-tab="keys"><span class="ico">⌘</span>API Keys</button>
       <button data-tab="logs"><span class="ico">≡</span>调用日志</button>
       <button data-tab="usage"><span class="ico">◔</span>用量</button>
@@ -285,6 +319,79 @@ pre .s{color:#8fce9a}
         <div class="hd"><h3>最近调用</h3><div class="sp"></div>
           <button class="btn ghost" data-goto="logs" style="padding:5px 11px;font-size:12px">全部</button></div>
         <div class="bd" style="padding:8px 12px 12px" id="ov-recent"></div>
+      </div>
+    </section>
+
+    <!-- 样本检测 -->
+    <section class="panel" id="p-scan">
+      <div class="phead">
+        <div>
+          <h1>样本检测</h1>
+          <p>把可疑文件拖进来，云端算哈希、查库，没见过的排队做静态分析</p>
+        </div>
+        <div class="sp"></div>
+        <button class="btn ghost" id="btn-scan-pick">选择文件</button>
+      </div>
+
+      <div class="drop" id="drop-zone">
+        <div class="drop-ico">⇪</div>
+        <div class="drop-t">把文件拖到这里</div>
+        <div class="drop-s">单个文件不超过 24 MB · PE、脚本、压缩包都行</div>
+        <input type="file" id="file-input" hidden>
+      </div>
+
+      <div id="scan-progress" class="card" style="display:none;margin-top:16px">
+        <div class="bd">
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:9px;gap:12px">
+            <span id="scan-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span>
+            <span id="scan-pct" style="flex:none">0%</span>
+          </div>
+          <div class="pbar"><i id="scan-bar" style="width:0%"></i></div>
+        </div>
+      </div>
+
+      <div id="scan-result" style="margin-top:16px"></div>
+    </section>
+
+    <!-- 额度 -->
+    <section class="panel" id="p-billing">
+      <div class="phead">
+        <div><h1>额度</h1><p>账户级余额，和 Key 的月配额叠加计算</p></div>
+        <div class="sp"></div>
+        <button class="btn ghost" id="btn-billing-refresh">刷新</button>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="bd" style="display:flex;align-items:center;gap:22px;flex-wrap:wrap">
+          <div>
+            <div style="font-size:12px;color:var(--dim)">当前余额</div>
+            <div style="font-size:31px;font-weight:700;line-height:1.2" id="bill-credits">0</div>
+            <div style="font-size:11.5px;color:var(--dim)">次调用</div>
+          </div>
+          <div style="flex:1;min-width:220px"></div>
+          <div style="font-size:12.5px;color:var(--dim);max-width:380px;line-height:1.7">
+            在线支付通道还没接入（需要商户资质）。现在可以填兑换码直接入账，
+            或者下单后联系我们人工处理。
+          </div>
+        </div>
+      </div>
+
+      <div class="grid3" id="bill-plans"></div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="hd"><h3>兑换码</h3></div>
+        <div class="bd">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <input id="bill-code" placeholder="C2H6O-XXXX-XXXX" style="flex:1;min-width:200px;text-transform:uppercase">
+            <button class="btn pri" id="btn-redeem">入账</button>
+          </div>
+          <div class="msg" id="msg-redeem"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="hd"><h3>订单</h3></div>
+        <div class="bd" id="bill-orders"><div class="empty">还没有订单</div></div>
       </div>
     </section>
 
@@ -534,8 +641,207 @@ pre .s{color:#8fce9a}
   }
   $('link-resend').onclick = function (e) { e.preventDefault(); resend(); };
 
+  /* ---------- 样本检测 ---------- */
+  var scanning = false;
+
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  function loadScan() { }
+
+  function bindScan() {
+    var zone = $('drop-zone'), input = $('file-input');
+    if (!zone || !input) return;
+    $('btn-scan-pick').onclick = function () { input.click(); };
+    zone.onclick = function () { input.click(); };
+    input.onchange = function () { if (input.files && input.files[0]) uploadFile(input.files[0]); };
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) uploadFile(f);
+    });
+  }
+
+  function uploadFile(file) {
+    if (scanning) return;
+    var max = 24 * 1024 * 1024;
+    if (file.size > max) {
+      $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">文件超过 24 MB，换个小的</div></div></div>';
+      return;
+    }
+
+    scanning = true;
+    $('scan-result').innerHTML = '';
+    $('scan-progress').style.display = 'block';
+    $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size);
+    $('scan-pct').textContent = '0%';
+    $('scan-bar').style.width = '0%';
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/account/scan');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var p = Math.round(e.loaded / e.total * 100);
+      $('scan-pct').textContent = p + '%';
+      $('scan-bar').style.width = p + '%';
+    };
+    xhr.onload = function () {
+      scanning = false;
+      var j = {};
+      try { j = JSON.parse(xhr.responseText); } catch (e) { }
+      if (xhr.status !== 200) {
+        $('scan-progress').style.display = 'none';
+        $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">'
+          + esc(j.error || ('HTTP ' + xhr.status)) + '</div></div></div>';
+        return;
+      }
+      $('scan-pct').textContent = '100%';
+      $('scan-bar').style.width = '100%';
+      setTimeout(function () { $('scan-progress').style.display = 'none'; }, 500);
+      renderScan(file.name, j);
+      if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0);
+    };
+    xhr.onerror = function () {
+      scanning = false;
+      $('scan-progress').style.display = 'none';
+      $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">网络断了，重试一次</div></div></div>';
+    };
+    xhr.send(file);
+  }
+
+  function pollScan(sha, name, tick) {
+    if (tick > 40) return;
+    setTimeout(function () {
+      api('/account/scan/' + sha).then(function (j) {
+        if (!j.verdict || j.status === 'queued' || j.status === 'pending') {
+          pollScan(sha, name, tick + 1);
+          return;
+        }
+        renderScan(name, j);
+      }).catch(function () { });
+    }, 3000);
+  }
+
+  function renderScan(name, j) {
+    var v = (j.verdict || '').toLowerCase();
+    var cls = 'v-wait', label = '待分析';
+    if (v === 'malicious' || v === 'bad' || v === 'trojan') { cls = 'v-bad'; label = '恶意'; }
+    else if (v === 'clean' || v === 'good' || v === 'benign') { cls = 'v-ok'; label = '干净'; }
+    else if (v === 'suspicious' || v === 'unknown') { cls = 'v-wait'; label = '可疑'; }
+
+    var s = j.summary || {};
+    var rows = [];
+    if (j.score != null) rows.push(['判定分', j.score]);
+    if (j.tier) rows.push(['分级', j.tier]);
+    if (s.fileType) rows.push(['文件类型', s.fileType]);
+    if (s.engine) rows.push(['分析引擎', s.engine]);
+    if (s.entropy != null) rows.push(['熵', Number(s.entropy).toFixed(2)]);
+    if (s.signed != null) rows.push(['数字签名', s.signed ? '已签名' : '未签名']);
+    if (s.sections != null) rows.push(['PE 节区', s.sections]);
+    if (s.imports != null) rows.push(['导入函数', s.imports]);
+    if (s.yaraHits != null) rows.push(['YARA 命中', s.yaraHits]);
+
+    var html = '<div class="card"><div class="hd"><h3 style="word-break:break-all">' + esc(name) + '</h3>'
+      + '<div class="sp"></div><span class="verdict ' + cls + '">' + label + '</span></div><div class="bd">';
+
+    if (rows.length) {
+      html += '<div class="kv">' + rows.map(function (r) {
+        return '<div><span>' + esc(r[0]) + '</span><b>' + esc(String(r[1])) + '</b></div>';
+      }).join('') + '</div>';
+    }
+
+    if (s.reasons && s.reasons.length) {
+      html += '<div class="sub">判定依据</div><ul class="reasons">'
+        + s.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    }
+    if (s.behavior && s.behavior.length) {
+      html += '<div class="sub">行为特征</div><div class="chips">'
+        + s.behavior.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>';
+    }
+
+    html += '<div class="hash">SHA-256 ' + esc(j.sha256) + '</div>';
+    if (j.queued) html += '<div class="hint" style="margin-top:8px">这是新样本，已经排进分析队列，出结果会自动刷新。</div>';
+    html += '</div></div>';
+    $('scan-result').innerHTML = html;
+  }
+
+  /* ---------- 额度 ---------- */
+  function loadBilling() {
+    return api('/account/billing').then(function (j) {
+      $('bill-credits').textContent = num(j.credits);
+      $('bill-plans').innerHTML = (j.plans || []).map(function (p) {
+        return '<div class="card plan"><div class="bd">'
+          + '<div class="plan-name">' + esc(p.name) + '</div>'
+          + '<div class="plan-fen">¥' + (p.fen / 100).toFixed(0) + '</div>'
+          + '<div class="plan-credits">' + num(p.credits) + ' 次</div>'
+          + '<div class="plan-note">' + esc(p.note) + '</div>'
+          + '<button class="btn block" data-buy="' + esc(p.id) + '">购买</button>'
+          + '</div></div>';
+      }).join('');
+
+      Array.prototype.forEach.call($('bill-plans').querySelectorAll('[data-buy]'), function (b) {
+        b.onclick = function () { buyPlan(b.getAttribute('data-buy'), b); };
+      });
+
+      var orders = j.orders || [];
+      $('bill-orders').innerHTML = orders.length ? '<div class="otable">' + orders.map(function (o) {
+        var st = o.status === 'paid' ? '<span class="verdict v-ok">已支付</span>'
+          : '<span class="verdict v-wait">待支付</span>';
+        return '<div class="orow"><code>' + esc(o.id) + '</code><span>' + esc(o.plan)
+          + '</span><span class="num">' + num(o.credits) + ' 次</span><span class="num">¥'
+          + (o.fen / 100).toFixed(0) + '</span>' + st + '</div>';
+      }).join('') + '</div>' : '<div class="empty">还没有订单</div>';
+    }).catch(function (e) {
+      $('bill-orders').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function buyPlan(planId, btn) {
+    btn.disabled = true;
+    api('/account/billing/order', { method: 'POST', body: JSON.stringify({ plan: planId }) })
+      .then(function (j) {
+        btn.disabled = false;
+        $('msg-redeem').className = 'msg';
+        alert('订单 ' + j.orderId + ' 已创建。\n' + (j.hint || ''));
+        loadBilling();
+      }).catch(function (e) { btn.disabled = false; alert(e.message); });
+  }
+
+  function bindBilling() {
+    var btn = $('btn-redeem');
+    if (!btn) return;
+    btn.onclick = function () {
+      var code = ($('bill-code').value || '').trim();
+      if (!code) return;
+      btn.disabled = true;
+      api('/account/billing/redeem', { method: 'POST', body: JSON.stringify({ code: code }) })
+        .then(function (j) {
+          btn.disabled = false;
+          msg($('msg-redeem'), 'ok', '已到账，当前余额 ' + num(j.credits) + ' 次');
+          $('bill-code').value = '';
+          loadBilling();
+        }).catch(function (e) {
+          btn.disabled = false;
+          msg($('msg-redeem'), 'err', esc(e.message));
+        });
+    };
+    $('btn-billing-refresh').onclick = function () { loadBilling(); };
+  }
+
+  bindScan();
+  bindBilling();
+
   /* ---------- 导航 ---------- */
-  var loaders = { overview: loadOverview, keys: loadKeys, logs: loadLogs, usage: loadUsage, account: loadAccount };
+  var loaders = { overview: loadOverview, keys: loadKeys, logs: loadLogs, usage: loadUsage, scan: loadScan, billing: loadBilling, account: loadAccount };
 
   function go(tab) {
     Array.prototype.forEach.call(document.querySelectorAll('.side nav button'), function (b) {
@@ -559,13 +865,13 @@ pre .s{color:#8fce9a}
   function loadOverview() {
     return api('/account/stats?days=14').then(function (j) {
       $('m-month').textContent = num(j.month);
-      $('m-month-d').textContent = '额度 ' + num(j.monthQuota);
+      $('m-month-d').textContent = '额度 ' + num(j.monthQuota + (j.credits || 0));
       $('m-today').textContent = num(j.today);
       var rate = j.total ? (j.ok_ / j.total * 100) : null;
       $('m-rate').textContent = rate === null ? '—' : rate.toFixed(rate >= 99.95 ? 0 : 1) + '%';
       $('m-rate-d').textContent = j.total ? (num(j.ok_) + ' / ' + num(j.total) + ' 次') : '近 14 天';
       $('m-keys').textContent = state.keys.filter(function (k) { return !k.revokedAt; }).length;
-      $('s-quota').textContent = '本月 ' + num(j.month) + ' / ' + num(j.monthQuota);
+      $('s-quota').textContent = '本月 ' + num(j.month) + ' / ' + num(j.monthQuota + (j.credits || 0));
       drawBars('ov-bars', 'ov-labels', j.daily);
       return api('/account/logs?limit=5');
     }).then(function (r) {
