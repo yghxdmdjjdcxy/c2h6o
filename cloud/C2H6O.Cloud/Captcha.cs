@@ -27,15 +27,22 @@ public sealed class Captcha
         int Need,
         int Seconds,
         string? Query = null,
-        SearchResult[]? Results = null);
+        SearchResult[]? Results = null,
+        PowDto? Pow = null);
+    /// <summary>工作量证明：客户端从 seed 起串行做 rounds 次 SHA-256，交卷时把终值带回来。</summary>
+    public sealed record PowDto(string Seed, int Rounds);
     public sealed record Verdict(bool Ok, string? Ticket, string? Error, bool Blocked = false);
 
-    private sealed record Challenge(string Mode, int[] Answers, string[] Names, DateTime IssuedAt, DateTime Expires);
+    private sealed record Challenge(string Mode, int[] Answers, string[] Names,
+        string Seed, int Rounds, DateTime IssuedAt, DateTime Expires);
     private sealed record Ticket(DateTime Expires);
 
     private readonly ConcurrentDictionary<string, Challenge> _challenges = new();
     private readonly ConcurrentDictionary<string, Ticket> _tickets = new();
     private readonly ConcurrentDictionary<string, IpStat> _ipStats = new();
+
+    /// <summary>串行哈希链轮数：浏览器约 0.2~0.6s，服务端校验约 6ms。串行不可并行，GPU 也摊不薄。</summary>
+    private const int PowRounds = 16000;
 
     /// <summary>人类从看到题到点完，物理上不可能低于这个时间。</summary>
     private const int MinAnswerMs = 1200;
@@ -78,7 +85,7 @@ public sealed class Captcha
         !string.IsNullOrWhiteSpace(ip) &&
         _ipStats.TryGetValue(ip.Trim(), out var s) && s.BlockedUntil > DateTime.UtcNow;
 
-    public Verdict Answer(string? id, int[]? picks, string? ip = null)
+    public Verdict Answer(string? id, int[]? picks, string? ip = null, string? proof = null)
     {
         var key = string.IsNullOrWhiteSpace(ip) ? null : ip.Trim();
         if (IsBlocked(key))
@@ -130,11 +137,41 @@ public sealed class Captcha
             return new Verdict(false, null, hint);
         }
 
+        // 答案对了才验算力票据：错的提交不该让服务端白算一万六千次哈希
+        if (!VerifyProof(ch, proof))
+        {
+            _log.LogInformation("PoW 校验未通过（{Mode}）ip={Ip}", ch.Mode, key ?? "?");
+            return new Verdict(false, null, "浏览器校验没通过，重新来一次");
+        }
+
         if (stat is not null) NotePass(stat, key!);
 
         var ticket = Hex(24);
         _tickets[ticket] = new Ticket(DateTime.UtcNow.AddMinutes(5));
         return new Verdict(true, ticket, null);
+    }
+
+    private static byte[] Chain(byte[] seed, int rounds)
+    {
+        var a = (byte[])seed.Clone();
+        var b = new byte[32];
+        for (var i = 0; i < rounds; i++)
+        {
+            SHA256.HashData(a, b);
+            (a, b) = (b, a);
+        }
+        return a;
+    }
+
+    private static bool VerifyProof(Challenge ch, string? proof)
+    {
+        var got = proof?.Trim().ToLowerInvariant();
+        if (got is null || got.Length != 64) return false;
+        foreach (var c in got)
+            if (!Uri.IsHexDigit(c)) return false;
+
+        var expect = Chain(Convert.FromHexString(ch.Seed), ch.Rounds);
+        return CryptographicOperations.FixedTimeEquals(Convert.FromHexString(got), expect);
     }
 
     /// <summary>
@@ -366,8 +403,10 @@ public sealed class Captcha
         var resolved = names
             ?? (items is null ? Array.Empty<string>() : answers.Select(i => items[i].Name).ToArray());
         var now = DateTime.UtcNow;
-        _challenges[id] = new Challenge(mode, answers, resolved, now, now.AddMinutes(5));
-        return new ChallengeDto(id, mode, items, baseline, seq, need, 300, query, results);
+        var seed = Hex(32);
+        _challenges[id] = new Challenge(mode, answers, resolved, seed, PowRounds, now, now.AddMinutes(5));
+        return new ChallengeDto(id, mode, items, baseline, seq, need, 300, query, results,
+            new PowDto(seed, PowRounds));
     }
 
     private void Sweep()

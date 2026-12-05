@@ -2,7 +2,7 @@ using System.Text;
 
 namespace C2H6O.Cloud;
 
-public sealed record CaptchaAnswerReq(string? Id, int[]? Picks);
+public sealed record CaptchaAnswerReq(string? Id, int[]? Picks, string? Proof);
 
 /// <summary>
 /// 验证码端点 + 受控下载。
@@ -60,7 +60,7 @@ public static class CaptchaApi
             if (!RateLimit("capans:" + ClientIp(ctx), 30, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "试太多次了，歇两分钟" }, statusCode: 429);
 
-            var v = cap.Answer(req.Id, req.Picks, ClientIp(ctx));
+            var v = cap.Answer(req.Id, req.Picks, ClientIp(ctx), req.Proof);
             return v.Ok
                 ? Results.Ok(new { ok = true, ticket = v.Ticket })
                 : Results.Json(new { error = v.Error }, statusCode: v.Blocked ? 429 : 400);

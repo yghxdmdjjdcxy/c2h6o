@@ -188,3 +188,8 @@ footer{background:var(--bg-soft);border-top:1px solid var(--line);padding:44px 0
 .statusline .svc-d{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusline .svc-time{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .statusline .svc-time.hide{display:none}
+
+/* 窄屏保底：grid 子项默认 min-width:auto 会被长串撑开，pre 不换行会让整页横向滚动 */
+.grid > *{min-width:0}
+.card,.card>*{min-width:0}
+pre{white-space:pre-wrap;word-break:break-all;max-width:100%;overflow-x:auto}
