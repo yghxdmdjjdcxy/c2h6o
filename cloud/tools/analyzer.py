@@ -388,15 +388,17 @@ def analyse_behavior(pe: PE, strings: dict, yara_matches: list) -> tuple[list, l
     elif pe.has_signature:
         risk -= 8
 
-    if pe.timestamp:
-        year = datetime.fromtimestamp(pe.timestamp, tz=timezone.utc).year
-        now_year = datetime.now(timezone.utc).year
-        if year < 1995 or year > now_year + 1:
+    # 只有真 PE 才有时间戳一说，普通二进制/脚本不该在这里被扣分
+    if pe.is_pe:
+        if pe.timestamp:
+            year = datetime.fromtimestamp(pe.timestamp, tz=timezone.utc).year
+            now_year = datetime.now(timezone.utc).year
+            if year < 1995 or year > now_year + 1:
+                risk += 4
+                reasons.append(f'PE 时间戳异常（{year} 年）')
+        else:
             risk += 4
-            reasons.append(f'PE 时间戳异常（{year} 年）')
-    else:
-        risk += 4
-        reasons.append('PE 时间戳为 0（常见于伪造/加壳样本）')
+            reasons.append('PE 时间戳为 0（常见于伪造/加壳样本）')
 
     if strings['urls']:
         risk += min(6, 2 + len(strings['urls']))

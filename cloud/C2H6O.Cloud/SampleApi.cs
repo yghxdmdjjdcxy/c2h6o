@@ -6,19 +6,31 @@ namespace C2H6O.Cloud;
 /// <summary>
 /// 网页端的样本通道，跟 /v1/samples 的区别是不用 API Key：
 /// 登录用户走 Cookie 会话，没登录的匿名也能传，按 IP 限流。
-/// 服务端边收边算哈希、边落盘，不限文件大小（只受磁盘水位约束），
-/// 命中云端库立刻回判定，没见过的进优先队列，worker 分析完再回。
+///
+/// 两条路：
+///  - 小于 4 MB 的文件，POST /scan 一次性流式上传；
+///  - 更大的文件切成 4 MB 分片走 /scan/chunk，传完 /scan/commit 合并。
+///    分片记录在 Redis（24 小时过期），断线后客户端带同一个 id 问 /scan/resume 就能续传。
 /// </summary>
 public static class SampleApi
 {
     /// <summary>低于这个剩余空间就不再收文件，避免把分析节点写满。</summary>
     private const long MinFreeBytes = 5L * 1024 * 1024 * 1024;
 
-    /// <summary>超过这个大小只做头部解析 + 全量熵，避免 worker 把整个文件读进内存。</summary>
+    /// <summary>超过这个大小只做头部解析 + 抽样熵，避免 worker 把整个文件读进内存。</summary>
     private const long DeepScanLimit = 64L * 1024 * 1024;
+
+    /// <summary>分片大小，前后端各写死一份。</summary>
+    private const int ChunkSize = 4 * 1024 * 1024;
+
+    private static readonly TimeSpan UploadTtl = TimeSpan.FromHours(24);
 
     private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();
     private static readonly object Gate = new();
+
+    private static string UploadKey(string id) => "scan:up:" + id + ":chunks";
+
+    private static bool ValidId(string? id) => id is { Length: 32 } && id.All(Uri.IsHexDigit);
 
     private static bool RateLimit(string key, int max, TimeSpan window)
     {
@@ -78,7 +90,51 @@ public static class SampleApi
 
     public static void MapSampleApi(this WebApplication app)
     {
-        // ---- 上传：原始字节直接进 body，边写盘边算 sha256，不限大小 ----
+        // ---- 落盘之后的统一入库：查库、入队、给前端算排队位置 ----
+        async Task<IResult> Ingest(string hex, long total, bool anonymous, Storage db, Queue q)
+        {
+            var row = await db.LookupAsync(hex);
+            var queued = false;
+            long ahead = 0;
+
+            if (row is null)
+            {
+                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console");
+                if (queued)
+                {
+                    await q.EnqueueSampleAsync(hex, total);
+                    ahead = await q.DepthAheadAsync(total);
+                }
+
+                row = await db.LookupAsync(hex);
+            }
+            else
+            {
+                await db.TouchAsync(hex);
+            }
+
+            return Results.Ok(new
+            {
+                ok = true,
+                sha256 = hex,
+                size = total,
+                status = row?.Status ?? "queued",
+                verdict = row?.Verdict,
+                tier = row?.Tier,
+                score = row?.Score,
+                source = row?.Source,
+                queued,
+                anonymous,
+                firstSeen = row?.FirstSeen,
+                queuedAhead = ahead,
+                etaSeconds = queued ? Eta(ahead, total) : 0,
+                deepScan = total <= DeepScanLimit,
+                summary = Summarize(row?.Report),
+                reportUrl = row?.Report is null ? null : $"/v1/analysis/{hex}",
+            });
+        }
+
+        // ---- 小文件直传：原始字节直接进 body，边写盘边算 sha256，不限大小 ----
         async Task<IResult> Upload(HttpRequest request, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx)
         {
             var who = await Session(acc, ctx);
@@ -133,50 +189,109 @@ public static class SampleApi
             if (File.Exists(finalPath)) TryDelete(tmp);
             else File.Move(tmp, finalPath);
 
-            var row = await db.LookupAsync(hex);
-            var queued = false;
-            long ahead = 0;
-
-            if (row is null)
-            {
-                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console");
-                if (queued)
-                {
-                    await q.EnqueueSampleAsync(hex, total);
-                    ahead = await q.DepthAheadAsync(total);
-                }
-
-                row = await db.LookupAsync(hex);
-            }
-            else
-            {
-                await db.TouchAsync(hex);
-            }
-
-            return Results.Ok(new
-            {
-                ok = true,
-                sha256 = hex,
-                size = total,
-                status = row?.Status ?? "queued",
-                verdict = row?.Verdict,
-                tier = row?.Tier,
-                score = row?.Score,
-                source = row?.Source,
-                queued,
-                anonymous,
-                firstSeen = row?.FirstSeen,
-                queuedAhead = ahead,
-                etaSeconds = queued ? Eta(ahead, total) : 0,
-                deepScan = total <= DeepScanLimit,
-                summary = Summarize(row?.Report),
-                reportUrl = row?.Report is null ? null : $"/v1/analysis/{hex}",
-            });
+            return await Ingest(hex, total, anonymous, db, q);
         }
 
-        // 登录态下的老路径保留，行为完全一致
         app.MapPost("/scan", Upload);
         app.MapPost("/account/scan", Upload);
+
+        // ---- 分片：先问已经收到哪几片，断点续传靠这个 ----
+        app.MapGet("/scan/resume/{id}", async (string id, Queue q) =>
+        {
+            if (!ValidId(id)) return Results.Json(new { error = "上传标识不对" }, statusCode: 400);
+
+            var members = await q.Db.SetMembersAsync(UploadKey(id));
+            var received = members.Select(m => (long)m).OrderBy(x => x).ToArray();
+            return Results.Ok(new { ok = true, id, chunkSize = ChunkSize, received });
+        });
+
+        // ---- 收一个分片：按 offset 写到临时文件的对应位置，允许乱序和覆盖重传 ----
+        app.MapPost("/scan/chunk/{id}", async (string id, long offset, HttpRequest request, Queue q, CloudConfig c, HttpContext ctx) =>
+        {
+            if (!ValidId(id)) return Results.Json(new { error = "上传标识不对" }, statusCode: 400);
+            if (offset < 0 || offset % ChunkSize != 0)
+                return Results.Json(new { error = "分片偏移必须是 4 MB 的整数倍" }, statusCode: 400);
+
+            if (FreeBytes(c.DataDir) < MinFreeBytes)
+                return Results.Json(new { error = "分析节点的磁盘快满了，等会儿再试" }, statusCode: 507);
+
+            var upDir = Path.Combine(c.DataDir, "samples", ".up");
+            Directory.CreateDirectory(upDir);
+            var part = Path.Combine(upDir, id + ".part");
+
+            var buf = new byte[131072];
+            long wrote = 0;
+
+            await using (var fs = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite))
+            {
+                fs.Seek(offset, SeekOrigin.Begin);
+                int read;
+                while ((read = await request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
+                {
+                    wrote += read;
+                    if (wrote > ChunkSize)
+                        return Results.Json(new { error = "单个分片超过 4 MB" }, statusCode: 413);
+
+                    await fs.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
+                }
+
+                await fs.FlushAsync(ctx.RequestAborted);
+            }
+
+            if (wrote == 0)
+                return Results.Json(new { error = "空分片" }, statusCode: 400);
+
+            var key = UploadKey(id);
+            await q.Db.SetAddAsync(key, offset / ChunkSize);
+            await q.Db.KeyExpireAsync(key, UploadTtl);
+            var count = await q.Db.SetLengthAsync(key);
+
+            return Results.Ok(new { ok = true, index = offset / ChunkSize, bytes = wrote, received = count });
+        });
+
+        // ---- 合并：校验大小、算 sha256、移入样本库、入队 ----
+        app.MapPost("/scan/commit/{id}", async (string id, string? name, long size, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx) =>
+        {
+            if (!ValidId(id)) return Results.Json(new { error = "上传标识不对" }, statusCode: 400);
+
+            var who = await Session(acc, ctx);
+            var anonymous = who is null;
+            var limiterKey = anonymous ? "scan-ip:" + ClientIp(ctx) : "scan:" + who!.Id;
+            if (!RateLimit(limiterKey, anonymous ? 30 : 120, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "传得太频繁了，歇两分钟再来" }, statusCode: 429);
+
+            var part = Path.Combine(c.DataDir, "samples", ".up", id + ".part");
+            if (!File.Exists(part))
+                return Results.Json(new { error = "没有这个上传任务，重新传一次" }, statusCode: 404);
+
+            var len = new FileInfo(part).Length;
+            if (size > 0 && len != size)
+                return Results.Json(new { error = $"只收到 {len} 字节，还差 {size - len} 字节没传完" }, statusCode: 409);
+
+            if (len == 0)
+            {
+                TryDelete(part);
+                return Results.Json(new { error = "文件是空的" }, statusCode: 400);
+            }
+
+            string hex;
+            await using (var fs = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read, 262144, true))
+            using (var sha = SHA256.Create())
+            {
+                hex = Convert.ToHexString(await sha.ComputeHashAsync(fs, ctx.RequestAborted)).ToLowerInvariant();
+            }
+
+            var dir = Path.Combine(c.DataDir, "samples", hex[..2]);
+            Directory.CreateDirectory(dir);
+            var finalPath = Path.Combine(dir, hex + ".bin");
+            if (File.Exists(finalPath)) TryDelete(part);
+            else File.Move(part, finalPath);
+
+            await q.Db.KeyDeleteAsync(UploadKey(id));
+
+            _ = name;
+            return await Ingest(hex, len, anonymous, db, q);
+        });
 
         // ---- 轮询：worker 分析完这里就能拿到判定；哈希本身就是凭据，匿名可查 ----
         async Task<IResult> Poll(string sha, Storage db)

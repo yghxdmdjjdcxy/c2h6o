@@ -697,61 +697,141 @@ pre .s{color:#8fce9a}
     return (sec / 3600).toFixed(1) + ' 小时';
   }
 
+  var CHUNK = 4 * 1024 * 1024;
+
+  function upKey(f) { return 'c2h6o-up|' + f.name + '|' + f.size + '|' + (f.lastModified || 0); }
+
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+    var s = '';
+    for (var i = 0; i < 32; i++) s += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+    return s;
+  }
+
+  function xhrPut(url, blob, onProg) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest();
+      x.open('POST', url);
+      x.setRequestHeader('Content-Type', 'application/octet-stream');
+      if (onProg) x.upload.onprogress = onProg;
+      x.onload = function () {
+        var j = {};
+        try { j = JSON.parse(x.responseText); } catch (e) { }
+        if (x.status === 200) res(j);
+        else rej(new Error(j.error || ('HTTP ' + x.status)));
+      };
+      x.onerror = function () { rej(new Error('网络断了，重试一次')); };
+      x.send(blob);
+    });
+  }
+
+  function finishUpload(file, j) {
+    scanning = false;
+    $('scan-pct').textContent = '100%';
+    $('scan-bar').style.width = '100%';
+    setTimeout(function () { $('scan-progress').style.display = 'none'; }, 600);
+    renderScan(file.name, j);
+    if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0, j);
+  }
+
+  function failUpload(msg) {
+    scanning = false;
+    $('scan-progress').style.display = 'none';
+    $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">'
+      + esc(msg) + '</div></div></div>';
+  }
+
+  function tickBar(file, loaded, t0, label) {
+    var p = Math.min(99, Math.round(loaded / file.size * 100));
+    $('scan-pct').textContent = p + '%';
+    $('scan-bar').style.width = p + '%';
+    var sec = (Date.now() - t0) / 1000;
+    if (sec > 0.6 && loaded > 0) {
+      var speed = loaded / sec;
+      $('scan-eta').textContent = (label ? label + ' · ' : '')
+        + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size)
+        + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((file.size - loaded) / speed);
+    }
+  }
+
   function uploadFile(file) {
     if (scanning) return;
-
     scanning = true;
     $('scan-result').innerHTML = '';
     $('scan-progress').style.display = 'block';
     $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size);
     $('scan-pct').textContent = '0%';
     $('scan-bar').style.width = '0%';
-    $('scan-eta').textContent = file.size > 64 * 1024 * 1024
-      ? '超过 64 MB：云端只解析头部并按 64 MB 步长抽样算熵，结论会标注「部分扫描」'
-      : '';
+    $('scan-eta').textContent = '';
 
     var t0 = Date.now();
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/scan');
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.upload.onprogress = function (e) {
-      if (!e.lengthComputable) return;
-      var p = Math.round(e.loaded / e.total * 100);
-      $('scan-pct').textContent = p + '%';
-      $('scan-bar').style.width = p + '%';
-      var sec = (Date.now() - t0) / 1000;
-      if (e.loaded >= e.total) {
-        $('scan-eta').textContent = '上传完成，正在查库 / 排队分析…';
-        return;
-      }
-      if (sec > 0.6 && e.loaded > 0) {
-        var speed = e.loaded / sec;
-        $('scan-eta').textContent = '已传 ' + fmtSize(e.loaded) + ' / ' + fmtSize(e.total)
-          + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((e.total - e.loaded) / speed);
-      }
-    };
-    xhr.onload = function () {
-      scanning = false;
-      var j = {};
-      try { j = JSON.parse(xhr.responseText); } catch (e) { }
-      if (xhr.status !== 200) {
-        $('scan-progress').style.display = 'none';
-        $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">'
-          + esc(j.error || ('HTTP ' + xhr.status)) + '</div></div></div>';
-        return;
-      }
-      $('scan-pct').textContent = '100%';
-      $('scan-bar').style.width = '100%';
-      setTimeout(function () { $('scan-progress').style.display = 'none'; }, 500);
-      renderScan(file.name, j);
-      if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0, j);
-    };
-    xhr.onerror = function () {
-      scanning = false;
-      $('scan-progress').style.display = 'none';
-      $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">网络断了，重试一次</div></div></div>';
-    };
-    xhr.send(file);
+
+    // 4 MB 以内一次传完，不值得为几 KB 建上传任务
+    if (file.size <= CHUNK) {
+      xhrPut('/scan', file, function (e) {
+        if (!e.lengthComputable) return;
+        tickBar(file, e.loaded, t0, '');
+      }).then(function (j) { finishUpload(file, j); })
+        .catch(function (e) { failUpload(e.message || '上传失败'); });
+      return;
+    }
+
+    // 更大的切 4 MB 分片，断线后同一个 id 能续传
+    var key = upKey(file);
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { }
+    var id = saved && saved.id ? saved.id : newId();
+    try { localStorage.setItem(key, JSON.stringify({ id: id, name: file.name, size: file.size })); } catch (e) { }
+
+    var total = Math.ceil(file.size / CHUNK);
+
+    (saved ? api('/scan/resume/' + id).catch(function () { return { received: [] }; })
+           : Promise.resolve({ received: [] }))
+      .then(function (rec) {
+        var done = {};
+        (rec.received || []).forEach(function (i) { done[i] = 1; });
+        var sent = 0;
+        Object.keys(done).forEach(function (i) { sent += Math.min(CHUNK, file.size - i * CHUNK); });
+        if (sent > 0) $('scan-eta').textContent = '接着上次传：已完成 ' + fmtSize(sent);
+
+        var chain = Promise.resolve();
+        for (var i = 0; i < total; i++) {
+          (function (idx) {
+            chain = chain.then(function () {
+              if (done[idx]) return null;
+              var start = idx * CHUNK;
+              var end = Math.min(file.size, start + CHUNK);
+              var blob = file.slice(start, end);
+              var base = sent;
+
+              function attempt(n) {
+                return xhrPut('/scan/chunk/' + id + '?offset=' + start, blob, function (e) {
+                  if (!e.lengthComputable) return;
+                  tickBar(file, base + e.loaded, t0, '第 ' + (idx + 1) + '/' + total + ' 片');
+                }).catch(function (err) {
+                  if (n >= 2) throw err;
+                  return new Promise(function (r) { setTimeout(r, 1200 * (n + 1)); })
+                    .then(function () { return attempt(n + 1); });
+                });
+              }
+
+              return attempt(0).then(function () { sent += (end - start); });
+            });
+          })(i);
+        }
+
+        return chain.then(function () {
+          $('scan-eta').textContent = '分片到齐，正在校验哈希并入库…';
+          $('scan-pct').textContent = '99%';
+          $('scan-bar').style.width = '99%';
+          return xhrPut('/scan/commit/' + id + '?name=' + encodeURIComponent(file.name)
+            + '&size=' + file.size, new Blob([]));
+        }).then(function (j) {
+          try { localStorage.removeItem(key); } catch (e) { }
+          finishUpload(file, j);
+        });
+      })
+      .catch(function (e) { failUpload(e.message || '上传失败'); });
   }
 
   function pollScan(sha, name, tick, first) {
