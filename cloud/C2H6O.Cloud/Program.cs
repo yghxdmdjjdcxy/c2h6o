@@ -14,6 +14,7 @@ builder.Services.AddSingleton<Storage>();
 builder.Services.AddSingleton<Queue>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<IMailer, SmtpMailer>();
+builder.Services.AddSingleton<Captcha>();
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -28,12 +29,13 @@ await storage.EnsureSchemaAsync();
 var accounts = app.Services.GetRequiredService<Accounts>();
 await accounts.EnsureSchemaAsync();
 
-// 鉴权：/healthz 和 /account/* 放行，其余 /v1 要令牌。
+// 鉴权：/healthz、/account/*、/captcha/*、/download/* 放行，其余 /v1 要令牌。
 // 令牌分两类：内置令牌（客户端随程序走，全权限）+ 用户在开放平台申请的 API Key（带月配额）。
 app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path;
-    if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account"))
+    if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account")
+        || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
         await next();
         return;
@@ -99,6 +101,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapAccountApi();
+app.MapCaptchaApi();
 
 app.MapGet("/healthz", async (Storage db, Queue q) =>
 {

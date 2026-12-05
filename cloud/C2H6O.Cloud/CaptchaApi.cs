@@ -1,0 +1,78 @@
+using System.Text;
+
+namespace C2H6O.Cloud;
+
+public sealed record CaptchaAnswerReq(string? Id, int[]? Picks);
+
+/// <summary>
+/// 验证码端点 + 受控下载。
+/// 限流是 AccountApi 那套的精简复制——两个类各管各的计数器，互不干扰。
+/// </summary>
+public static class CaptchaApi
+{
+    /// <summary>当前对外发布的安装包。换版本时改这里，和 /srv/c2h6o-dl/ 里的文件名保持一致。</summary>
+    public const string DownloadFile = "C2H6O-Online-0.5.4.exe";
+
+    private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();
+    private static readonly object Lock = new();
+
+    private static string ClientIp(HttpContext ctx) =>
+        ctx.Request.Headers["X-Real-IP"].ToString() is { Length: > 0 } ip
+            ? ip
+            : (ctx.Connection.RemoteIpAddress?.ToString() ?? "?");
+
+    private static bool RateLimit(string key, int max, TimeSpan window)
+    {
+        lock (Lock)
+        {
+            var now = DateTime.UtcNow;
+            if (Hits.TryGetValue(key, out var h) && now < h.Reset)
+            {
+                if (h.Count >= max) return false;
+                Hits[key] = (h.Count + 1, h.Reset);
+                return true;
+            }
+
+            Hits[key] = (1, now + window);
+            if (Hits.Count > 5000)
+                foreach (var kv in Hits.Where(kv => kv.Value.Reset < now).Take(1000).ToList())
+                    Hits.Remove(kv.Key);
+            return true;
+        }
+    }
+
+    public static void MapCaptchaApi(this WebApplication app)
+    {
+        // ---- 领题 ----
+        app.MapPost("/captcha/new", (Captcha cap, HttpContext ctx) =>
+        {
+            if (!RateLimit("cap:" + ClientIp(ctx), 20, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "验证码刷太多了，歇两分钟" }, statusCode: 429);
+            return Results.Ok(cap.New());
+        });
+
+        // ---- 交卷：对了给一张通行证 ----
+        app.MapPost("/captcha/answer", (CaptchaAnswerReq req, Captcha cap, HttpContext ctx) =>
+        {
+            if (!RateLimit("capans:" + ClientIp(ctx), 30, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "试太多次了，歇两分钟" }, statusCode: 429);
+
+            var v = cap.Answer(req.Id, req.Picks);
+            return v.Ok
+                ? Results.Ok(new { ok = true, ticket = v.Ticket })
+                : Results.Json(new { error = v.Error }, statusCode: 400);
+        });
+
+        // ---- 下载：通行证换文件；字节由 nginx 发，这里只做校验和放行 ----
+        app.MapGet("/download/file", (string? t, Captcha cap, HttpContext ctx) =>
+        {
+            if (!cap.ConsumeTicket(t))
+                return Results.Json(new { error = "验证没过或者过期了，重新验证一下" }, statusCode: 403);
+
+            ctx.Response.Headers["X-Accel-Redirect"] = "/dl/" + DownloadFile;
+            ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{DownloadFile}\"";
+            ctx.Response.Headers["Cache-Control"] = "no-store";
+            return Results.Empty;
+        });
+    }
+}

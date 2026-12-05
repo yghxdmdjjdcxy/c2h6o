@@ -395,6 +395,7 @@ pre .s{color:#8fce9a}
   </main>
 </div>
 
+<script src="/assets/captcha.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -473,34 +474,53 @@ pre .s{color:#8fce9a}
   $('form-login').onsubmit = function (e) {
     e.preventDefault();
     var b = $('btn-login');
-    b.disabled = true; b.textContent = '登录中…';
-    api('/account/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: $('l-email').value.trim(), password: $('l-pw').value })
-    }).then(function () { return boot(); }).catch(function (err) {
-      msg($('msg-login'), 'err', esc(err.message) + (err.code === 403 ? '　<a href="#" id="quick-resend">重发验证邮件</a>' : ''));
-      var q = $('quick-resend');
-      if (q) q.onclick = function (ev) { ev.preventDefault(); resend(); };
-    }).then(function () { b.disabled = false; b.textContent = '登录'; });
+    var email = $('l-email').value.trim();
+    b.disabled = true; b.textContent = '验证中…';
+    C2H6O.captcha({ title: '登录前扫描', hint: '点掉伪装成文档的可执行文件，剩下的别动。' })
+      .then(function (ticket) {
+        b.textContent = '登录中…';
+        return api('/account/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: email, password: $('l-pw').value, ticket: ticket })
+        });
+      })
+      .then(function () { return boot(); })
+      .catch(function (err) {
+        if (err && err.message === 'cancelled') return;
+        msg($('msg-login'), 'err', esc(err.message) + (err.code === 403 ? '　<a href="#" id="quick-resend">重发验证邮件</a>' : ''));
+        var q = $('quick-resend');
+        if (q) q.onclick = function (ev) { ev.preventDefault(); resend(); };
+      })
+      .then(function () { b.disabled = false; b.textContent = '登录'; });
   };
 
   $('form-reg').onsubmit = function (e) {
     e.preventDefault();
     var b = $('btn-reg');
-    b.disabled = true; b.textContent = '提交中…';
-    api('/account/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: $('r-email').value.trim(),
-        password: $('r-pw').value,
-        name: $('r-name').value.trim()
+    var email = $('r-email').value.trim();
+    b.disabled = true; b.textContent = '验证中…';
+    C2H6O.captcha({ title: '注册前扫描', hint: '9 个文件里 2 个是伪装的，点掉它们再开号。' })
+      .then(function (ticket) {
+        b.textContent = '提交中…';
+        return api('/account/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: $('r-pw').value,
+            name: $('r-name').value.trim(),
+            ticket: ticket
+          })
+        });
       })
-    }).then(function (j) {
-      if (j.devVerifyUrl) msg($('msg-reg'), 'info', '发信未配置，本地链接：<br><a href="' + esc(j.devVerifyUrl) + '" style="word-break:break-all">' + esc(j.devVerifyUrl) + '</a>');
-      else msg($('msg-reg'), 'ok', '验证邮件已发到 <b>' + esc($('r-email').value.trim()) + '</b>，点完链接就能登录。');
-    }).catch(function (err) {
-      msg($('msg-reg'), 'err', esc(err.message));
-    }).then(function () { b.disabled = false; b.textContent = '注册'; });
+      .then(function (j) {
+        if (j.devVerifyUrl) msg($('msg-reg'), 'info', '发信未配置，本地链接：<br><a href="' + esc(j.devVerifyUrl) + '" style="word-break:break-all">' + esc(j.devVerifyUrl) + '</a>');
+        else msg($('msg-reg'), 'ok', '验证邮件已发到 <b>' + esc(email) + '</b>，点完链接就能登录。');
+      })
+      .catch(function (err) {
+        if (err && err.message === 'cancelled') return;
+        msg($('msg-reg'), 'err', esc(err.message));
+      })
+      .then(function () { b.disabled = false; b.textContent = '注册'; });
   };
 
   function resend() {

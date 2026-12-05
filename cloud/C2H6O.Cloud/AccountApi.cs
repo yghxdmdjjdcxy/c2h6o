@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace C2H6O.Cloud;
 
-public sealed record RegisterReq(string? Email, string? Password, string? Name);
-public sealed record LoginReq(string? Email, string? Password);
+public sealed record RegisterReq(string? Email, string? Password, string? Name, string? Ticket);
+public sealed record LoginReq(string? Email, string? Password, string? Ticket);
 public sealed record CreateKeyReq(string? Name);
 public sealed record ChangePasswordReq(string? OldPassword, string? NewPassword);
 
@@ -63,7 +63,7 @@ public static class AccountApi
     public static void MapAccountApi(this WebApplication app)
     {
         // ---- 注册 ----
-        app.MapPost("/account/register", async (RegisterReq req, Accounts acc, IMailer mail, CloudConfig cfg, HttpContext ctx) =>
+        app.MapPost("/account/register", async (RegisterReq req, Accounts acc, IMailer mail, CloudConfig cfg, Captcha captcha, HttpContext ctx) =>
         {
             if (!cfg.AllowSignup)
                 return Results.Json(new { error = "注册暂时没开放，先等等" }, statusCode: 403);
@@ -80,6 +80,9 @@ public static class AccountApi
                 return Results.Json(new { error = "密码至少 10 位，别用生日和 123456" }, statusCode: 400);
             if (!RateLimit("reg:" + email, 3, TimeSpan.FromHours(1)))
                 return Results.Json(new { error = "这个邮箱今天申请太多次了" }, statusCode: 429);
+
+            if (!captcha.ConsumeTicket(req.Ticket))
+                return Results.Json(new { error = "人机验证没过或者过期了，重新扫一遍", code = "captcha" }, statusCode: 400);
 
             if (await acc.GetByEmailAsync(email) is not null)
                 return Results.Json(new { error = "这个邮箱已经注册过了，直接登录吧" }, statusCode: 409);
@@ -151,11 +154,14 @@ public static class AccountApi
         });
 
         // ---- 登录 ----
-        app.MapPost("/account/login", async (LoginReq req, Accounts acc, HttpContext ctx) =>
+        app.MapPost("/account/login", async (LoginReq req, Accounts acc, Captcha captcha, HttpContext ctx) =>
         {
             var ip = ClientIp(ctx);
             if (!RateLimit("login:" + ip, 12, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "登录尝试太频繁，缓十分钟" }, statusCode: 429);
+
+            if (!captcha.ConsumeTicket(req.Ticket))
+                return Results.Json(new { error = "人机验证没过或者过期了，重新扫一遍", code = "captcha" }, statusCode: 400);
 
             var email = (req.Email ?? "").Trim().ToLowerInvariant();
             var row = await acc.GetByEmailAsync(email);
