@@ -46,7 +46,10 @@ public static class CaptchaApi
         // ---- 领题 ----
         app.MapPost("/captcha/new", (Captcha cap, HttpContext ctx) =>
         {
-            if (!RateLimit("cap:" + ClientIp(ctx), 40, TimeSpan.FromMinutes(10)))
+            var ip = ClientIp(ctx);
+            if (cap.IsBlocked(ip))
+                return Results.Json(new { error = "这个网络环境暂时不能验证，换网络或过几小时再试" }, statusCode: 429);
+            if (!RateLimit("cap:" + ip, 40, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "验证码取太多次了，等一分钟再试" }, statusCode: 429);
             return Results.Ok(cap.New());
         });
@@ -57,10 +60,10 @@ public static class CaptchaApi
             if (!RateLimit("capans:" + ClientIp(ctx), 30, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "试太多次了，歇两分钟" }, statusCode: 429);
 
-            var v = cap.Answer(req.Id, req.Picks);
+            var v = cap.Answer(req.Id, req.Picks, ClientIp(ctx));
             return v.Ok
                 ? Results.Ok(new { ok = true, ticket = v.Ticket })
-                : Results.Json(new { error = v.Error }, statusCode: 400);
+                : Results.Json(new { error = v.Error }, statusCode: v.Blocked ? 429 : 400);
         });
 
         // ---- 下载：通行证换文件；字节由 nginx 发，这里只做校验和放行 ----

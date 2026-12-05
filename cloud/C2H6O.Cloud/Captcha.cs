@@ -28,13 +28,33 @@ public sealed class Captcha
         int Seconds,
         string? Query = null,
         SearchResult[]? Results = null);
-    public sealed record Verdict(bool Ok, string? Ticket, string? Error);
+    public sealed record Verdict(bool Ok, string? Ticket, string? Error, bool Blocked = false);
 
-    private sealed record Challenge(string Mode, int[] Answers, string[] Names, DateTime Expires);
+    private sealed record Challenge(string Mode, int[] Answers, string[] Names, DateTime IssuedAt, DateTime Expires);
     private sealed record Ticket(DateTime Expires);
 
     private readonly ConcurrentDictionary<string, Challenge> _challenges = new();
     private readonly ConcurrentDictionary<string, Ticket> _tickets = new();
+    private readonly ConcurrentDictionary<string, IpStat> _ipStats = new();
+
+    /// <summary>人类从看到题到点完，物理上不可能低于这个时间。</summary>
+    private const int MinAnswerMs = 1200;
+    /// <summary>风控门槛：够多次、够准、够快、够稳，四者同时满足才动手。</summary>
+    private const int RiskMinAttempts = 12;
+    private const int RiskPassPercent = 95;
+    private const long RiskAvgMs = 2500;
+    private const long RiskJitterMs = 900;
+
+    private sealed class IpStat
+    {
+        public int Attempts;
+        public int Passes;
+        public long TotalMs;
+        public long MinMs = long.MaxValue;
+        public long MaxMs;
+        public DateTime BlockedUntil = DateTime.MinValue;
+        public DateTime LastSeen = DateTime.UtcNow;
+    }
     private readonly ILogger<Captcha> _log;
 
     public Captcha(ILogger<Captcha> log) => _log = log;
@@ -53,12 +73,40 @@ public sealed class Captcha
         };
     }
 
-    public Verdict Answer(string? id, int[]? picks)
+    /// <summary>这个 IP 是否已被风控拉黑。</summary>
+    public bool IsBlocked(string? ip) =>
+        !string.IsNullOrWhiteSpace(ip) &&
+        _ipStats.TryGetValue(ip.Trim(), out var s) && s.BlockedUntil > DateTime.UtcNow;
+
+    public Verdict Answer(string? id, int[]? picks, string? ip = null)
     {
+        var key = string.IsNullOrWhiteSpace(ip) ? null : ip.Trim();
+        if (IsBlocked(key))
+            return new Verdict(false, null, "这个网络环境暂时不能验证，换网络或过几小时再试", true);
+
         if (string.IsNullOrWhiteSpace(id) || !_challenges.TryRemove(id, out var ch))
             return new Verdict(false, null, "题目过期了，重新来一次");
         if (ch.Expires < DateTime.UtcNow)
             return new Verdict(false, null, "题目过期了，重新来一次");
+
+        var elapsed = (long)(DateTime.UtcNow - ch.IssuedAt).TotalMilliseconds;
+        var stat = key is null ? null : _ipStats.GetOrAdd(key, _ => new IpStat());
+        if (stat is not null)
+            lock (stat)
+            {
+                stat.Attempts++;
+                stat.TotalMs += elapsed;
+                if (elapsed < stat.MinMs) stat.MinMs = elapsed;
+                if (elapsed > stat.MaxMs) stat.MaxMs = elapsed;
+                stat.LastSeen = DateTime.UtcNow;
+            }
+
+        // 200ms 就交卷的只能是脚本：人类还没看完题目
+        if (elapsed < MinAnswerMs)
+        {
+            _log.LogInformation("提交过快 {Ms}ms（{Mode}）判失败 ip={Ip}", elapsed, ch.Mode, key ?? "?");
+            return new Verdict(false, null, "点得太快了，重新来一次");
+        }
 
         var picked = (picks ?? Array.Empty<int>()).Where(i => i is >= 0 and < 9).ToArray();
 
@@ -82,9 +130,33 @@ public sealed class Captcha
             return new Verdict(false, null, hint);
         }
 
+        if (stat is not null) NotePass(stat, key!);
+
         var ticket = Hex(24);
         _tickets[ticket] = new Ticket(DateTime.UtcNow.AddMinutes(5));
         return new Verdict(true, ticket, null);
+    }
+
+    /// <summary>
+    /// 又准、又快、又稳——人类答题时间必然上下浮动，机器才会每次卡在同一个数上。
+    /// 四条同时满足才拉黑，避免把 NAT 出口后面的正常用户误伤。
+    /// </summary>
+    private void NotePass(IpStat stat, string ip)
+    {
+        lock (stat)
+        {
+            stat.Passes++;
+            if (stat.Attempts < RiskMinAttempts) return;
+
+            var avg = stat.TotalMs / stat.Attempts;
+            var passRate = stat.Passes * 100 / stat.Attempts;
+            var jitter = stat.MaxMs - stat.MinMs;
+            if (passRate < RiskPassPercent || avg >= RiskAvgMs || jitter >= RiskJitterMs) return;
+
+            stat.BlockedUntil = DateTime.UtcNow.AddHours(24);
+            _log.LogWarning("IP {Ip} 判为脚本：{Pass}/{Att} 通过，均 {Avg}ms，抖动 {Jitter}ms，封 24h",
+                ip, stat.Passes, stat.Attempts, avg, jitter);
+        }
     }
 
     public bool ConsumeTicket(string? ticket)
@@ -293,7 +365,8 @@ public sealed class Captcha
         var id = Hex(16);
         var resolved = names
             ?? (items is null ? Array.Empty<string>() : answers.Select(i => items[i].Name).ToArray());
-        _challenges[id] = new Challenge(mode, answers, resolved, DateTime.UtcNow.AddMinutes(5));
+        var now = DateTime.UtcNow;
+        _challenges[id] = new Challenge(mode, answers, resolved, now, now.AddMinutes(5));
         return new ChallengeDto(id, mode, items, baseline, seq, need, 300, query, results);
     }
 
@@ -304,6 +377,10 @@ public sealed class Captcha
             _challenges.TryRemove(kv.Key, out _);
         foreach (var kv in _tickets.Where(kv => kv.Value.Expires < now).Take(200).ToList())
             _tickets.TryRemove(kv.Key, out _);
+        foreach (var kv in _ipStats
+                     .Where(kv => kv.Value.BlockedUntil < now && kv.Value.LastSeen < now.AddHours(-2))
+                     .Take(500).ToList())
+            _ipStats.TryRemove(kv.Key, out _);
     }
 
     private static string Hex(int bytes) =>
