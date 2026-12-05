@@ -12,6 +12,8 @@ var tokens = cfg.Token.Split(',', StringSplitOptions.RemoveEmptyEntries | String
 builder.Services.AddSingleton(cfg);
 builder.Services.AddSingleton<Storage>();
 builder.Services.AddSingleton<Queue>();
+builder.Services.AddSingleton<Accounts>();
+builder.Services.AddSingleton<IMailer, SmtpMailer>();
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -23,10 +25,15 @@ var app = builder.Build();
 var storage = app.Services.GetRequiredService<Storage>();
 await storage.EnsureSchemaAsync();
 
-// Bearer 鉴权：/healthz 之外一律要令牌，长度不同也走定长比较避免时序泄漏
+var accounts = app.Services.GetRequiredService<Accounts>();
+await accounts.EnsureSchemaAsync();
+
+// 鉴权：/healthz 和 /account/* 放行，其余 /v1 要令牌。
+// 令牌分两类：内置令牌（客户端随程序走，全权限）+ 用户在开放平台申请的 API Key（带月配额）。
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/healthz"))
+    var path = ctx.Request.Path;
+    if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account"))
     {
         await next();
         return;
@@ -34,19 +41,64 @@ app.Use(async (ctx, next) =>
 
     var header = ctx.Request.Headers.Authorization.ToString();
     var presented = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..].Trim() : "";
-    var ok = tokens.Any(t =>
+
+    // 1) 内置令牌：长度不同也走定长比较，避免时序泄漏
+    var isInternal = presented.Length > 0 && tokens.Any(t =>
         t.Length == presented.Length &&
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(presented), Encoding.UTF8.GetBytes(t)));
 
-    if (!ok)
+    if (isInternal)
     {
-        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        await ctx.Response.WriteAsJsonAsync(new { error = "unauthorized" });
+        ctx.Items["role"] = "internal";
+        await next();
         return;
     }
 
-    await next();
+    // 2) 用户 API Key
+    if (presented.Length > 0 && await accounts.FindKeyAsync(presented) is { } key)
+    {
+        var used = await accounts.MonthUsageAsync(key.AccountId);
+        if (used >= key.Quota)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await ctx.Response.WriteAsJsonAsync(new
+            {
+                error = "本月的调用额度用完了",
+                used,
+                quota = key.Quota,
+                hint = "下个月自动重置，急用可以再建一个 Key 或者联系管理员",
+            });
+            return;
+        }
+
+        ctx.Items["role"] = "user";
+        ctx.Items["account"] = key.AccountId;
+        ctx.Items["key"] = key.Id;
+
+        try
+        {
+            await next();
+        }
+        finally
+        {
+            var status = ctx.Response.StatusCode;
+            var endpoint = path.Value ?? "";
+            _ = accounts.LogUsageAsync(key.AccountId, key.Id, endpoint, status);
+            _ = accounts.TouchKeyAsync(key.Id);
+        }
+        return;
+    }
+
+    ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+    ctx.Response.Headers.WWWAuthenticate = "Bearer";
+    await ctx.Response.WriteAsJsonAsync(new
+    {
+        error = "unauthorized",
+        hint = "请求头带 Authorization: Bearer <API Key>；Key 在开放平台控制台创建",
+    });
 });
+
+app.MapAccountApi();
 
 app.MapGet("/healthz", async (Storage db, Queue q) =>
 {

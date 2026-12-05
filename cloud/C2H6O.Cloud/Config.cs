@@ -10,12 +10,26 @@ public sealed record CloudConfig(
     string RulesDir,
     string Token,
     string BaseUrl,
-    int MaxSampleMb)
+    int MaxSampleMb,
+    string PublicUrl,
+    string SmtpHost,
+    int SmtpPort,
+    string SmtpUser,
+    string SmtpPass,
+    string SmtpFrom,
+    bool SmtpSsl,
+    bool AllowSignup,
+    long DefaultMonthlyQuota)
 {
     public static CloudConfig FromEnv()
     {
         static string E(string key, string fallback) =>
             Environment.GetEnvironmentVariable(key) is { Length: > 0 } v ? v : fallback;
+
+        static bool B(string key, bool fallback) =>
+            Environment.GetEnvironmentVariable(key) is { Length: > 0 } v
+                ? v is "1" or "true" or "True" or "yes"
+                : fallback;
 
         var cfg = new CloudConfig(
             E("C2H6O_PG", "Host=127.0.0.1;Port=5432;Database=c2h6o;Username=c2h6o;Password=c2h6o"),
@@ -24,7 +38,17 @@ public sealed record CloudConfig(
             E("C2H6O_RULES", "/data/rules"),
             E("C2H6O_TOKEN", ""),
             E("C2H6O_BASE_URL", "http://127.0.0.1:8080"),
-            int.TryParse(E("C2H6O_MAX_SAMPLE_MB", "24"), out var mb) ? mb : 24);
+            int.TryParse(E("C2H6O_MAX_SAMPLE_MB", "24"), out var mb) ? mb : 24,
+            // 邮件里的链接必须走公网域名，不能用 127.0.0.1
+            E("C2H6O_PUBLIC_URL", "https://c2h6o-antivirus.ccwu.cc").TrimEnd('/'),
+            E("C2H6O_SMTP_HOST", ""),
+            int.TryParse(E("C2H6O_SMTP_PORT", "587"), out var sp) ? sp : 587,
+            E("C2H6O_SMTP_USER", ""),
+            E("C2H6O_SMTP_PASS", ""),
+            E("C2H6O_SMTP_FROM", ""),
+            B("C2H6O_SMTP_SSL", true),
+            B("C2H6O_ALLOW_SIGNUP", true),
+            long.TryParse(E("C2H6O_MONTHLY_QUOTA", "20000"), out var q) ? q : 20000);
 
         if (string.IsNullOrWhiteSpace(cfg.Token))
             throw new InvalidOperationException("C2H6O_TOKEN 未设置：拒绝以无鉴权模式启动");

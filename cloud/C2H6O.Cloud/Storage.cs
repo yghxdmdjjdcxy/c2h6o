@@ -38,6 +38,9 @@ public sealed class Storage : IAsyncDisposable
         _ds = NpgsqlDataSource.Create(cfg.PgConn);
     }
 
+    /// <summary>账号层复用同一个连接池，别为了几张表再开一个。</summary>
+    internal NpgsqlDataSource Ds => _ds;
+
     public async Task EnsureSchemaAsync()
     {
         await using var conn = await _ds.OpenConnectionAsync();

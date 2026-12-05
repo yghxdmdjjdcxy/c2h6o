@@ -1,0 +1,307 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace C2H6O.Cloud;
+
+public sealed record RegisterReq(string? Email, string? Password, string? Name);
+public sealed record LoginReq(string? Email, string? Password);
+public sealed record CreateKeyReq(string? Name);
+
+/// <summary>
+/// 开放平台的账号端点。走 Cookie 会话，跟 /v1 的 Bearer 是两套东西：
+/// 浏览器用 Cookie 管 Key，程序用 Key 调接口。
+/// </summary>
+public static class AccountApi
+{
+    private const string CookieName = "c2h6o_sid";
+    private static readonly TimeSpan SessionTtl = TimeSpan.FromDays(7);
+
+    // 内存限流：单机够用，重启清零无所谓（真正防刷靠 fail2ban 兜底）
+    private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();
+    private static readonly object HitLock = new();
+
+    private static bool RateLimit(string key, int max, TimeSpan window)
+    {
+        lock (HitLock)
+        {
+            var now = DateTime.UtcNow;
+            if (Hits.TryGetValue(key, out var h) && now < h.Reset)
+            {
+                if (h.Count >= max) return false;
+                Hits[key] = (h.Count + 1, h.Reset);
+                return true;
+            }
+
+            Hits[key] = (1, now + window);
+            if (Hits.Count > 5000)
+                foreach (var kv in Hits.Where(kv => kv.Value.Reset < now).Take(1000).ToList())
+                    Hits.Remove(kv.Key);
+            return true;
+        }
+    }
+
+    private static string ClientIp(HttpContext ctx) =>
+        ctx.Request.Headers["X-Real-IP"].ToString() is { Length: > 0 } ip ? ip : (ctx.Connection.RemoteIpAddress?.ToString() ?? "?");
+
+    private static bool IsEmail(string s) =>
+        s.Length is >= 5 and <= 254 && Regex.IsMatch(s, @"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$");
+
+    private static void SetSession(HttpContext ctx, string sid)
+    {
+        ctx.Response.Cookies.Append(CookieName, sid, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = ctx.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            MaxAge = SessionTtl,
+        });
+    }
+
+    public static void MapAccountApi(this WebApplication app)
+    {
+        // ---- 注册 ----
+        app.MapPost("/account/register", async (RegisterReq req, Accounts acc, IMailer mail, CloudConfig cfg, HttpContext ctx) =>
+        {
+            if (!cfg.AllowSignup)
+                return Results.Json(new { error = "注册暂时没开放，先等等" }, statusCode: 403);
+
+            var ip = ClientIp(ctx);
+            if (!RateLimit("reg:" + ip, 6, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "注册太频繁了，歇十分钟再试" }, statusCode: 429);
+
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            var pw = req.Password ?? "";
+            if (!IsEmail(email))
+                return Results.Json(new { error = "邮箱格式看着不太对" }, statusCode: 400);
+            if (pw.Length is < 10 or > 128)
+                return Results.Json(new { error = "密码至少 10 位，别用生日和 123456" }, statusCode: 400);
+            if (!RateLimit("reg:" + email, 3, TimeSpan.FromHours(1)))
+                return Results.Json(new { error = "这个邮箱今天申请太多次了" }, statusCode: 429);
+
+            if (await acc.GetByEmailAsync(email) is not null)
+                return Results.Json(new { error = "这个邮箱已经注册过了，直接登录吧" }, statusCode: 409);
+
+            var name = string.IsNullOrWhiteSpace(req.Name) ? null : req.Name.Trim()[..Math.Min(req.Name.Trim().Length, 40)];
+            var row = await acc.CreateAsync(email, Accounts.HashPassword(pw), name);
+            if (row is null)
+                return Results.Json(new { error = "这个邮箱已经注册过了，直接登录吧" }, statusCode: 409);
+
+            var token = await acc.IssueEmailTokenAsync(row.Id, "verify", TimeSpan.FromHours(24));
+            var link = $"{cfg.PublicUrl}/account/verify?token={token}";
+            var (html, text) = MailTemplates.Verify(link, email, 24);
+
+            try
+            {
+                await mail.SendAsync(email, "验证你的 C2H6O 开放平台邮箱", html, text);
+            }
+            catch (Exception ex)
+            {
+                app.Logger.LogError(ex, "发验证邮件失败 {Email}", email);
+                return Results.Json(new
+                {
+                    error = "验证邮件没发出去（发信服务抽风了），稍后点「重新发送」再试",
+                }, statusCode: 502);
+            }
+
+            // SMTP 没配时把链接直接给出来，不然本地根本没法自测
+            if (!mail.Configured)
+                return Results.Ok(new { ok = true, mailConfigured = false, devVerifyUrl = link });
+
+            return Results.Ok(new { ok = true, mailConfigured = true, message = "验证邮件已发出，去收件箱点一下" });
+        });
+
+        // ---- 邮箱验证 ----
+        app.MapGet("/account/verify", async (string? token, Accounts acc) =>
+        {
+            var id = string.IsNullOrWhiteSpace(token) ? null : await acc.ConsumeEmailTokenAsync(token.Trim().ToLowerInvariant(), "verify");
+            if (id is null)
+                return Results.Content(Page("验证失败", "这个链接过期了，或者已经被用过一次。回开放平台重新发一封就行。", false),
+                    "text/html; charset=utf-8", Encoding.UTF8, 400);
+
+            await acc.MarkVerifiedAsync(id.Value);
+            return Results.Redirect("/open.html?verified=1");
+        });
+
+        // ---- 重发验证 ----
+        app.MapPost("/account/resend-verify", async (LoginReq req, Accounts acc, IMailer mail, CloudConfig cfg, HttpContext ctx) =>
+        {
+            if (!RateLimit("resend:" + ClientIp(ctx), 4, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "发得太勤了，等一会儿" }, statusCode: 429);
+
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            var row = await acc.GetByEmailAsync(email);
+            // 不在响应里区分"没这个号"，免得被拿来枚举用户
+            if (row is null || row.Status == "active")
+                return Results.Ok(new { ok = true, message = "如果这个邮箱在待验证列表里，邮件已经重新发出" });
+
+            var token = await acc.IssueEmailTokenAsync(row.Id, "verify", TimeSpan.FromHours(24));
+            var link = $"{cfg.PublicUrl}/account/verify?token={token}";
+            var (html, text) = MailTemplates.Verify(link, email, 24);
+            await mail.SendAsync(email, "验证你的 C2H6O 开放平台邮箱", html, text);
+
+            if (!mail.Configured)
+                return Results.Ok(new { ok = true, mailConfigured = false, devVerifyUrl = link });
+            return Results.Ok(new { ok = true, mailConfigured = true });
+        });
+
+        // ---- 登录 ----
+        app.MapPost("/account/login", async (LoginReq req, Accounts acc, HttpContext ctx) =>
+        {
+            var ip = ClientIp(ctx);
+            if (!RateLimit("login:" + ip, 12, TimeSpan.FromMinutes(10)))
+                return Results.Json(new { error = "登录尝试太频繁，缓十分钟" }, statusCode: 429);
+
+            var email = (req.Email ?? "").Trim().ToLowerInvariant();
+            var row = await acc.GetByEmailAsync(email);
+            if (row is null || !Accounts.VerifyPassword(req.Password ?? "", row.PassHash))
+                return Results.Json(new { error = "邮箱或密码不对" }, statusCode: 401);
+
+            if (row.Status != "active")
+                return Results.Json(new { error = "邮箱还没验证，先去收件箱点一下", needVerify = true }, statusCode: 403);
+
+            var sid = await acc.CreateSessionAsync(row.Id, ClientIp(ctx), ctx.Request.Headers.UserAgent.ToString(), SessionTtl);
+            await acc.TouchLoginAsync(row.Id);
+            SetSession(ctx, sid);
+            return Results.Ok(new { ok = true, email = row.Email, name = row.Name });
+        });
+
+        app.MapPost("/account/logout", async (Accounts acc, HttpContext ctx) =>
+        {
+            if (ctx.Request.Cookies[CookieName] is { Length: > 0 } sid)
+                await acc.DeleteSessionAsync(sid);
+            ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+            return Results.Ok(new { ok = true });
+        });
+
+        // ---- 当前账号 ----
+        app.MapGet("/account/me", async (Accounts acc, CloudConfig cfg, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var keys = await acc.ListKeysAsync(row.Id);
+            var used = await acc.MonthUsageAsync(row.Id);
+            return Results.Ok(new
+            {
+                ok = true,
+                email = row.Email,
+                name = row.Name,
+                createdAt = row.CreatedAt,
+                verifiedAt = row.VerifiedAt,
+                lastLoginAt = row.LastLoginAt,
+                keys = keys.Count(k => k.RevokedAt is null),
+                monthUsage = used,
+                monthlyQuota = cfg.DefaultMonthlyQuota,
+            });
+        });
+
+        // ---- API Key ----
+        app.MapGet("/account/keys", async (Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var keys = await acc.ListKeysAsync(row.Id);
+            return Results.Ok(new
+            {
+                ok = true,
+                keys = keys.Select(k => new
+                {
+                    id = k.Id,
+                    name = k.Name,
+                    prefix = k.Prefix,
+                    quota = k.Quota,
+                    createdAt = k.CreatedAt,
+                    lastUsedAt = k.LastUsedAt,
+                    revokedAt = k.RevokedAt,
+                }),
+            });
+        });
+
+        app.MapPost("/account/keys", async (CreateKeyReq req, Accounts acc, CloudConfig cfg, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var keys = await acc.ListKeysAsync(row.Id);
+            if (keys.Count(k => k.RevokedAt is null) >= 10)
+                return Results.Json(new { error = "最多同时保留 10 个 Key，先撤掉不用的" }, statusCode: 400);
+
+            var name = string.IsNullOrWhiteSpace(req.Name) ? "default" : req.Name.Trim();
+            if (name.Length > 40) name = name[..40];
+
+            var (key, plain) = await acc.CreateKeyAsync(row.Id, name, cfg.DefaultMonthlyQuota);
+            return Results.Ok(new
+            {
+                ok = true,
+                // 明文只出现这一次，前端得提醒用户存下来
+                key = plain,
+                id = key.Id,
+                name = key.Name,
+                prefix = key.Prefix,
+                quota = key.Quota,
+                createdAt = key.CreatedAt,
+            });
+        });
+
+        app.MapPost("/account/keys/{id}/revoke", async (string id, Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+            if (!Guid.TryParse(id, out var kid))
+                return Results.Json(new { error = "key id 不对" }, statusCode: 400);
+
+            var ok = await acc.RevokeKeyAsync(row.Id, kid);
+            return ok
+                ? Results.Ok(new { ok = true })
+                : Results.Json(new { error = "没找到这个 Key，可能已经撤过了" }, statusCode: 404);
+        });
+
+        // ---- 用量 ----
+        app.MapGet("/account/usage", async (int? days, Accounts acc, CloudConfig cfg, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var daily = await acc.DailyUsageAsync(row.Id, days ?? 14);
+            return Results.Ok(new
+            {
+                ok = true,
+                monthUsage = await acc.MonthUsageAsync(row.Id),
+                monthlyQuota = cfg.DefaultMonthlyQuota,
+                daily = daily.Select(d => new { day = d.Day.ToString("MM-dd"), count = d.Count }),
+            });
+        });
+    }
+
+    private static async Task<Accounts.AccountRow?> CurrentAccount(Accounts acc, HttpContext ctx)
+    {
+        var sid = ctx.Request.Cookies[CookieName];
+        return string.IsNullOrWhiteSpace(sid) ? null : await acc.GetSessionAccountAsync(sid);
+    }
+
+    private static string Page(string title, string body, bool ok) => $$"""
+        <!doctype html><meta charset="utf-8">
+        <title>{{title}} · C2H6O</title>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;
+               font:15.5px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;color:#0f1729}
+          .box{background:#fff;border:1px solid #e4e9f2;border-radius:16px;padding:34px 30px;max-width:460px;
+               box-shadow:0 1px 2px rgba(16,24,40,.04),0 10px 28px rgba(16,24,40,.07);text-align:center}
+          .dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;
+               background:{{(!ok ? "#fef3f2" : "#ecfdf3")}};color:{{(!ok ? "#d92d20" : "#067647")}};font-size:22px}
+          h2{margin:0 0 10px;font-size:19px;letter-spacing:-.01em}
+          p{margin:0 0 22px;color:#56637a;font-size:14px}
+          a{display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;font-size:14px;
+             font-weight:600;padding:10px 22px;border-radius:10px}
+        </style>
+        <div class="box">
+          <div class="dot">{{(ok ? "✓" : "!")}}</div>
+          <h2>{{title}}</h2>
+          <p>{{body}}</p>
+          <a href="/open.html">回到开放平台</a>
+        </div>
+        """;
+}
