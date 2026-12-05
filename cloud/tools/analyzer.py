@@ -10,11 +10,16 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import struct
 from datetime import datetime, timezone
 
 MAX_STRING_SCAN = 32 * 1024 * 1024
+
+# 超过这个大小就不再整文件读入内存，走 analyze_large：头部解析 + 抽样熵
+DEEP_LIMIT = 64 * 1024 * 1024
+HEAD_LIMIT = 8 * 1024 * 1024
 
 # ---------------------------------------------------------------- 基础工具
 
@@ -444,9 +449,15 @@ def verdict_for(risk: float, yara_matches: list) -> tuple[str, str, int]:
 # ---------------------------------------------------------------- 主入口
 
 def analyze(path: str, sha256: str | None = None, yara_rules=None) -> dict:
+    size = os.path.getsize(path)
+    if size > DEEP_LIMIT:
+        return analyze_large(path, size, sha256=sha256, yara_rules=yara_rules)
     with open(path, 'rb') as f:
         data = f.read()
+    return analyze_bytes(data, sha256=sha256, yara_rules=yara_rules)
 
+
+def analyze_bytes(data: bytes, sha256: str | None = None, yara_rules=None) -> dict:
     if sha256 is None:
         sha256 = hashlib.sha256(data).hexdigest()
 
@@ -466,7 +477,7 @@ def analyze(path: str, sha256: str | None = None, yara_rules=None) -> dict:
     matches = []
     if yara_rules:
         try:
-            matches = yara_rules.match(path)
+            matches = yara_rules.match(data=data)
         except Exception as exc:  # noqa: BLE001 - 规则错误不该拖垮分析
             matches = []
             strings.setdefault('yaraError', str(exc))
@@ -508,6 +519,127 @@ def analyze(path: str, sha256: str | None = None, yara_rules=None) -> dict:
             'dotnet': pe.has_clr,
             'resources': pe.resource_count,
             'overlaySize': pe.overlay_size,
+            'sections': [s.to_dict() for s in pe.sections[:16]],
+            'imports': [{'dll': dll, 'count': len(fs), 'functions': fs[:24]}
+                        for dll, fs in list(pe.imports.items())[:20]],
+            'exports': pe.exports[:24],
+        }
+    if pe.parse_error:
+        report['parseError'] = pe.parse_error
+    return report
+
+
+# ---------------------------------------------------------------- 超大文件
+
+_SAMPLE_CHUNK = 1024 * 1024
+_SAMPLE_STRIDE = 64 * 1024 * 1024
+_SAMPLE_MAX = 24
+
+
+def _byte_hist(chunk: bytes) -> list[int]:
+    """bytes.count 走 C 层扫描，比逐字节 Python 循环快两个数量级。"""
+    return [chunk.count(i) for i in range(256)]
+
+
+def sampled_entropy(path: str, size: int) -> float:
+    """按 64MB 步长抽 1MB 采样算熵，几十 GB 的文件也只读 24MB。"""
+    counts = [0] * 256
+    total = 0
+    taken = 0
+    with open(path, 'rb') as f:
+        off = 0
+        while off < size and taken < _SAMPLE_MAX:
+            f.seek(off)
+            chunk = f.read(_SAMPLE_CHUNK)
+            if not chunk:
+                break
+            for i, c in enumerate(_byte_hist(chunk)):
+                counts[i] += c
+            total += len(chunk)
+            taken += 1
+            off += _SAMPLE_STRIDE
+    if not total:
+        return 0.0
+    return -sum((c / total) * math.log2(c / total) for c in counts if c)
+
+
+def analyze_large(path: str, size: int, sha256: str | None = None, yara_rules=None) -> dict:
+    """超过 DEEP_LIMIT 的样本：只读头部 + 抽样熵，绝不整文件读进内存。
+
+    结论会标 partial=True，前端据此提示「只做了头部扫描」。
+    """
+    with open(path, 'rb') as f:
+        head = f.read(HEAD_LIMIT)
+
+    if sha256 is None:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(4 * 1024 * 1024), b''):
+                h.update(chunk)
+        sha256 = h.hexdigest()
+
+    pe = PE(head)
+    if pe.is_pe:
+        file_type = f'PE{"32+" if pe.is_64 else "32"} {pe.machine} · {pe.subsystem}'
+    elif head[:2] == b'MZ':
+        file_type = 'DOS/MZ（非完整 PE）'
+    elif head[:8].startswith(b'#!') or head[:8].startswith(b'<'):
+        file_type = '脚本/文本'
+    else:
+        file_type = '未知二进制'
+
+    # overlay 是相对整个文件量的，这里只有头部，置零避免误报「捆绑载荷」
+    pe.overlay_size = 0
+
+    strings = collect_strings(head)
+    matches = []
+    if yara_rules:
+        try:
+            matches = yara_rules.match(data=head)
+        except Exception as exc:  # noqa: BLE001 - 规则错误不该拖垮分析
+            strings.setdefault('yaraError', str(exc))
+
+    tags, reasons, risk = analyse_behavior(pe, strings, matches)
+    verdict, tier, score = verdict_for(risk, matches)
+
+    report = {
+        'schema': 'c2h6o.analysis/v1',
+        'engine': 'static-1.0-partial',
+        'partial': True,
+        'note': (f'文件 {size / 1048576:.1f} MB，超过 {DEEP_LIMIT // 1048576} MB 的完整分析上限：'
+                 f'只解析前 {HEAD_LIMIT // 1048576} MB 并按 64 MB 步长抽样计算熵，结论仅供参考'),
+        'sha256': sha256,
+        'size': size,
+        'analyzedAt': datetime.now(timezone.utc).isoformat(),
+        'fileType': file_type,
+        'verdict': verdict,
+        'tier': tier,
+        'score': score,
+        'risk': round(risk, 1),
+        'reasons': reasons[:8],
+        'behavior': tags,
+        'fileEntropy': round(sampled_entropy(path, size), 2),
+        'entropySampled': True,
+        'strings': strings,
+        'yara': [
+            {'rule': m.rule, 'severity': str((m.meta or {}).get('severity', '')),
+             'tags': list(m.tags), 'meta': m.meta}
+            for m in matches
+        ],
+        'pe': None,
+    }
+    if pe.is_pe:
+        report['pe'] = {
+            'machine': pe.machine,
+            'subsystem': pe.subsystem,
+            'timestamp': (datetime.fromtimestamp(pe.timestamp, tz=timezone.utc).isoformat()
+                          if pe.timestamp else None),
+            'entrypoint': hex(pe.entrypoint) if pe.entrypoint else None,
+            'imageBase': hex(pe.image_base),
+            'signed': pe.has_signature,
+            'dotnet': pe.has_clr,
+            'resources': pe.resource_count,
+            'overlaySize': 0,
             'sections': [s.to_dict() for s in pe.sections[:16]],
             'imports': [{'dll': dll, 'count': len(fs), 'functions': fs[:24]}
                         for dll, fs in list(pe.imports.items())[:20]],

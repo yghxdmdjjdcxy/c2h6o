@@ -59,14 +59,14 @@ public sealed class Storage : IAsyncDisposable
 
     public sealed record SampleRow(
         string Sha256, string Status, string? Verdict, string? Tier, int? Score,
-        string? Source, DateTime FirstSeen, DateTime LastSeen, string? Report);
+        string? Source, DateTime FirstSeen, DateTime LastSeen, string? Report, long Size);
 
     public async Task<SampleRow?> LookupAsync(string sha)
     {
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select sha256, status, verdict, tier, score, source, first_seen, last_seen, report::text
+            select sha256, status, verdict, tier, score, source, first_seen, last_seen, report::text, size
             from samples where sha256 = $1
             """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sha });
@@ -83,7 +83,8 @@ public sealed class Storage : IAsyncDisposable
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.GetDateTime(6),
             reader.GetDateTime(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8));
+            reader.IsDBNull(8) ? null : reader.GetString(8),
+            reader.IsDBNull(9) ? 0L : reader.GetInt64(9));
     }
 
     /// <summary>Returns false when the hash is already known (idempotent submit).</summary>

@@ -19,7 +19,8 @@ builder.Services.AddSingleton<Billing>();
 
 builder.WebHost.ConfigureKestrel(o =>
 {
-    o.Limits.MaxRequestBodySize = (long)cfg.MaxSampleMb * 1024 * 1024;
+    // 网页端样本不限大小，靠流式落盘 + 磁盘水位兜底；/v1 的 24MB 配额仍由端点自己判
+    o.Limits.MaxRequestBodySize = null;
 });
 
 var app = builder.Build();
@@ -39,6 +40,7 @@ app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path;
     if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account")
+        || path.StartsWithSegments("/scan")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
         await next();
@@ -220,7 +222,7 @@ app.MapPost("/v1/samples", async (HttpRequest request, Storage db, Queue q, Clou
     else File.Move(tmp, finalPath);
 
     var inserted = await db.InsertPendingAsync(hex, total, "agent");
-    if (inserted) await q.EnqueueSampleAsync(hex);
+    if (inserted) await q.EnqueueSampleAsync(hex, total);
 
     return Results.Accepted($"/v1/samples/{hex}", new { sha256 = hex, size = total, queued = inserted });
 });

@@ -4,12 +4,19 @@ using System.Text.Json;
 namespace C2H6O.Cloud;
 
 /// <summary>
-/// 控制台的样本通道。跟 /v1/samples 的区别是鉴权：这里认登录会话，不认 API Key，
-/// 所以网页端不用把 Key 摆到前端。服务端边收边算哈希，命中云端库立刻回判定，
-/// 没见过的落盘入队，worker 分析完再回。
+/// 网页端的样本通道，跟 /v1/samples 的区别是不用 API Key：
+/// 登录用户走 Cookie 会话，没登录的匿名也能传，按 IP 限流。
+/// 服务端边收边算哈希、边落盘，不限文件大小（只受磁盘水位约束），
+/// 命中云端库立刻回判定，没见过的进优先队列，worker 分析完再回。
 /// </summary>
 public static class SampleApi
 {
+    /// <summary>低于这个剩余空间就不再收文件，避免把分析节点写满。</summary>
+    private const long MinFreeBytes = 5L * 1024 * 1024 * 1024;
+
+    /// <summary>超过这个大小只做头部解析 + 全量熵，避免 worker 把整个文件读进内存。</summary>
+    private const long DeepScanLimit = 64L * 1024 * 1024;
+
     private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();
     private static readonly object Gate = new();
 
@@ -39,42 +46,74 @@ public static class SampleApi
         return string.IsNullOrEmpty(sid) ? null : await acc.GetSessionAccountAsync(sid);
     }
 
+    private static string ClientIp(HttpContext ctx)
+    {
+        var real = ctx.Request.Headers["X-Real-IP"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(real)) return real.Trim();
+        var fwd = ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(fwd)) return fwd.Split(',')[0].Trim();
+        return ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+    }
+
+    private static long FreeBytes(string dir)
+    {
+        try
+        {
+            var full = Path.GetFullPath(dir);
+            var root = Path.GetPathRoot(full);
+            return string.IsNullOrEmpty(root) ? long.MaxValue : new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch
+        {
+            return long.MaxValue;
+        }
+    }
+
+    /// <summary>粗估还要等多久：排在前面的每个按 2.5 秒均摊，自身按每 64MB 4 秒折算。</summary>
+    private static int Eta(long ahead, long size)
+    {
+        var own = Math.Max(3.0, size / (double)DeepScanLimit * 4.0);
+        return (int)Math.Round(ahead * 2.5 + own);
+    }
+
     public static void MapSampleApi(this WebApplication app)
     {
-        // ---- 上传：原始字节直接进 body，边写盘边算 sha256 ----
-        app.MapPost("/account/scan", async (HttpRequest request, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx) =>
+        // ---- 上传：原始字节直接进 body，边写盘边算 sha256，不限大小 ----
+        async Task<IResult> Upload(HttpRequest request, Accounts acc, Storage db, Queue q, CloudConfig c, HttpContext ctx)
         {
             var who = await Session(acc, ctx);
-            if (who is null) return Results.Json(new { error = "请先登录" }, statusCode: 401);
-            if (!RateLimit("scan:" + who.Id, 40, TimeSpan.FromMinutes(10)))
+            var anonymous = who is null;
+
+            var limiterKey = anonymous ? "scan-ip:" + ClientIp(ctx) : "scan:" + who!.Id;
+            if (!RateLimit(limiterKey, anonymous ? 30 : 120, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "传得太频繁了，歇两分钟再来" }, statusCode: 429);
 
-            var tmp = Path.Combine(c.DataDir, "samples", $".ui-{Guid.NewGuid():N}");
-            var buf = new byte[81920];
+            if (FreeBytes(c.DataDir) < MinFreeBytes)
+                return Results.Json(new { error = "分析节点的磁盘快满了，等会儿再试" }, statusCode: 507);
+
+            var samplesDir = Path.Combine(c.DataDir, "samples");
+            Directory.CreateDirectory(samplesDir);
+            var tmp = Path.Combine(samplesDir, $".ui-{Guid.NewGuid():N}");
+            var buf = new byte[262144];
             long total = 0;
-            string hex;
+            var hex = "";
 
             try
             {
-                await using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                using var sha = SHA256.Create();
-                int read;
-                while ((read = await request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
+                await using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 262144, true))
+                using (var sha = SHA256.Create())
                 {
-                    total += read;
-                    if (total > (long)c.MaxSampleMb * 1024 * 1024)
+                    int read;
+                    while ((read = await request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
                     {
-                        await fs.DisposeAsync();
-                        TryDelete(tmp);
-                        return Results.Json(new { error = $"文件超过 {c.MaxSampleMb} MB" }, statusCode: 413);
+                        total += read;
+                        await fs.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
+                        sha.TransformBlock(buf, 0, read, null, 0);
                     }
 
-                    await fs.WriteAsync(buf.AsMemory(0, read), ctx.RequestAborted);
-                    sha.TransformBlock(buf, 0, read, null, 0);
+                    sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                    hex = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
                 }
-
-                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-                hex = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
             }
             catch
             {
@@ -88,7 +127,7 @@ public static class SampleApi
                 return Results.Json(new { error = "文件是空的" }, statusCode: 400);
             }
 
-            var dir = Path.Combine(c.DataDir, "samples", hex[..2]);
+            var dir = Path.Combine(samplesDir, hex[..2]);
             Directory.CreateDirectory(dir);
             var finalPath = Path.Combine(dir, hex + ".bin");
             if (File.Exists(finalPath)) TryDelete(tmp);
@@ -96,10 +135,17 @@ public static class SampleApi
 
             var row = await db.LookupAsync(hex);
             var queued = false;
+            long ahead = 0;
+
             if (row is null)
             {
-                queued = await db.InsertPendingAsync(hex, total, "console");
-                if (queued) await q.EnqueueSampleAsync(hex);
+                queued = await db.InsertPendingAsync(hex, total, anonymous ? "anon" : "console");
+                if (queued)
+                {
+                    await q.EnqueueSampleAsync(hex, total);
+                    ahead = await q.DepthAheadAsync(total);
+                }
+
                 row = await db.LookupAsync(hex);
             }
             else
@@ -118,18 +164,23 @@ public static class SampleApi
                 score = row?.Score,
                 source = row?.Source,
                 queued,
+                anonymous,
                 firstSeen = row?.FirstSeen,
+                queuedAhead = ahead,
+                etaSeconds = queued ? Eta(ahead, total) : 0,
+                deepScan = total <= DeepScanLimit,
                 summary = Summarize(row?.Report),
                 reportUrl = row?.Report is null ? null : $"/v1/analysis/{hex}",
             });
-        });
+        }
 
-        // ---- 轮询：worker 分析完这里就能拿到判定 ----
-        app.MapGet("/account/scan/{sha}", async (string sha, Accounts acc, Storage db, HttpContext ctx) =>
+        // 登录态下的老路径保留，行为完全一致
+        app.MapPost("/scan", Upload);
+        app.MapPost("/account/scan", Upload);
+
+        // ---- 轮询：worker 分析完这里就能拿到判定；哈希本身就是凭据，匿名可查 ----
+        async Task<IResult> Poll(string sha, Storage db)
         {
-            var who = await Session(acc, ctx);
-            if (who is null) return Results.Json(new { error = "请先登录" }, statusCode: 401);
-
             sha = (sha ?? "").Trim().ToLowerInvariant();
             if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
                 return Results.Json(new { error = "哈希格式不对" }, statusCode: 400);
@@ -141,6 +192,7 @@ public static class SampleApi
             {
                 ok = true,
                 sha256 = row.Sha256,
+                size = row.Size,
                 status = row.Status,
                 verdict = row.Verdict,
                 tier = row.Tier,
@@ -150,7 +202,10 @@ public static class SampleApi
                 summary = Summarize(row.Report),
                 reportUrl = row.Report is null ? null : $"/v1/analysis/{sha}",
             });
-        });
+        }
+
+        app.MapGet("/scan/{sha}", Poll);
+        app.MapGet("/account/scan/{sha}", Poll);
     }
 
     private static void TryDelete(string path)
@@ -193,7 +248,9 @@ public static class SampleApi
                 ? ep.GetDouble() : null;
 
             bool? signed = null;
+            bool? partial = null;
             int? sections = null, imports = null;
+            if (r.TryGetProperty("partial", out var pt)) partial = pt.ValueKind == JsonValueKind.True;
             if (r.TryGetProperty("pe", out var pe) && pe.ValueKind == JsonValueKind.Object)
             {
                 if (pe.TryGetProperty("signed", out var sg)) signed = sg.ValueKind == JsonValueKind.True;
@@ -205,7 +262,13 @@ public static class SampleApi
 
             return new
             {
-                fileType, engine, entropy, signed, sections, imports,
+                fileType,
+                engine,
+                entropy,
+                signed,
+                partial,
+                sections,
+                imports,
                 yaraHits = yara,
                 reasons = reasons.ToArray(),
                 behavior = behavior.ToArray(),

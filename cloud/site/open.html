@@ -192,6 +192,17 @@ pre .s{color:#8fce9a}
   .orow{display:grid;grid-template-columns:1.5fr .8fr .8fr .6fr auto;gap:10px;align-items:center;font-size:12.5px;padding:9px 11px;border:1px solid var(--line);border-radius:10px}
   .orow code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#31507a}
   .orow .num{text-align:right;font-variant-numeric:tabular-nums}
+/* 未登录：只放行样本检测与文档 */
+  #btn-signin{display:none}
+  body.guest #btn-logout{display:none}
+  body.guest #btn-signin{display:block;margin-top:8px}
+  body.guest .side nav button[data-tab]:not([data-tab="scan"]):not([data-tab="docs"]){display:none}
+  #guest-tip{display:none;align-items:center;gap:14px;padding:13px 15px;margin-bottom:16px;
+    background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;font-size:12.6px;color:#2b4a80;line-height:1.65}
+  body.guest #guest-tip{display:flex}
+  #guest-tip .sp{flex:1}
+  #guest-tip button{flex:none;border:1px solid #2b6bd6;background:#2b6bd6;color:#fff;border-radius:7px;
+    padding:6px 13px;font-size:12px;cursor:pointer;white-space:nowrap}
 </style>
 </head><body>
 
@@ -288,6 +299,7 @@ pre .s{color:#8fce9a}
       <div class="e" id="s-email">—</div>
       <div class="q" id="s-quota">本月 0 / 20,000</div>
       <button id="btn-logout">退出登录</button>
+      <button id="btn-signin">登录 / 注册</button>
     </div>
   </aside>
 
@@ -333,10 +345,16 @@ pre .s{color:#8fce9a}
         <button class="btn ghost" id="btn-scan-pick">选择文件</button>
       </div>
 
+      <div id="guest-tip">
+        <span>没登录也能检测，单次上传不限大小。登录后额度更高，还能保存检测记录、申请 API Key。</span>
+        <span class="sp"></span>
+        <button id="btn-signin2">登录 / 注册</button>
+      </div>
+
       <div class="drop" id="drop-zone">
         <div class="drop-ico">⇪</div>
         <div class="drop-t">把文件拖到这里</div>
-        <div class="drop-s">单个文件不超过 24 MB · PE、脚本、压缩包都行</div>
+        <div class="drop-s">不限大小 · 64 MB 以内做完整分析，更大的只扫头部 + 抽样熵 · 小文件优先出队</div>
         <input type="file" id="file-input" hidden>
       </div>
 
@@ -347,6 +365,7 @@ pre .s{color:#8fce9a}
             <span id="scan-pct" style="flex:none">0%</span>
           </div>
           <div class="pbar"><i id="scan-bar" style="width:0%"></i></div>
+          <div id="scan-eta" style="font-size:12px;color:var(--dim);margin-top:9px;line-height:1.6"></div>
         </div>
       </div>
 
@@ -670,13 +689,16 @@ pre .s{color:#8fce9a}
     });
   }
 
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec <= 0) return '计算中';
+    if (sec < 1) return '不到 1 秒';
+    if (sec < 60) return Math.round(sec) + ' 秒';
+    if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
+    return (sec / 3600).toFixed(1) + ' 小时';
+  }
+
   function uploadFile(file) {
     if (scanning) return;
-    var max = 24 * 1024 * 1024;
-    if (file.size > max) {
-      $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">文件超过 24 MB，换个小的</div></div></div>';
-      return;
-    }
 
     scanning = true;
     $('scan-result').innerHTML = '';
@@ -684,15 +706,29 @@ pre .s{color:#8fce9a}
     $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size);
     $('scan-pct').textContent = '0%';
     $('scan-bar').style.width = '0%';
+    $('scan-eta').textContent = file.size > 64 * 1024 * 1024
+      ? '超过 64 MB：云端只解析头部并按 64 MB 步长抽样算熵，结论会标注「部分扫描」'
+      : '';
 
+    var t0 = Date.now();
     var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/account/scan');
+    xhr.open('POST', '/scan');
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = function (e) {
       if (!e.lengthComputable) return;
       var p = Math.round(e.loaded / e.total * 100);
       $('scan-pct').textContent = p + '%';
       $('scan-bar').style.width = p + '%';
+      var sec = (Date.now() - t0) / 1000;
+      if (e.loaded >= e.total) {
+        $('scan-eta').textContent = '上传完成，正在查库 / 排队分析…';
+        return;
+      }
+      if (sec > 0.6 && e.loaded > 0) {
+        var speed = e.loaded / sec;
+        $('scan-eta').textContent = '已传 ' + fmtSize(e.loaded) + ' / ' + fmtSize(e.total)
+          + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((e.total - e.loaded) / speed);
+      }
     };
     xhr.onload = function () {
       scanning = false;
@@ -708,7 +744,7 @@ pre .s{color:#8fce9a}
       $('scan-bar').style.width = '100%';
       setTimeout(function () { $('scan-progress').style.display = 'none'; }, 500);
       renderScan(file.name, j);
-      if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0);
+      if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0, j);
     };
     xhr.onerror = function () {
       scanning = false;
@@ -718,17 +754,30 @@ pre .s{color:#8fce9a}
     xhr.send(file);
   }
 
-  function pollScan(sha, name, tick) {
-    if (tick > 40) return;
+  function pollScan(sha, name, tick, first) {
+    if (tick > 150) return;
+    var wait = tick === 0 && first && first.etaSeconds
+      ? Math.min(8000, Math.max(1200, first.etaSeconds * 220))
+      : 2500;
     setTimeout(function () {
-      api('/account/scan/' + sha).then(function (j) {
+      api('/scan/' + sha).then(function (j) {
         if (!j.verdict || j.status === 'queued' || j.status === 'pending') {
-          pollScan(sha, name, tick + 1);
+          $('scan-progress').style.display = 'block';
+          $('scan-pct').textContent = '分析中';
+          $('scan-bar').style.width = '100%';
+          if (tick === 0 && first && first.queuedAhead > 0) {
+            $('scan-eta').textContent = '队列里还有 ' + first.queuedAhead
+              + ' 个更小的样本先跑，预计 ' + fmtDur(first.etaSeconds) + ' 出结果';
+          } else {
+            $('scan-eta').textContent = 'worker 正在分析，已等 ' + Math.round((tick + 1) * 2.5) + ' 秒';
+          }
+          pollScan(sha, name, tick + 1, first);
           return;
         }
+        $('scan-progress').style.display = 'none';
         renderScan(name, j);
       }).catch(function () { });
-    }, 3000);
+    }, wait);
   }
 
   function renderScan(name, j) {
@@ -744,6 +793,7 @@ pre .s{color:#8fce9a}
     if (j.tier) rows.push(['分级', j.tier]);
     if (s.fileType) rows.push(['文件类型', s.fileType]);
     if (s.engine) rows.push(['分析引擎', s.engine]);
+    if (s.partial) rows.push(['扫描范围', '仅头部 + 抽样熵（部分扫描）']);
     if (s.entropy != null) rows.push(['熵', Number(s.entropy).toFixed(2)]);
     if (s.signed != null) rows.push(['数字签名', s.signed ? '已签名' : '未签名']);
     if (s.sections != null) rows.push(['PE 节区', s.sections]);
@@ -1065,10 +1115,30 @@ pre .s{color:#8fce9a}
         go(tab);
       });
     }).catch(function () {
-      $('auth').style.display = '';
-      $('app').className = '';
-      authTab('login');
+      guestMode();
     });
+  }
+
+  function openAuth() {
+    document.body.classList.remove('guest');
+    $('app').className = '';
+    $('auth').style.display = '';
+    authTab('login');
+  }
+
+  // 不登录也能用样本检测：直接进控制台，侧栏只留检测与文档
+  function guestMode() {
+    state.me = null;
+    document.body.classList.add('guest');
+    $('auth').style.display = 'none';
+    $('app').className = 'on';
+    $('s-email').textContent = '未登录';
+    $('s-quota').textContent = '登录后可查看用量';
+    $('btn-signin').onclick = openAuth;
+    $('btn-signin2').onclick = openAuth;
+    var tab = (location.hash || '#scan').slice(1);
+    if (tab !== 'scan' && tab !== 'docs') tab = 'scan';
+    go(tab);
   }
 
   var q = new URLSearchParams(location.search);

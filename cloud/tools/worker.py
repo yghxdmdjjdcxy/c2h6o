@@ -20,6 +20,7 @@ REDIS_URL = os.environ.get("C2H6O_REDIS", "redis://127.0.0.1:6379/0")
 DATA = os.environ.get("C2H6O_DATA", "/data")
 RULES = os.environ.get("C2H6O_RULES", "/data/rules")
 QUEUE = "c2h6o:samples"
+QUEUE_PRI = "c2h6o:samples:pri"   # ZSET，score=字节数，越小越先出
 
 
 def load_rules():
@@ -80,18 +81,26 @@ def main():
                 stamp = os.path.getmtime(RULES)
                 print("rules reloaded", flush=True)
 
-            item = r.brpop([QUEUE], timeout=5)
-            if not item:
-                continue
+            # 优先队列取最小的那个；空了再看一眼旧 List，兼容升级前积压的条目
+            item = r.bzpopmin([QUEUE_PRI], timeout=3)
+            if item:
+                sha = item[1].decode()
+            else:
+                old = r.brpop([QUEUE], timeout=1)
+                if not old:
+                    continue
+                sha = old[1].decode()
 
-            sha = item[1].decode()
+            started = time.time()
             path = sample_path(sha)
             if not os.path.exists(path):
                 report = {"error": "sample file missing", "sha256": sha}
             else:
                 report = analyze(path, sha256=sha, yara_rules=rules)
             store(cur, sha, report)
-            print(f"analysed {sha} verdict={report.get('verdict')} risk={report.get('risk')}", flush=True)
+            took = time.time() - started
+            print(f"analysed {sha} verdict={report.get('verdict')} risk={report.get('risk')} "
+                  f"{'partial' if report.get('partial') else 'full'} {took:.1f}s", flush=True)
         except (redis.exceptions.RedisError, psycopg.Error, OSError) as exc:
             print(f"connection issue: {exc}", file=sys.stderr, flush=True)
             time.sleep(2)
