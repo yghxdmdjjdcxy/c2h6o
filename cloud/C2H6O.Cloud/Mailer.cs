@@ -1,5 +1,7 @@
 using System.Net;
-using System.Net.Mail;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using MimeKit;
 
 namespace C2H6O.Cloud;
 
@@ -10,6 +12,10 @@ public interface IMailer
     Task SendAsync(string to, string subject, string html, string text);
 }
 
+/// <summary>
+/// 用 MailKit 而不是 System.Net.Mail：后者不支持 465 端口的隐式 TLS，
+/// 而绝大多数国内/自建邮箱（包括 DNShe）只开 465。
+/// </summary>
 public sealed class SmtpMailer : IMailer
 {
     private readonly CloudConfig _cfg;
@@ -31,30 +37,31 @@ public sealed class SmtpMailer : IMailer
             return;
         }
 
-        using var msg = new MailMessage
-        {
-            From = new MailAddress(_cfg.SmtpFrom, "C2H6O"),
-            Subject = subject,
-            SubjectEncoding = System.Text.Encoding.UTF8,
-            Body = html,
-            BodyEncoding = System.Text.Encoding.UTF8,
-            IsBodyHtml = true,
-            BodyTransferEncoding = System.Net.Mime.TransferEncoding.Base64,
-        };
-        msg.To.Add(to);
-        // 纯文本兜底，别让只收文本的客户端看到一片空白
-        msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(text, System.Text.Encoding.UTF8, "text/plain"));
+        var from = MailboxAddress.Parse(_cfg.SmtpFrom);
+        from.Name = "C2H6O";
 
-        using var client = new SmtpClient(_cfg.SmtpHost, _cfg.SmtpPort)
+        var msg = new MimeMessage();
+        msg.From.Add(from);
+        msg.To.Add(MailboxAddress.Parse(to));
+        msg.Subject = subject;
+        msg.Body = new BodyBuilder { HtmlBody = html, TextBody = text }.ToMessageBody();
+
+        var opt = _cfg.SmtpPort switch
         {
-            EnableSsl = _cfg.SmtpSsl,
-            Timeout = 20_000,
+            465 => SecureSocketOptions.SslOnConnect,
+            587 => SecureSocketOptions.StartTls,
+            _ => SecureSocketOptions.Auto,
         };
+
+        using var client = new SmtpClient { Timeout = 20_000 };
+        await client.ConnectAsync(_cfg.SmtpHost, _cfg.SmtpPort, opt);
 
         if (!string.IsNullOrWhiteSpace(_cfg.SmtpUser))
-            client.Credentials = new NetworkCredential(_cfg.SmtpUser, _cfg.SmtpPass);
+            await client.AuthenticateAsync(_cfg.SmtpUser, _cfg.SmtpPass);
 
-        await client.SendMailAsync(msg);
+        await client.SendAsync(msg);
+        await client.DisconnectAsync(true);
+
         _log.LogInformation("验证邮件已发往 {To}", to);
     }
 }
