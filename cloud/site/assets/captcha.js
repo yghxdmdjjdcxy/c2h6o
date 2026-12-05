@@ -279,7 +279,7 @@
       /* ---- files ---- */
       function renderFiles(j) {
         grid.innerHTML = '';
-        j.items.forEach(function (it) {
+        (j.items || []).forEach(function (it) {
           var c = cellFor(it);
           c.appendChild(el('span', 'cap-ico', FILE_ICON[it.kind] || '▢'));
           c.appendChild(el('span', 'cap-name', it.name));
@@ -306,7 +306,7 @@
       function renderProcs(j) {
         var base = (j.baseline || '').split('·').map(function (s) { return s.trim(); });
         grid.innerHTML = '';
-        j.items.forEach(function (it) {
+        (j.items || []).forEach(function (it) {
           var c = cellFor(it);
           c.appendChild(el('span', 'cap-ico', '▣'));
           c.appendChild(el('span', 'cap-name', it.name));
@@ -333,7 +333,7 @@
       function renderDomains(j) {
         grid.className = 'cap-grid two';
         grid.innerHTML = '';
-        j.items.forEach(function (it) {
+        (j.items || []).forEach(function (it) {
           var c = cellFor(it, '', true);
           c.appendChild(el('span', 'cap-ico', '⌘'));
           c.appendChild(el('span', 'cap-name', it.name));
@@ -434,7 +434,7 @@
         replay.onclick = function () {
           if (playing || busy || dead) return;
           picked = [];
-          seqCells.forEach(function (c) { c.classList.remove('ok'); });
+          (seqCells || []).forEach(function (c) { c.classList.remove('ok'); });
           count.textContent = '0 / ' + need;
           play();
         };

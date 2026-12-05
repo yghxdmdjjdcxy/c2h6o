@@ -395,7 +395,7 @@ pre .s{color:#8fce9a}
   </main>
 </div>
 
-<script src="/assets/captcha.js"></script>
+<script src="/assets/captcha.js?v=7"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -643,8 +643,9 @@ pre .s{color:#8fce9a}
     state.logsOffset = 0;
     return api('/account/logs?limit=50&offset=0').then(function (j) {
       state.logsTotal = j.total;
-      state.logsOffset = j.logs.length;
-      $('log-table').innerHTML = j.logs.length ? logTable(j.logs) : '<div class="empty">还没有调用记录</div>';
+      var rows = j.logs || [];
+      state.logsOffset = rows.length;
+      $('log-table').innerHTML = rows.length ? logTable(rows) : '<div class="empty">还没有调用记录</div>';
       $('btn-logs-more').style.display = state.logsOffset >= state.logsTotal ? 'none' : '';
     }).catch(function () { });
   }
@@ -653,14 +654,14 @@ pre .s{color:#8fce9a}
     api('/account/logs?limit=50&offset=' + state.logsOffset).then(function (j) {
       var tb = $('log-table').querySelector('table');
       if (!tb) return;
-      j.logs.forEach(function (l) {
+      (j.logs || []).forEach(function (l) {
         var cls = l.status < 300 ? 'ok' : (l.status < 500 ? 'warn' : 'bad');
         tb.insertAdjacentHTML('beforeend',
           '<tr><td class="mono">' + fmt(l.ts) + '</td><td class="mono">' + esc(l.endpoint) + '</td>' +
           '<td><span class="tag ' + cls + '">' + l.status + '</span></td>' +
           '<td class="mono" style="color:var(--dim)">' + (l.key ? esc(l.key) + '…' : '—') + '</td></tr>');
       });
-      state.logsOffset += j.logs.length;
+      state.logsOffset += (j.logs || []).length;
       $('btn-logs-more').style.display = state.logsOffset >= state.logsTotal ? 'none' : '';
     }).catch(function (e) { alert(e.message); });
   };
