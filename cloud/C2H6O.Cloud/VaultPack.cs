@@ -21,8 +21,6 @@ public static class VaultPack
     public const int MaxItems = 200;
     private const int MaxShots = 6;
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(40) };
-
     public static async Task<List<Item>> LoadAsync(NpgsqlDataSource ds, string level, int limit)
     {
         await using var cmd = ds.CreateCommand(
@@ -60,9 +58,19 @@ public static class VaultPack
         return list;
     }
 
-    /// <summary>拿样本本体：本地盘优先，缺了再回源。返回 (字节, 来源标签)。</summary>
-    public static async Task<(byte[]? Data, string From)> FetchAsync(string sha, string dataDir)
+    /// <summary>拿样本本体：云盘优先，云盘没有或没配再回本地盘。返回 (字节, 来源标签)。</summary>
+    public static async Task<(byte[]? Data, string From)> FetchAsync(string sha, string dataDir, string? level = null)
     {
+        if (Cloudrive.Enabled)
+        {
+            var levels = level is { Length: > 0 } ? new[] { level } : new[] { "malicious", "suspicious", "clean" };
+            foreach (var lv in levels)
+            {
+                var got = await Cloudrive.GetFileAsync(Cloudrive.PathOf(lv, sha));
+                if (got is { Length: > 0 }) return (got, "cloudrive");
+            }
+        }
+
         if (sha.Length >= 3)
         {
             var local = Path.Combine(dataDir, "samples", sha[..2], sha + ".bin");
@@ -73,24 +81,7 @@ public static class VaultPack
             }
         }
 
-        var raw = Environment.GetEnvironmentVariable("C2H6O_CDRIVE_URL");
-        if (string.IsNullOrWhiteSpace(raw)) return (null, "missing");
-
-        var token = Environment.GetEnvironmentVariable("C2H6O_CDRIVE_TOKEN");
-        var url = raw.TrimEnd('/') + "/" + sha + ".bin";
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            if (!string.IsNullOrWhiteSpace(token))
-                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
-            if (!resp.IsSuccessStatusCode) return (null, "cdn-" + (int)resp.StatusCode);
-            return (await resp.Content.ReadAsByteArrayAsync(), "cloudrive");
-        }
-        catch (Exception)
-        {
-            return (null, "cdn-error");
-        }
+        return (null, "missing");
     }
 
     /// <summary>文件夹名：sha + 原文件名，去掉 Windows 不允许的字符，防止解压时出问题。</summary>

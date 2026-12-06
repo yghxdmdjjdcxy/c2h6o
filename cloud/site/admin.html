@@ -488,6 +488,7 @@
           </div>
           <input id="q-vault" placeholder="SHA 前缀或文件名，回车" style="width:210px">
           <button class="pri" id="vault-pack" type="button">打包下载</button>
+          <button class="ghost" id="vault-cd" type="button">同步云盘</button>
           <button class="ghost" id="vault-sync" type="button">同步索引</button>
         </div>
         <div id="tb-vault"></div>
@@ -1554,6 +1555,11 @@
     api('/admin/api/vault?level=' + vaultLevel + '&limit=120&q=' + encodeURIComponent(q)).then(function (j) {
       $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，可打包下载。' +
         (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '');
+      api('/admin/api/vault/cloudrive').then(function (c) {
+        if (!c.enabled) return;
+        $('vault-hint').textContent += ' · 云盘 ' + c.mirrored + '/' + c.total +
+          ' 已镜像（' + bytes(c.bytes) + '）' + (c.pending ? '，待同步 ' + c.pending : '');
+      }).catch(function () {});
       if (!j.items.length) { $('tb-vault').innerHTML = '<div class="empty">这一档还没有样本</div>'; return; }
       var h = '<table><thead><tr><th>文件</th><th>判定</th><th style="width:130px">分数</th>' +
         '<th class="num">大小</th><th>首见</th><th>最近</th><th>存储</th></tr></thead><tbody>';
@@ -1572,6 +1578,18 @@
   }
 
   $('q-vault').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadVault(); });
+  $('vault-cd').onclick = function () {
+    var b = this;
+    b.disabled = true;
+    b.textContent = '同步中…';
+    api('/admin/api/vault/cloudrive/sync', { method: 'POST' }).then(function (j) {
+      $('vault-hint').textContent = '云盘本轮：成功 ' + j.ok + '，失败 ' + j.fail + '，本地缺文件 ' + j.skip;
+      loadVault();
+    }).catch(function (e) {
+      $('vault-hint').textContent = '云盘同步失败：' + e.message;
+    }).then(function () { b.disabled = false; b.textContent = '同步云盘'; });
+  };
+
   $('vault-pack').onclick = function () {
     var b = this;
     var lv = vaultLevel || 'malicious';

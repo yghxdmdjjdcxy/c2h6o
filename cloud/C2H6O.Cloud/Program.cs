@@ -38,6 +38,9 @@ await billing.EnsureSchemaAsync();
 var adminApi = app.Services.GetRequiredService<AdminApi>();
 await adminApi.EnsureSchemaAsync();
 
+// 样本按危险等级镜像进自建云盘（Cloudreve）；没配就自动跳过
+Cloudrive.StartMirror(storage.Ds, cfg.DataDir);
+
 // 鉴权：/healthz、/account/*、/captcha/*、/download/* 放行，其余 /v1 要令牌。
 // 令牌分两类：内置令牌（客户端随程序走，全权限）+ 用户在开放平台申请的 API Key（带月配额）。
 app.Use(async (ctx, next) =>

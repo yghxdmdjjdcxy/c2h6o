@@ -615,6 +615,28 @@ public sealed class AdminApi
             return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
         });
 
+        // 云盘（Cloudreve）镜像状态：多少样本已经进云盘、还有多少在排队
+        app.MapGet("/admin/api/vault/cloudrive", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            return Results.Json(await Cloudrive.StatusAsync(self._ds));
+        });
+
+        // 手动催一次镜像，不等后台那 90 秒一轮
+        app.MapPost("/admin/api/vault/cloudrive/sync", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (!Cloudrive.Enabled)
+                return Results.Json(new { error = "云盘未配置，检查 C2H6O_CDRIVE_URL / USER / PASS" }, statusCode: 400);
+
+            var (ok, fail, skip) = await Cloudrive.MirrorOnceAsync(self._ds, self._dataDir, 8);
+            await self.AuditAsync(me.Id, "vault-cloudrive-sync", $"ok={ok} fail={fail} skip={skip}",
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok, fail, skip });
+        });
+
         // 打包下载：一个样本一个文件夹，里面是本体 + sha256.txt + 带运行截图的 report.html
         app.MapGet("/admin/api/vault/pack", async (string? level, int? limit, HttpContext ctx) =>
         {
@@ -664,7 +686,7 @@ public sealed class AdminApi
                 foreach (var it in items)
                 {
                     var folder = VaultPack.FolderName(it);
-                    var (data, from) = await VaultPack.FetchAsync(it.Sha, self._dataDir);
+                    var (data, from) = await VaultPack.FetchAsync(it.Sha, self._dataDir, it.Verdict);
 
                     VaultPack.AddText(zip, folder + "/sha256.txt", VaultPack.BuildShaTxt(it, from));
                     var shots = Path.Combine(self._dataDir, "sandbox", "shots", it.Sha);
