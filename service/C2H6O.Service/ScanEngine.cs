@@ -549,6 +549,13 @@ uwIDAQAB
         }
     }
 
+    /// <summary>病毒库落盘后调用：丢掉缓存，下一次判定重新读盘。</summary>
+    public static void ReloadSignatures()
+    {
+        lock (PackGate) { _pack = null; }
+        DriverClient.Log("signature pack reload requested");
+    }
+
     private static SignaturePack GetPack()
     {
         if (_pack != null) return _pack;
@@ -582,6 +589,8 @@ uwIDAQAB
                     verified = rsa.VerifyData(normalized, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                     if (verified) data = normalized;
                 }
+                if (!verified && DefsUpdater.VerifyDetached(data, signature))
+                    verified = true;
                 if (!verified)
                 {
                     DriverClient.Log($"signature pack rejected (bad signature): {json}");

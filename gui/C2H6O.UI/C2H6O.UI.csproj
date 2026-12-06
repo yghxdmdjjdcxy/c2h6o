@@ -9,7 +9,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>C2H6O.UI</AssemblyName>
     <RootNamespace>C2H6O.UI</RootNamespace>
-    <Version>0.5.5</Version>
+    <Version>0.5.6</Version>
     <!-- 装了 .NET 9/10 也能跑，缺 8.x 时安装器会补一份桌面运行时 -->
     <RollForward>LatestMajor</RollForward>
   </PropertyGroup>

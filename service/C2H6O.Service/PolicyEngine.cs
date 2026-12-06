@@ -1056,6 +1056,7 @@ public sealed class PolicyEngine : IDisposable
             DefenderAvailable = ScanEngine.DefenderAvailable,
             FallbackEngineActive = true,
             SignatureVersion = ScanEngine.SignatureVersion,
+            Defs = DefsUpdater.Status(),
             DefenderStatus = ScanEngine.DefenderStatus,
             PromptTimeoutSeconds = cfg.PromptTimeoutSeconds,
             SandboxBox = cfg.SandboxBox,
@@ -1136,6 +1137,15 @@ public sealed class PolicyEngine : IDisposable
                         return new PipeResponse { Ok = false, Error = "path is outside the allowed scan roots" };
                     ScanPath(req.Path);
                     return new PipeResponse { Message = "scan started: " + req.Path };
+                case "defs_status":
+                    return new PipeResponse { Message = DefsUpdater.Status().Message, State = GetState() };
+                case "defs_check":
+                    return new PipeResponse { Message = DefsUpdater.Check().Message, State = GetState() };
+                case "defs_install":
+                    var installed = DefsUpdater.Install();
+                    return new PipeResponse { Ok = installed.State == "installed",
+                        Error = installed.State == "installed" ? null : installed.Message,
+                        Message = installed.Message, State = GetState() };
                 case "scan_defaults":
                     ScanDefaults();
                     return new PipeResponse { Message = "default scan started" };

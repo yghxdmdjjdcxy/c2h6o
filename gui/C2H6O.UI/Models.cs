@@ -98,6 +98,23 @@ public sealed class ProtectionDto
     public List<CapabilityDto> Items { get; set; } = new();
 }
 
+public sealed class DefsDto
+{
+    public string Version { get; set; } = "";
+    public string Generated { get; set; } = "";
+    public int Hashes { get; set; }
+    public int Patterns { get; set; }
+    public int Rules { get; set; }
+    public string InstalledAt { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string State { get; set; } = "idle";
+    public string Message { get; set; } = "";
+    public bool UpdateAvailable { get; set; }
+    public string LatestVersion { get; set; } = "";
+    public long LatestSize { get; set; }
+    public string LastCheck { get; set; } = "";
+}
+
 public sealed class StateDto
 {
     public string Mode { get; set; } = "audit";
@@ -126,6 +143,7 @@ public sealed class StateDto
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
     public ProtectionDto Protection { get; set; } = new();
+    public DefsDto Defs { get; set; } = new();
     public string Version { get; set; } = "";
 }
 

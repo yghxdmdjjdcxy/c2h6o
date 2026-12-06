@@ -161,7 +161,8 @@ public sealed class StateDto
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
     public ProtectionDto Protection { get; set; } = new();
-    public string Version { get; set; } = "0.5.5";
+    public DefsDto Defs { get; set; } = new();
+    public string Version { get; set; } = "0.5.6";
 }
 
 public sealed class PipeRequest

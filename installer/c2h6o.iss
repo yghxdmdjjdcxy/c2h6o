@@ -12,7 +12,7 @@
 ; 产品改为纯用户态（检测 / 隔离 / 回滚 / 沙箱）。driver\ 源码保留，将来签得动再接回。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.5.5"
+#define MyAppVersion "0.5.6"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -94,7 +94,7 @@ end;
 { ---- 安装包自校验：跑起来先对服务器上的 SHA，对不上就停 ----
   拿到的是被改过的包（镜像缓存、二次打包、U 盘里被替换），再往下装就是把
   别人的代码装进 Program Files。校验清单是纯文本，一行一个文件：
-  C2H6O-Setup-0.5.5.exe <sha256> }
+  C2H6O-Setup-0.5.6.exe <sha256> }
 
 const
   VerifyUrl = 'https://c2h6o-antivirus.ccwu.cc/verify.txt';

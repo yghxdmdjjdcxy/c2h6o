@@ -202,6 +202,7 @@ public partial class MainWindow : Window
 
         ApplyScan(s.Scan);
         ApplyModels(s);
+        ApplyDefs(s);
         SyncToggles(s);
 
         if (!_promptOpen)
@@ -289,6 +290,64 @@ public partial class MainWindow : Window
             : $"YARA 子集 · {s.RuleVersion} · 命中即计入扫描结论";
         if (RollbackCaption != null && !string.IsNullOrWhiteSpace(s.RollbackStatus))
             RollbackCaption.Text = s.RollbackStatus;
+    }
+
+    private void ApplyDefs(StateDto s)
+    {
+        var d = s.Defs ?? new DefsDto();
+        if (DefsVersionText == null) return;
+        string ver = string.IsNullOrWhiteSpace(d.Version) ? "未安装" : d.Version;
+        DefsVersionText.Text = $"{ver} · {d.Hashes} 个哈希 / {d.Patterns} 条特征 / {d.Rules} 条规则";
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(d.Message)) parts.Add(d.Message);
+        if (!string.IsNullOrWhiteSpace(d.InstalledAt)) parts.Add("安装于 " + d.InstalledAt);
+        if (d.UpdateAvailable) parts.Add("服务器上有 " + d.LatestVersion);
+        if (!string.IsNullOrWhiteSpace(d.LastCheck)) parts.Add("上次检查 " + d.LastCheck);
+        DefsCaption.Text = parts.Count == 0 ? "尚未检查更新" : string.Join(" · ", parts);
+        if (DefsInstallBtn != null) DefsInstallBtn.IsEnabled = !_defsBusy;
+        if (DefsCheckBtn != null) DefsCheckBtn.IsEnabled = !_defsBusy;
+    }
+
+    private bool _defsBusy;
+
+    private async void DefsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _defsBusy = true;
+        if (DefsCaption != null) DefsCaption.Text = "正在向服务器核对版本…";
+        if (DefsCheckBtn != null) DefsCheckBtn.IsEnabled = false;
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_check" });
+            if (resp?.State != null) ApplyState(resp.State);
+            if (resp?.Ok == false)
+                MessageBox.Show(this, resp.Error ?? "检查失败", "病毒库", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _defsBusy = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async void DefsInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "下载并安装最新病毒库？安装过程会替换本机特征库，扫描服务不停。",
+                "病毒库更新", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _defsBusy = true;
+        if (DefsCaption != null) DefsCaption.Text = "下载中，完成后会自动热加载…";
+        if (DefsInstallBtn != null) DefsInstallBtn.IsEnabled = false;
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_install" });
+            if (resp?.State != null) ApplyState(resp.State);
+            if (resp?.Ok == false)
+                MessageBox.Show(this, resp.Error ?? resp.Message ?? "更新失败", "病毒库", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _defsBusy = false;
+            await RefreshAsync();
+        }
     }
 
     private void SyncToggles(StateDto s)
