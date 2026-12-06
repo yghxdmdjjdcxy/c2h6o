@@ -472,3 +472,24 @@ location ~ ^/dl/([0-9]+\.[0-9]+\.[0-9]+/.+)$ {
    ```
 
 注意：`/dl/C2H6O-Online-<ver>.exe` 这类根目录文件仍然 internal（验证码通道），不要为了“能下”把整个 `/dl/` 放公开。
+
+## 0.5.4：控制台「联系不上策略服务」的根因与修法（2026-12-06）
+
+现象：安装完成后控制台右上角红「服务离线」，主区「联系不上策略服务」，`sc query C2H6OAgent` 却是 Running，service.log 里每隔 6 秒一条 `control pipe client connected (wN)`，但整份日志里 **一条 `pipe request cmd=` 都没有**。
+
+根因是管道两端的打开方式不一致：
+
+- 服务端 `NamedPipeServerStreamAcl.Create(..., PipeOptions.Asynchronous, 0, 0, ...)` —— 重叠句柄 + 0 字节缓冲；
+- 客户端 `CreateFileW(..., flags: 0)` + `FileStream(isAsync: false)` —— 同步句柄。
+
+同步客户端往异步服务端写请求时，`WriteFile` 会把数据压在缓冲里不投递，服务端 `ReadLineAsync` 等满 8 秒超时都收不到一行，回 `pipe client timed out waiting for a request line`；控制台每 5 秒重连一次，次次如此。另外服务端 `StreamWriter(Encoding.UTF8)` 回包会先写 3 字节 BOM，客户端 `JsonSerializer` 就算收到也会解析失败。
+
+本机最小复现（同一台机器、两个进程）：同步客户端 6 秒收不到任何东西，异步客户端 0 毫秒送达。
+
+修法：
+
+1. 客户端改 `NamedPipeClientStream(..., PipeOptions.Asynchronous)` + `ConnectAsync(1.5s)`，收发全走 `ReadAsync/WriteAsync`；
+2. 服务端缓冲从 `0/0` 改 `64KB/64KB`，handler 不再用 `StreamReader/StreamWriter`，改成裸字节读到 `\n` + `JsonSerializer.SerializeToUtf8Bytes` 回包（无 BOM）；
+3. 两端都支持 `C2H6O_PIPE_NAME` 环境变量，便于起 dev 实例做并行验证。
+
+验证（dev 实例 + 新控制台）：`pipe request cmd=get_state` 稳定 1 次/秒，每次 `done in 0ms`，界面从「服务离线」变为在线。
