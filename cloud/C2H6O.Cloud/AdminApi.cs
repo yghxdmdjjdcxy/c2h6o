@@ -615,6 +615,82 @@ public sealed class AdminApi
             return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
         });
 
+        // 打包下载：一个样本一个文件夹，里面是本体 + sha256.txt + 带运行截图的 report.html
+        app.MapGet("/admin/api/vault/pack", async (string? level, int? limit, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var lv = string.IsNullOrWhiteSpace(level) ? "malicious" : level.Trim().ToLowerInvariant();
+            if (lv is not ("malicious" or "suspicious" or "clean" or "all"))
+                return Results.Json(new { error = "level 只能是 malicious / suspicious / clean / all" }, statusCode: 400);
+
+            var items = await VaultPack.LoadAsync(self._ds, lv, limit ?? 60);
+            if (items.Count == 0)
+                return Results.Json(new { error = "这个等级下还没有可打包的样本" }, statusCode: 404);
+
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
+            // ZipArchive 是同步写的，这个响应里单独放开，别去动全局开关
+            var bodyCtrl = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>();
+            if (bodyCtrl is not null) bodyCtrl.AllowSynchronousIO = true;
+
+            ctx.Response.ContentType = "application/zip";
+            ctx.Response.Headers["Content-Disposition"] =
+                $"attachment; filename=\"c2h6o-vault-{lv}-{stamp}.zip\"";
+            ctx.Response.Headers["Cache-Control"] = "no-store";
+
+            var packed = 0;
+            var missing = 0;
+            var manifest = new System.Text.StringBuilder();
+            manifest.AppendLine("C2H6O 云病毒库导出包");
+            manifest.AppendLine("等级      : " + lv);
+            manifest.AppendLine("导出时间  : " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            manifest.AppendLine("样本数量  : " + items.Count);
+            manifest.AppendLine();
+            manifest.AppendLine("目录结构：");
+            manifest.AppendLine("  <sha>_<文件名>/            一个样本一个文件夹");
+            manifest.AppendLine("    <原文件名>               样本本体（可执行文件）");
+            manifest.AppendLine("    sha256.txt               哈希、判定、时间等元信息");
+            manifest.AppendLine("    report.html              带运行截图的检测报告，浏览器直接打开");
+            manifest.AppendLine("  README.txt                 本文件");
+            manifest.AppendLine();
+            manifest.AppendLine("警告：包内全部是可执行恶意样本。请只在断网虚拟机里解压分析，");
+            manifest.AppendLine("      不要在本机双击，也不要让它们进入共享目录。");
+            manifest.AppendLine();
+
+            using (var zip = new System.IO.Compression.ZipArchive(
+                             ctx.Response.Body, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var it in items)
+                {
+                    var folder = VaultPack.FolderName(it);
+                    var (data, from) = await VaultPack.FetchAsync(it.Sha, self._dataDir);
+
+                    VaultPack.AddText(zip, folder + "/sha256.txt", VaultPack.BuildShaTxt(it, from));
+                    var shots = Path.Combine(self._dataDir, "sandbox", "shots", it.Sha);
+                    VaultPack.AddText(zip, folder + "/report.html", VaultPack.SafeReportHtml(it, shots));
+
+                    if (data is null)
+                    {
+                        missing++;
+                        manifest.AppendLine($"[缺本体] {it.Sha}  {VaultPack.FileNameOfPublic(it)}  来源={from}");
+                        continue;
+                    }
+
+                    VaultPack.AddBytes(zip, folder + "/" + VaultPack.BodyName(it), data);
+                    packed++;
+                    manifest.AppendLine($"[已打包] {it.Sha}  {VaultPack.FileNameOfPublic(it)}  {VaultPack.Human(it.Size)}  来源={from}");
+                }
+
+                VaultPack.AddText(zip, "README.txt", manifest.ToString());
+            }
+
+            await self.AuditAsync(me.Id, "vault-pack", $"level={lv} packed={packed} missing={missing}",
+                ctx.Connection.RemoteIpAddress?.ToString());
+
+            return Results.Empty;
+        });
+
         // ---- 白名单
 
         app.MapGet("/admin/api/allowlist", async (HttpContext ctx) =>

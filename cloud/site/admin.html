@@ -75,6 +75,8 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
   .card .hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #eef1f6}
   .card .hd h2{font-size:14px;margin:0;flex:1;font-weight:600}
+  #v-vault .hd h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #vault-pack{width:auto;flex:0 0 auto;white-space:nowrap;padding:8px 16px}
   .card .hd .more{font-size:12.5px;color:var(--mut)}
   .card .hd .more:hover{color:var(--blue)}
 
@@ -477,7 +479,7 @@
     <section id="v-vault" style="display:none">
       <div class="card">
         <div class="hd">
-          <h2>云病毒库 · 只读</h2>
+          <h2>云病毒库</h2>
           <div class="seg" id="vault-tabs">
             <button data-lv="malicious" class="on" type="button">恶意</button>
             <button data-lv="suspicious" type="button">可疑</button>
@@ -485,6 +487,7 @@
             <button data-lv="all" type="button">全部</button>
           </div>
           <input id="q-vault" placeholder="SHA 前缀或文件名，回车" style="width:210px">
+          <button class="pri" id="vault-pack" type="button">打包下载</button>
           <button class="ghost" id="vault-sync" type="button">同步索引</button>
         </div>
         <div id="tb-vault"></div>
@@ -736,7 +739,7 @@
     var T = {
       overview: ['概览', '最近 24 小时安全态势与业务概览'],
       samples: ['样本', '按风险排序，恶意优先'],
-      vault: ['云病毒库', '按危险等级归档的只读样本库'],
+      vault: ['云病毒库', '按危险等级归档，可按等级打包下载'],
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
@@ -1549,7 +1552,7 @@
   function loadVault() {
     var q = ($('q-vault').value || '').trim();
     api('/admin/api/vault?level=' + vaultLevel + '&limit=120&q=' + encodeURIComponent(q)).then(function (j) {
-      $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，只读，不提供下载。' +
+      $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，可打包下载。' +
         (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '');
       if (!j.items.length) { $('tb-vault').innerHTML = '<div class="empty">这一档还没有样本</div>'; return; }
       var h = '<table><thead><tr><th>文件</th><th>判定</th><th style="width:130px">分数</th>' +
@@ -1569,6 +1572,19 @@
   }
 
   $('q-vault').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadVault(); });
+  $('vault-pack').onclick = function () {
+    var b = this;
+    var lv = vaultLevel || 'malicious';
+    b.disabled = true;
+    b.textContent = '打包中…';
+    // 直接交给浏览器下载，鉴权走同域 cookie，不用先 fetch 到内存
+    var a = document.createElement('a');
+    a.href = '/admin/api/vault/pack?level=' + encodeURIComponent(lv) + '&limit=60';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { document.body.removeChild(a); b.disabled = false; b.textContent = '打包下载'; }, 1500);
+  };
   $('vault-sync').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '同步中…';
     api('/admin/api/vault/sync', { method: 'POST' }).then(function (j) {
