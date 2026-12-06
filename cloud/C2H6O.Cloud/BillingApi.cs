@@ -49,7 +49,21 @@ public static class BillingApi
             if (string.IsNullOrWhiteSpace(req.Plan))
                 return Results.Json(new { error = "没选套餐" }, statusCode: 400);
 
-            var order = await bill.CreateOrderAsync(who.Id, req.Plan.Trim());
+            var planId = req.Plan.Trim();
+            var existing = await bill.PendingOrderAsync(who.Id, planId);
+            if (existing is not null)
+                return Results.Ok(new
+                {
+                    ok = true,
+                    orderId = existing.Id,
+                    fen = existing.Fen,
+                    credits = existing.Credits,
+                    status = existing.Status,
+                    reused = true,
+                    hint = "30 分钟内已有一张同档位订单，沿用这张，未重复下单。支付渠道还没接入，可先用兑换码入账。",
+                });
+
+            var order = await bill.CreateOrderAsync(who.Id, planId);
             if (order is null)
             {
                 var free = Billing.Plans.FirstOrDefault(p => p.Id == req.Plan.Trim());
@@ -82,6 +96,16 @@ public static class BillingApi
                 status = order.Status,
                 hint = "在线支付还没接入。请用兑换码入账，或者联系我们人工处理这张订单。",
             });
+        });
+
+        // ---- 取消未支付订单 ----
+        app.MapPost("/account/billing/order/{id}/cancel", async (string id, Billing bill, Accounts acc, HttpContext ctx) =>
+        {
+            var who = await Session(acc, ctx);
+            if (who is null) return Results.Json(new { error = "请先登录" }, statusCode: 401);
+
+            var ok = await bill.CancelOrderAsync(who.Id, id);
+            return ok ? Results.Ok(new { ok = true }) : Results.Json(new { error = "只有待支付的订单能取消" }, statusCode: 409);
         });
 
         // ---- 核销兑换码 ----

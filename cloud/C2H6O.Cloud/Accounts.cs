@@ -76,6 +76,9 @@ public sealed class Accounts
             ts          timestamptz not null default now()
         );
         create index if not exists usage_account_ts_idx on usage_log (account_id, ts desc);
+        alter table usage_log add column if not exists duration_ms int;
+        alter table usage_log add column if not exists cost int;
+        alter table usage_log add column if not exists request_id text;
         """;
 
     public async Task EnsureSchemaAsync()
@@ -385,6 +388,31 @@ public sealed class Accounts
         return list;
     }
 
+    public async Task<bool> RenameKeyAsync(Guid accountId, Guid keyId, string name)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            update api_keys set name = $3
+            where id = $1 and account_id = $2 and revoked_at is null
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = keyId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = name });
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    /// <summary>退出其它设备：删掉除当前 sid 以外的所有会话。</summary>
+    public async Task<int> DeleteOtherSessionsAsync(Guid accountId, string keepSid)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "delete from sessions where account_id = $1 and sid <> $2";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = keepSid });
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task<bool> RevokeKeyAsync(Guid accountId, Guid keyId)
     {
         await using var conn = await _ds.OpenConnectionAsync();
@@ -430,19 +458,24 @@ public sealed class Accounts
 
     // ---------------- 用量 ----------------
 
-    public async Task LogUsageAsync(Guid? accountId, Guid? keyId, string endpoint, int status)
+    public async Task LogUsageAsync(Guid? accountId, Guid? keyId, string endpoint, int status,
+        int durationMs = 0, int cost = 0, string? requestId = null)
     {
         try
         {
             await using var conn = await _ds.OpenConnectionAsync();
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = """
-                insert into usage_log (account_id, key_id, endpoint, status) values ($1, $2, $3, $4)
+                insert into usage_log (account_id, key_id, endpoint, status, duration_ms, cost, request_id)
+                values ($1, $2, $3, $4, $5, $6, $7)
                 """;
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)accountId ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)keyId ?? DBNull.Value });
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = endpoint });
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = status });
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = durationMs });
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = cost });
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)requestId ?? DBNull.Value });
             await cmd.ExecuteNonQueryAsync();
         }
         catch
@@ -536,9 +569,11 @@ public sealed class Accounts
         return list;
     }
 
-    public sealed record LogRow(DateTime Ts, string Endpoint, int Status, string? KeyPrefix);
+    public sealed record LogRow(DateTime Ts, string Endpoint, int Status, string? KeyPrefix,
+        int? DurationMs, int? Cost, string? RequestId);
 
-    public async Task<List<LogRow>> LogsAsync(Guid accountId, int limit, int offset)
+    public async Task<List<LogRow>> LogsAsync(Guid accountId, int limit, int offset,
+        int? status = null, string? keyPrefix = null, int? days = null)
     {
         if (limit is < 1 or > 200) limit = 50;
         if (offset < 0) offset = 0;
@@ -546,31 +581,51 @@ public sealed class Accounts
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select l.ts, l.endpoint, l.status, k.prefix
+            select l.ts, l.endpoint, l.status, k.prefix, l.duration_ms, l.cost, l.request_id
             from usage_log l
             left join api_keys k on k.id = l.key_id
             where l.account_id = $1
+              and ($4::int is null or l.status = $4)
+              and ($5::text is null or k.prefix = $5)
+              and ($6::int is null or l.ts >= now() - ($6 || ' days')::interval)
             order by l.ts desc
             limit $2 offset $3
             """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = limit });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = offset });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)status ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)keyPrefix ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)days ?? DBNull.Value });
 
         var list = new List<LogRow>();
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
             list.Add(new LogRow(r.GetDateTime(0), r.GetString(1), r.GetInt32(2),
-                r.IsDBNull(3) ? null : r.GetString(3)));
+                r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetInt32(4),
+                r.IsDBNull(5) ? null : r.GetInt32(5),
+                r.IsDBNull(6) ? null : r.GetString(6)));
         return list;
     }
 
-    public async Task<long> LogCountAsync(Guid accountId)
+    public async Task<long> LogCountAsync(Guid accountId, int? status = null, string? keyPrefix = null, int? days = null)
     {
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "select count(*) from usage_log where account_id = $1";
+        cmd.CommandText = """
+            select count(*)
+            from usage_log l
+            left join api_keys k on k.id = l.key_id
+            where l.account_id = $1
+              and ($2::int is null or l.status = $2)
+              and ($3::text is null or k.prefix = $3)
+              and ($4::int is null or l.ts >= now() - ($4 || ' days')::interval)
+            """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)status ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)keyPrefix ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)days ?? DBNull.Value });
         var v = await cmd.ExecuteScalarAsync();
         return v is long l ? l : 0;
     }

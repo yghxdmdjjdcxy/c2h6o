@@ -7,6 +7,7 @@ namespace C2H6O.Cloud;
 public sealed record RegisterReq(string? Email, string? Password, string? Name, string? Ticket);
 public sealed record LoginReq(string? Email, string? Password, string? Ticket);
 public sealed record CreateKeyReq(string? Name);
+public sealed record RenameKeyReq(string? Name);
 public sealed record ChangePasswordReq(string? OldPassword, string? NewPassword);
 
 /// <summary>
@@ -186,6 +187,15 @@ public static class AccountApi
         });
 
         // ---- 当前账号 ----
+        app.MapPost("/account/logout-all", async (Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+            var sid = ctx.Request.Cookies[CookieName] ?? "";
+            var n = await acc.DeleteOtherSessionsAsync(row.Id, sid);
+            return Results.Ok(new { ok = true, removed = n });
+        });
+
         app.MapGet("/account/me", async (Accounts acc, CloudConfig cfg, HttpContext ctx) =>
         {
             var row = await CurrentAccount(acc, ctx);
@@ -256,6 +266,21 @@ public static class AccountApi
             });
         });
 
+        app.MapPost("/account/keys/{id}/rename", async (string id, RenameKeyReq req, Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+            if (!Guid.TryParse(id, out var kid))
+                return Results.Json(new { error = "key id 不对" }, statusCode: 400);
+            var name = (req.Name ?? "").Trim();
+            if (name.Length == 0) return Results.Json(new { error = "名称不能空着" }, statusCode: 400);
+            if (name.Length > 40) name = name[..40];
+
+            var ok = await acc.RenameKeyAsync(row.Id, kid, name);
+            return ok ? Results.Ok(new { ok = true, name })
+                      : Results.Json(new { error = "没找到这个 Key" }, statusCode: 404);
+        });
+
         app.MapPost("/account/keys/{id}/revoke", async (string id, Accounts acc, HttpContext ctx) =>
         {
             var row = await CurrentAccount(acc, ctx);
@@ -312,23 +337,57 @@ public static class AccountApi
         });
 
         // ---- 调用日志 ----
-        app.MapGet("/account/logs", async (int? limit, int? offset, Accounts acc, HttpContext ctx) =>
+        app.MapGet("/account/logs", async (int? limit, int? offset, int? status, string? key, int? days,
+            Accounts acc, HttpContext ctx) =>
         {
             var row = await CurrentAccount(acc, ctx);
             if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
 
-            var logs = await acc.LogsAsync(row.Id, limit ?? 50, offset ?? 0);
+            var filterStatus = status;
+            var filterKey = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
+            var logs = await acc.LogsAsync(row.Id, limit ?? 50, offset ?? 0, filterStatus, filterKey, days);
             return Results.Ok(new
             {
                 ok = true,
-                total = await acc.LogCountAsync(row.Id),
+                total = await acc.LogCountAsync(row.Id, filterStatus, filterKey, days),
                 logs = logs.Select(l => new
                 {
                     ts = l.Ts,
                     endpoint = l.Endpoint,
                     status = l.Status,
                     key = l.KeyPrefix,
+                    durationMs = l.DurationMs,
+                    cost = l.Cost,
+                    requestId = l.RequestId,
                 }),
+            });
+        });
+
+        // ---- 只查哈希（控制台用会话登录，不用暴露 API Key）----
+        app.MapPost("/account/lookup", async (LookupRequest req, Storage db, Accounts acc, HttpContext ctx) =>
+        {
+            var row = await CurrentAccount(acc, ctx);
+            if (row is null) return Results.Json(new { error = "没登录" }, statusCode: 401);
+
+            var sha = (req.Sha256 ?? "").Trim().ToLowerInvariant();
+            if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+                return Results.Json(new { error = "SHA-256 要是 64 位十六进制" }, statusCode: 400);
+
+            var hit = await db.LookupAsync(sha);
+            if (hit is null) return Results.Ok(new { ok = true, known = false, sha256 = sha });
+            await db.TouchAsync(sha);
+            return Results.Ok(new
+            {
+                ok = true,
+                known = true,
+                sha256 = hit.Sha256,
+                verdict = hit.Verdict ?? "pending",
+                tier = hit.Tier,
+                score = hit.Score,
+                source = hit.Source,
+                firstSeen = hit.FirstSeen,
+                lastSeen = hit.LastSeen,
+                reportUrl = hit.Report is null ? null : "/v1/analysis/" + sha,
             });
         });
 

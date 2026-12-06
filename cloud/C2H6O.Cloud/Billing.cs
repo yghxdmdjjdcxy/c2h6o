@@ -93,6 +93,18 @@ public sealed class Billing
     {
         if (limit is < 1 or > 100) limit = 20;
         await using var conn = await _ds.OpenConnectionAsync();
+
+        // 超过 30 分钟没付的 pending 直接标过期，界面不用再自己算
+        await using (var sweep = conn.CreateCommand())
+        {
+            sweep.CommandText = """
+                update orders set status = 'expired'
+                where account_id = $1 and status = 'pending' and created_at < now() - interval '30 minutes'
+                """;
+            sweep.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            await sweep.ExecuteNonQueryAsync();
+        }
+
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             select id, plan, fen, credits, status, channel, created_at, paid_at
@@ -128,6 +140,42 @@ public sealed class Billing
         var cn = (at ?? DateTime.UtcNow).AddHours(8);
         var dow = ((int)cn.DayOfWeek + 6) % 7;
         return cn.Date.AddDays(7 - dow).AddHours(-8);   // 转回 UTC
+    }
+
+    /// <summary>同档位 30 分钟内已有一张未支付订单就复用它，避免用户连点刷出一屏废单。</summary>
+    public async Task<OrderRow?> PendingOrderAsync(Guid accountId, string planId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select id, plan, fen, credits, status, channel, created_at, paid_at
+            from orders
+            where account_id = $1 and plan = $2 and status = 'pending'
+              and created_at >= now() - interval '30 minutes'
+            order by created_at desc limit 1
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = planId });
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new OrderRow(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3), r.GetString(4),
+            r.IsDBNull(5) ? null : r.GetString(5), r.GetDateTime(6),
+            r.IsDBNull(7) ? null : r.GetDateTime(7));
+    }
+
+    /// <summary>取消未支付订单。已支付/已过期的返回 false。</summary>
+    public async Task<bool> CancelOrderAsync(Guid accountId, string orderId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            update orders set status = 'cancelled'
+            where account_id = $1 and id = $2 and status = 'pending'
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = orderId });
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
     /// <summary>下单只产生一条 pending 记录，不动额度——钱没到之前不能先给货。

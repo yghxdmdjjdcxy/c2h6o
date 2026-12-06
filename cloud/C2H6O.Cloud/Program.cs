@@ -93,15 +93,20 @@ app.Use(async (ctx, next) =>
         ctx.Items["account"] = key.AccountId;
         ctx.Items["key"] = key.Id;
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await next();
         }
         finally
         {
+            sw.Stop();
             var status = ctx.Response.StatusCode;
             var endpoint = path.Value ?? "";
-            _ = accounts.LogUsageAsync(key.AccountId, key.Id, endpoint, status);
+            // 扣减：只有真正跑完的诊断类 2xx 记 1 次，401/429 等不扣
+            var cost = status is >= 200 and < 300 ? 1 : 0;
+            _ = accounts.LogUsageAsync(key.AccountId, key.Id, endpoint, status,
+                (int)Math.Min(sw.ElapsedMilliseconds, int.MaxValue), cost, ctx.TraceIdentifier);
             _ = accounts.TouchKeyAsync(key.Id);
         }
         return;
