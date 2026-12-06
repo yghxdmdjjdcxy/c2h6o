@@ -10,8 +10,14 @@ public sealed record CaptchaAnswerReq(string? Id, int[]? Picks, string? Proof);
 /// </summary>
 public static class CaptchaApi
 {
-    /// <summary>当前对外发布的安装包。换版本时改这里，和 /srv/c2h6o-dl/ 里的文件名保持一致。</summary>
-    public const string DownloadFile = "C2H6O-Online-0.5.4.exe";
+    /// <summary>
+    /// 对外发布的安装包。换版本时改这里，和 /srv/c2h6o-dl/ 根目录下的文件名保持一致。
+    /// 默认给离线全量包（自带运行时与组件，装的时候不联网）；
+    /// 想拿小的在线安装器就带 ?kind=online。
+    /// </summary>
+    public const string DownloadFileOffline = "C2H6O-Setup-0.5.4.exe";
+    public const string DownloadFileOnline = "C2H6O-Online-0.5.4.exe";
+    public const string DownloadFile = DownloadFileOffline;
 
     private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();
     private static readonly object Lock = new();
@@ -67,13 +73,18 @@ public static class CaptchaApi
         });
 
         // ---- 下载：通行证换文件；字节由 nginx 发，这里只做校验和放行 ----
-        app.MapGet("/download/file", (string? t, Captcha cap, HttpContext ctx) =>
+        app.MapGet("/download/file", (string? t, string? kind, Captcha cap, HttpContext ctx) =>
         {
             if (!cap.ConsumeTicket(t))
                 return Results.Json(new { error = "验证没过或者过期了，重新验证一下" }, statusCode: 403);
 
-            ctx.Response.Headers["X-Accel-Redirect"] = "/dl/" + DownloadFile;
-            ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{DownloadFile}\"";
+            // 只认白名单里的两个文件名，避免 kind 被拿来拼路径
+            var file = string.Equals(kind, "online", StringComparison.OrdinalIgnoreCase)
+                ? DownloadFileOnline
+                : DownloadFileOffline;
+
+            ctx.Response.Headers["X-Accel-Redirect"] = "/dl/" + file;
+            ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{file}\"";
             ctx.Response.Headers["Cache-Control"] = "no-store";
             return Results.Empty;
         });
