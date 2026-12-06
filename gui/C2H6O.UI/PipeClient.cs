@@ -29,7 +29,11 @@ public sealed class PipeClient
     // 对端是 PipeOptions.Asynchronous，写进去的请求根本投递不到；
     // 服务端 8 秒超时收不到一行，控制台每分钟重连都石沉大海。
     // 实测：同步客户端 6 秒都收不到；异步客户端 0 毫秒送达。
-    public async Task<PipeResponse?> SendAsync(PipeRequest request, CancellationToken ct = default)
+    public Task<PipeResponse?> SendAsync(PipeRequest request, CancellationToken ct = default) =>
+        SendAsync(request, 3, ct);
+
+    /// <summary>timeoutSeconds：网络类命令（病毒库检查/下载）比本地查询慢得多，单独放宽。</summary>
+    public async Task<PipeResponse?> SendAsync(PipeRequest request, int timeoutSeconds, CancellationToken ct = default)
     {
         try
         {
@@ -40,7 +44,7 @@ public sealed class PipeClient
             await pipe.ConnectAsync(connectCts.Token).ConfigureAwait(false);
 
             using var ioCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            ioCts.CancelAfter(TimeSpan.FromSeconds(3));
+            ioCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)));
 
             var body = JsonSerializer.SerializeToUtf8Bytes(request, JsonOptions);
             var payload = new byte[body.Length + 1];
@@ -55,7 +59,7 @@ public sealed class PipeClient
         }
         catch (OperationCanceledException)
         {
-            Log("pipe request failed: TimeoutException / no reply in 3s");
+            Log($"pipe request failed: TimeoutException / no reply in {timeoutSeconds}s");
             return null;
         }
         catch (Exception ex)

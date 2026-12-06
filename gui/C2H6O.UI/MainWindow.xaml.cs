@@ -317,7 +317,7 @@ public partial class MainWindow : Window
         if (DefsCheckBtn != null) DefsCheckBtn.IsEnabled = false;
         try
         {
-            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_check" });
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_check" }, 60);
             if (resp?.State != null) ApplyState(resp.State);
             if (resp?.Ok == false)
                 MessageBox.Show(this, resp.Error ?? "检查失败", "病毒库", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -338,7 +338,7 @@ public partial class MainWindow : Window
         if (DefsInstallBtn != null) DefsInstallBtn.IsEnabled = false;
         try
         {
-            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_install" });
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "defs_install" }, 90);
             if (resp?.State != null) ApplyState(resp.State);
             if (resp?.Ok == false)
                 MessageBox.Show(this, resp.Error ?? resp.Message ?? "更新失败", "病毒库", MessageBoxButton.OK, MessageBoxImage.Warning);
