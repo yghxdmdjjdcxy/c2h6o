@@ -23,12 +23,13 @@ public static class BillingApi
 
             var credits = await bill.CreditsAsync(who.Id);
             var orders = await bill.OrdersAsync(who.Id);
-            var freeClaimed = await bill.HasFreeOrderAsync(who.Id);
+            var freeClaimed = await bill.HasFreeOrderThisWeekAsync(who.Id);
             return Results.Ok(new
             {
                 ok = true,
                 credits,
                 freeClaimed,
+                freeResetAt = Billing.NextWeekStart(),
                 plans = Billing.Plans.Select(p => new { id = p.Id, name = p.Name, fen = p.Fen, credits = p.Credits, note = p.Note, free = p.Free }),
                 orders = orders.Select(o => new
                 {
@@ -53,7 +54,7 @@ public static class BillingApi
             {
                 var free = Billing.Plans.FirstOrDefault(p => p.Id == req.Plan.Trim());
                 if (free is { Free: true })
-                    return Results.Json(new { error = "这份免费额度你已经领过了，一个账户一份" }, statusCode: 409);
+                    return Results.Json(new { error = "这周的免费额度已经领过了，下周一零点刷新" }, statusCode: 409);
                 return Results.Json(new { error = "没有这个套餐" }, statusCode: 400);
             }
 

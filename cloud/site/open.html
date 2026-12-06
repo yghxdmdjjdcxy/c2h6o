@@ -197,6 +197,7 @@ pre .s{color:#8fce9a}
   .plan.free .plan-name{color:#0f7a46}
   .plan .plan-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.4px;
     color:#0f7a46;background:#dcf5e6;border-radius:4px;padding:2px 6px;margin-left:6px;vertical-align:2px}
+  .plan .plan-reset{font-size:11px;color:#8a95a8;margin:-6px 0 10px}
   #bill-plans{grid-template-columns:repeat(4,1fr)}
   @media(max-width:1100px){#bill-plans{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:560px){#bill-plans{grid-template-columns:1fr}}
@@ -1048,17 +1049,29 @@ pre .s{color:#8fce9a}
   function loadBilling() {
     return api('/account/billing').then(function (j) {
       $('bill-credits').textContent = num(j.credits);
+      var resetTxt = '';
+      if (j.freeResetAt) {
+        try {
+          resetTxt = new Date(j.freeResetAt).toLocaleString('zh-CN', {
+            timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit'
+          });
+        } catch (e) { resetTxt = ''; }
+      }
       $('bill-plans').innerHTML = (j.plans || []).map(function (p) {
         var free = !!p.free;
         var taken = free && j.freeClaimed;
         var badge = free ? '<span class="plan-badge">善人专属</span>' : '';
         var price = free ? '免费' : '¥' + (p.fen / 100).toFixed(0);
-        var label = free ? (taken ? '已领取' : '免费领取') : '购买';
+        var label = free ? (taken ? '本周已领' : '免费领取') : '购买';
+        var reset = (free && taken && resetTxt)
+          ? '<div class="plan-reset">' + resetTxt + ' 刷新</div>' : '';
         return '<div class="card plan' + (free ? ' free' : '') + '"><div class="bd">'
           + '<div class="plan-name">' + esc(p.name) + badge + '</div>'
           + '<div class="plan-fen">' + price + '</div>'
           + '<div class="plan-credits">' + num(p.credits) + ' 次</div>'
           + '<div class="plan-note">' + esc(p.note) + '</div>'
+          + reset
           + '<button class="btn block" data-buy="' + esc(p.id) + '"'
           + (taken ? ' disabled' : '') + '>' + label + '</button>'
           + '</div></div>';

@@ -23,7 +23,7 @@ public sealed class Billing
 
     public static readonly Plan[] Plans =
     {
-        new("free",    "赛博善人", 0,      8_000, "0 元领取 · 云识别 + 云查杀合计 8000 次", true),
+        new("free",    "赛博善人", 0,      8_000, "每周领一次 · 云识别 + 云查杀合计 8000 次", true),
         new("starter",  "体验包", 900,   20_000,  "适合接进个人项目试水"),
         new("standard", "标准包", 3900,  120_000, "日常开发与小组内共用"),
         new("team",     "团队包", 19900, 800_000, "多 Key 分发、长期跑量"),
@@ -49,9 +49,17 @@ public sealed class Billing
         );
         create index if not exists orders_account_idx on orders (account_id, created_at desc);
 
-        -- 免费套餐一个账户只能领一次，靠部分唯一索引兜住并发
-        create unique index if not exists orders_free_once_idx
-            on orders (account_id) where plan = 'free' and status = 'paid';
+        -- 免费套餐按自然周领，一周一份。period 存的是「这一周的周一」的北京日期，
+        -- 唯一索引只约束 free+paid 的行，付费订单不受影响。
+        alter table orders add column if not exists period text;
+        drop index if exists orders_free_once_idx;
+        create unique index if not exists orders_free_weekly_idx
+            on orders (account_id, period) where plan = 'free' and status = 'paid';
+
+        -- 改按周之前发过的 free 订单补上本周的键，免得同一周被重复领
+        update orders
+           set period = to_char(date_trunc('week', now() at time zone 'Asia/Shanghai'), 'YYYY-MM-DD')
+         where plan = 'free' and status = 'paid' and period is null;
 
         create table if not exists redeem_codes (
             code       text        primary key,
@@ -103,8 +111,27 @@ public sealed class Billing
         return list;
     }
 
+    /// <summary>
+    /// 免费套餐的周期键：这一周周一的北京日期。按北京时间切周，周一零点换新的一份。
+    /// 中国没有夏令时，直接 UTC+8，省掉时区库。
+    /// </summary>
+    public static string WeekKey(DateTime? at = null)
+    {
+        var cn = (at ?? DateTime.UtcNow).AddHours(8);
+        var dow = ((int)cn.DayOfWeek + 6) % 7;   // 周一 = 0
+        return cn.Date.AddDays(-dow).ToString("yyyy-MM-dd");
+    }
+
+    /// <summary>下一次能领的时间：下周一零点（北京时间）。</summary>
+    public static DateTime NextWeekStart(DateTime? at = null)
+    {
+        var cn = (at ?? DateTime.UtcNow).AddHours(8);
+        var dow = ((int)cn.DayOfWeek + 6) % 7;
+        return cn.Date.AddDays(7 - dow).AddHours(-8);   // 转回 UTC
+    }
+
     /// <summary>下单只产生一条 pending 记录，不动额度——钱没到之前不能先给货。
-    /// 0 元套餐例外：没有支付这一步，直接置 paid 并把额度打进钱包，一个账户只给一份。</summary>
+    /// 0 元套餐例外：没有支付这一步，直接置 paid 并把额度打进钱包，北京时间的自然周里只给一份。</summary>
     public async Task<OrderRow?> CreateOrderAsync(Guid accountId, string planId)
     {
         var plan = Plans.FirstOrDefault(p => p.Id == planId);
@@ -116,25 +143,27 @@ public sealed class Billing
 
         if (plan.Free)
         {
+            var period = WeekKey();
             await using var tx = await conn.BeginTransactionAsync();
 
             await using var take = conn.CreateCommand();
             take.Transaction = tx;
             take.CommandText = """
-                insert into orders (id, account_id, plan, fen, credits, status, channel, paid_at)
-                values ($1, $2, $3, 0, $4, 'paid', 'free', now())
+                insert into orders (id, account_id, plan, fen, credits, status, channel, paid_at, period)
+                values ($1, $2, $3, 0, $4, 'paid', 'free', now(), $5)
                 """;
             take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = id });
             take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
             take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = plan.Id });
             take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = plan.Credits });
+            take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = period });
             try
             {
                 await take.ExecuteNonQueryAsync();
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
             {
-                // 已经领过了，索引挡下来的
+                // 这一周已经领过了，索引挡下来的
                 await tx.RollbackAsync();
                 return null;
             }
@@ -170,13 +199,18 @@ public sealed class Billing
         return new OrderRow(id, plan.Id, plan.Fen, plan.Credits, "pending", null, created, null);
     }
 
-    /// <summary>这个账户是否已经领过免费套餐。</summary>
-    public async Task<bool> HasFreeOrderAsync(Guid accountId)
+    /// <summary>这个账户本周（北京时间自然周）领过免费套餐没有。</summary>
+    public async Task<bool> HasFreeOrderThisWeekAsync(Guid accountId)
     {
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "select 1 from orders where account_id = $1 and plan = 'free' and status = 'paid' limit 1";
+        cmd.CommandText = """
+            select 1 from orders
+            where account_id = $1 and plan = 'free' and status = 'paid' and period = $2
+            limit 1
+            """;
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = WeekKey() });
         return await cmd.ExecuteScalarAsync() is not null;
     }
 
