@@ -139,7 +139,7 @@ public sealed class StateDto
     public int GoodCacheCount { get; set; }
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
-    public string Version { get; set; } = "0.5.3";
+    public string Version { get; set; } = "0.5.4";
 }
 
 public sealed class PipeRequest
