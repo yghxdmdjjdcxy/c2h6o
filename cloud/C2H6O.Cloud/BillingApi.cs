@@ -23,11 +23,13 @@ public static class BillingApi
 
             var credits = await bill.CreditsAsync(who.Id);
             var orders = await bill.OrdersAsync(who.Id);
+            var freeClaimed = await bill.HasFreeOrderAsync(who.Id);
             return Results.Ok(new
             {
                 ok = true,
                 credits,
-                plans = Billing.Plans.Select(p => new { id = p.Id, name = p.Name, fen = p.Fen, credits = p.Credits, note = p.Note }),
+                freeClaimed,
+                plans = Billing.Plans.Select(p => new { id = p.Id, name = p.Name, fen = p.Fen, credits = p.Credits, note = p.Note, free = p.Free }),
                 orders = orders.Select(o => new
                 {
                     id = o.Id, plan = o.Plan, fen = o.Fen, credits = o.Credits,
@@ -47,7 +49,28 @@ public static class BillingApi
                 return Results.Json(new { error = "没选套餐" }, statusCode: 400);
 
             var order = await bill.CreateOrderAsync(who.Id, req.Plan.Trim());
-            if (order is null) return Results.Json(new { error = "没有这个套餐" }, statusCode: 400);
+            if (order is null)
+            {
+                var free = Billing.Plans.FirstOrDefault(p => p.Id == req.Plan.Trim());
+                if (free is { Free: true })
+                    return Results.Json(new { error = "这份免费额度你已经领过了，一个账户一份" }, statusCode: 409);
+                return Results.Json(new { error = "没有这个套餐" }, statusCode: 400);
+            }
+
+            if (order.Fen == 0)
+            {
+                var left = await bill.CreditsAsync(who.Id);
+                return Results.Ok(new
+                {
+                    ok = true,
+                    orderId = order.Id,
+                    fen = 0,
+                    credits = order.Credits,
+                    balance = left,
+                    status = order.Status,
+                    hint = $"{order.Credits:N0} 次已到账，当前余额 {left:N0} 次。",
+                });
+            }
 
             return Results.Ok(new
             {

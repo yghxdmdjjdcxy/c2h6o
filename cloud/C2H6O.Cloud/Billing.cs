@@ -17,12 +17,13 @@ public sealed class Billing
 
     public Billing(Storage storage) => _ds = storage.Ds;
 
-    public sealed record Plan(string Id, string Name, int Fen, long Credits, string Note);
+    public sealed record Plan(string Id, string Name, int Fen, long Credits, string Note, bool Free = false);
     public sealed record OrderRow(string Id, string Plan, int Fen, long Credits, string Status,
         string? Channel, DateTime CreatedAt, DateTime? PaidAt);
 
     public static readonly Plan[] Plans =
     {
+        new("free",    "赛博善人", 0,      8_000, "0 元领取 · 云识别 + 云查杀合计 8000 次", true),
         new("starter",  "体验包", 900,   20_000,  "适合接进个人项目试水"),
         new("standard", "标准包", 3900,  120_000, "日常开发与小组内共用"),
         new("team",     "团队包", 19900, 800_000, "多 Key 分发、长期跑量"),
@@ -47,6 +48,10 @@ public sealed class Billing
             paid_at    timestamptz
         );
         create index if not exists orders_account_idx on orders (account_id, created_at desc);
+
+        -- 免费套餐一个账户只能领一次，靠部分唯一索引兜住并发
+        create unique index if not exists orders_free_once_idx
+            on orders (account_id) where plan = 'free' and status = 'paid';
 
         create table if not exists redeem_codes (
             code       text        primary key,
@@ -98,7 +103,8 @@ public sealed class Billing
         return list;
     }
 
-    /// <summary>下单只产生一条 pending 记录，不动额度——钱没到之前不能先给货。</summary>
+    /// <summary>下单只产生一条 pending 记录，不动额度——钱没到之前不能先给货。
+    /// 0 元套餐例外：没有支付这一步，直接置 paid 并把额度打进钱包，一个账户只给一份。</summary>
     public async Task<OrderRow?> CreateOrderAsync(Guid accountId, string planId)
     {
         var plan = Plans.FirstOrDefault(p => p.Id == planId);
@@ -107,6 +113,47 @@ public sealed class Billing
         var id = $"CH-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(0x100000, 0xFFFFFF):X}";
 
         await using var conn = await _ds.OpenConnectionAsync();
+
+        if (plan.Free)
+        {
+            await using var tx = await conn.BeginTransactionAsync();
+
+            await using var take = conn.CreateCommand();
+            take.Transaction = tx;
+            take.CommandText = """
+                insert into orders (id, account_id, plan, fen, credits, status, channel, paid_at)
+                values ($1, $2, $3, 0, $4, 'paid', 'free', now())
+                """;
+            take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = id });
+            take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = plan.Id });
+            take.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = plan.Credits });
+            try
+            {
+                await take.ExecuteNonQueryAsync();
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                // 已经领过了，索引挡下来的
+                await tx.RollbackAsync();
+                return null;
+            }
+
+            await using var bump = conn.CreateCommand();
+            bump.Transaction = tx;
+            bump.CommandText = """
+                insert into wallet (account_id, credits) values ($1, $2)
+                on conflict (account_id) do update
+                    set credits = wallet.credits + excluded.credits, updated_at = now()
+                """;
+            bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = plan.Credits });
+            await bump.ExecuteNonQueryAsync();
+
+            await tx.CommitAsync();
+            return new OrderRow(id, plan.Id, 0, plan.Credits, "paid", "free", DateTime.UtcNow, DateTime.UtcNow);
+        }
+
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             insert into orders (id, account_id, plan, fen, credits, status)
@@ -121,6 +168,16 @@ public sealed class Billing
         var created = (DateTime)(await cmd.ExecuteScalarAsync())!;
 
         return new OrderRow(id, plan.Id, plan.Fen, plan.Credits, "pending", null, created, null);
+    }
+
+    /// <summary>这个账户是否已经领过免费套餐。</summary>
+    public async Task<bool> HasFreeOrderAsync(Guid accountId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "select 1 from orders where account_id = $1 and plan = 'free' and status = 'paid' limit 1";
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        return await cmd.ExecuteScalarAsync() is not null;
     }
 
     /// <summary>核销兑换码：同一个事务里标记已用 + 加额度，避免并发双花。</summary>
