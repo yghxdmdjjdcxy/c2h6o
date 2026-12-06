@@ -12,8 +12,8 @@ public static class CaptchaApi
 {
     /// <summary>
     /// 对外发布的安装包。换版本时改这里，和 /srv/c2h6o-dl/ 根目录下的文件名保持一致。
-    /// 默认给离线全量包（自带运行时与组件，装的时候不联网）；
-    /// 想拿小的在线安装器就带 ?kind=online。
+    /// 默认给在线安装器（小、优先引导）；要离线全量包（自带运行时与组件，装的时候不联网）
+    /// 就带 ?kind=offline。
     /// </summary>
     public const string DownloadFileOffline = "C2H6O-Setup-0.5.4.exe";
     public const string DownloadFileOnline = "C2H6O-Online-0.5.4.exe";
@@ -78,10 +78,10 @@ public static class CaptchaApi
             if (!cap.ConsumeTicket(t))
                 return Results.Json(new { error = "验证没过或者过期了，重新验证一下" }, statusCode: 403);
 
-            // 只认白名单里的两个文件名，避免 kind 被拿来拼路径
-            var file = string.Equals(kind, "online", StringComparison.OrdinalIgnoreCase)
-                ? DownloadFileOnline
-                : DownloadFileOffline;
+            // 只认白名单里的两个文件名，避免 kind 被拿来拼路径；不写 kind 默认给在线安装器
+            var file = string.Equals(kind, "offline", StringComparison.OrdinalIgnoreCase)
+                ? DownloadFileOffline
+                : DownloadFileOnline;
 
             ctx.Response.Headers["X-Accel-Redirect"] = "/dl/" + file;
             ctx.Response.Headers["Content-Disposition"] = $"attachment; filename=\"{file}\"";
