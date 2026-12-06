@@ -651,6 +651,11 @@ public sealed class AdminApi
             if (items.Count == 0)
                 return Results.Json(new { error = "这个等级下还没有可打包的样本" }, statusCode: 404);
 
+            // 整包加密：口令由前端随机生成（6 位，数字/字母/符号混合），这里只负责校验和落地
+            var pw = (ctx.Request.Query["pw"].ToString() ?? "").Trim();
+            if (pw.Length is < 6 or > 32)
+                return Results.Json(new { error = "打包需要 6–32 位解压密码，请带 ?pw= 参数" }, statusCode: 400);
+
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
             // ZipArchive 是同步写的，这个响应里单独放开，别去动全局开关
             var bodyCtrl = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>();
@@ -680,8 +685,12 @@ public sealed class AdminApi
             manifest.AppendLine("      不要在本机双击，也不要让它们进入共享目录。");
             manifest.AppendLine();
 
-            using (var zip = new System.IO.Compression.ZipArchive(
-                             ctx.Response.Body, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            using (var zip = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(ctx.Response.Body)
+                   {
+                       IsStreamOwner = false,
+                       Password = pw,
+                       UseZip64 = ICSharpCode.SharpZipLib.Zip.UseZip64.Dynamic,
+                   })
             {
                 foreach (var it in items)
                 {
@@ -705,9 +714,10 @@ public sealed class AdminApi
                 }
 
                 VaultPack.AddText(zip, "README.txt", manifest.ToString());
+                zip.Finish();
             }
 
-            await self.AuditAsync(me.Id, "vault-pack", $"level={lv} packed={packed} missing={missing}",
+            await self.AuditAsync(me.Id, "vault-pack", $"level={lv} packed={packed} missing={missing} aes=1",
                 ctx.Connection.RemoteIpAddress?.ToString());
 
             return Results.Empty;

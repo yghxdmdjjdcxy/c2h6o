@@ -476,6 +476,20 @@
       </div>
     </section>
 
+
+    <div id="pwmask" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;align-items:center;justify-content:center">
+      <div style="background:#fff;border-radius:14px;padding:22px 24px;width:372px;box-shadow:0 24px 60px rgba(15,23,42,.28)">
+        <div style="font-size:15px;font-weight:600">解压密码</div>
+        <div style="font-size:12.5px;color:#6b7688;margin-top:6px;line-height:1.6">整包 AES-256 加密，口令每次下载随机生成，弹窗关掉就找不回，请先复制。</div>
+        <div id="pwval" class="mono" style="margin:16px 0;padding:14px 10px;background:#f5f8fd;border:1px solid #e2e9f4;border-radius:10px;font-size:24px;letter-spacing:3px;text-align:center;user-select:all"></div>
+        <div style="display:flex;gap:8px">
+          <button class="ghost" id="pwregen" type="button" style="flex:1">换一个</button>
+          <button class="ghost" id="pwcopy" type="button" style="flex:1">复制</button>
+          <button class="pri" id="pwgo" type="button" style="flex:1;width:auto;padding:9px">开始下载</button>
+        </div>
+        <button id="pwclose" type="button" style="margin-top:10px;width:100%;font-size:12px;color:#94a0b4">取消</button>
+      </div>
+    </div>
     <section id="v-vault" style="display:none">
       <div class="card">
         <div class="hd">
@@ -1590,18 +1604,55 @@
     }).then(function () { b.disabled = false; b.textContent = '同步云盘'; });
   };
 
-  $('vault-pack').onclick = function () {
-    var b = this;
+  // 6 位随机口令：数字、大小写字母、符号都可能出现，且保证四类各至少一个
+  function genPw() {
+    var up = 'ABCDEFGHJKLMNPQRSTUVWXYZ', lo = 'abcdefghijkmnpqrstuvwxyz',
+        dg = '23456789', sy = '!@#$%^&*-_=+?';
+    var all = up + lo + dg + sy, out = [];
+    function pick(s) { return s.charAt(Math.floor(Math.random() * s.length)); }
+    out.push(pick(up), pick(lo), pick(dg), pick(sy));
+    while (out.length < 6) out.push(pick(all));
+    for (var i = out.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = out[i];
+      out[i] = out[j]; out[j] = t;
+    }
+    return out.join('');
+  }
+
+  var packPw = '';
+
+  function showPw() {
+    packPw = genPw();
+    $('pwval').textContent = packPw;
+    $('pwmask').style.display = 'flex';
+    copyPw(true);
+  }
+
+  function hidePw() { $('pwmask').style.display = 'none'; }
+
+  function copyPw(silent) {
+    var done = function () { if (!silent) { $('pwcopy').textContent = '已复制'; setTimeout(function () { $('pwcopy').textContent = '复制'; }, 1200); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(packPw).then(done, function () {});
+    }
+  }
+
+  $('vault-pack').onclick = showPw;
+  $('pwregen').onclick = showPw;
+  $('pwcopy').onclick = function () { copyPw(false); };
+  $('pwclose').onclick = hidePw;
+  $('pwmask').addEventListener('click', function (e) { if (e.target === this) hidePw(); });
+
+  $('pwgo').onclick = function () {
     var lv = vaultLevel || 'malicious';
-    b.disabled = true;
-    b.textContent = '打包中…';
     // 直接交给浏览器下载，鉴权走同域 cookie，不用先 fetch 到内存
     var a = document.createElement('a');
-    a.href = '/admin/api/vault/pack?level=' + encodeURIComponent(lv) + '&limit=60';
+    a.href = '/admin/api/vault/pack?level=' + encodeURIComponent(lv) + '&limit=60&pw=' + encodeURIComponent(packPw);
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () { document.body.removeChild(a); b.disabled = false; b.textContent = '打包下载'; }, 1500);
+    setTimeout(function () { document.body.removeChild(a); }, 1500);
+    hidePw();
   };
   $('vault-sync').onclick = function () {
     var b = this; b.disabled = true; b.textContent = '同步中…';

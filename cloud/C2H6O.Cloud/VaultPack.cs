@@ -118,18 +118,44 @@ public static class VaultPack
         return s.Length == 0 ? it.Sha + ".bin" : s;
     }
 
-    public static void AddText(ZipArchive zip, string entry, string text)
+    /// <summary>
+    /// 往加密 zip 里写一个文本条目。SharpZipLib 的 ZipOutputStream 是「设密码 → PutNextEntry → 写 → CloseEntry」，
+    /// 密码设在流上，每个条目自己带加密标志，所以整包共用同一个口令。
+    /// </summary>
+    public static void AddText(ICSharpCode.SharpZipLib.Zip.ZipOutputStream zip, string entry, string text)
     {
-        var e = zip.CreateEntry(entry, CompressionLevel.Optimal);
-        using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
-        w.Write(text);
+        var bytes = new UTF8Encoding(false).GetBytes(text);
+        var e = new ICSharpCode.SharpZipLib.Zip.ZipEntry(entry)
+        {
+            DateTime = DateTime.Now,
+            Size = bytes.Length,
+            CompressionMethod = ICSharpCode.SharpZipLib.Zip.CompressionMethod.Deflated,
+            AESKeySize = 256,
+        };
+        zip.PutNextEntry(e);
+        zip.Write(bytes, 0, bytes.Length);
+        zip.CloseEntry();
     }
 
-    public static void AddBytes(ZipArchive zip, string entry, byte[] data)
+    /// <summary>
+    /// 二进制条目一律 Stored：样本本来就是压缩过的 PE，再 deflate 只会白烧 CPU。
+    /// Stored 必须提前给 size 和 crc，这里老老实实算一遍。
+    /// </summary>
+    public static void AddBytes(ICSharpCode.SharpZipLib.Zip.ZipOutputStream zip, string entry, byte[] data)
     {
-        var e = zip.CreateEntry(entry, CompressionLevel.Optimal);
-        using var s = e.Open();
-        s.Write(data, 0, data.Length);
+        var crc = new ICSharpCode.SharpZipLib.Checksum.Crc32();
+        crc.Update(data);
+        var e = new ICSharpCode.SharpZipLib.Zip.ZipEntry(entry)
+        {
+            DateTime = DateTime.Now,
+            Size = data.Length,
+            Crc = crc.Value,
+            CompressionMethod = ICSharpCode.SharpZipLib.Zip.CompressionMethod.Stored,
+            AESKeySize = 256,
+        };
+        zip.PutNextEntry(e);
+        zip.Write(data, 0, data.Length);
+        zip.CloseEntry();
     }
 
     /// <summary>样本清单：人看的 txt，一行一个键值。</summary>
