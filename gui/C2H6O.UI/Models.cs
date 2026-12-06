@@ -80,6 +80,24 @@ public sealed class StatsDto
     public int QuarantineCount { get; set; }
 }
 
+public sealed class CapabilityDto
+{
+    public string Key { get; set; } = "";
+    public string Label { get; set; } = "";
+    public int Weight { get; set; }
+    public bool Ok { get; set; }
+    public string Detail { get; set; } = "";
+    public string Mark => Ok ? "●" : "○";
+}
+
+public sealed class ProtectionDto
+{
+    public int Score { get; set; }
+    public string Grade { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public List<CapabilityDto> Items { get; set; } = new();
+}
+
 public sealed class StateDto
 {
     public string Mode { get; set; } = "audit";
@@ -107,6 +125,7 @@ public sealed class StateDto
     public int GoodCacheCount { get; set; }
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
+    public ProtectionDto Protection { get; set; } = new();
     public string Version { get; set; } = "";
 }
 

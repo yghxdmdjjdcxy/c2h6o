@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 
 namespace C2H6O.Service;
@@ -8,9 +9,31 @@ namespace C2H6O.Service;
 public sealed class NamedPipeServer : IDisposable
 {
     public const string PipeName = @"\\.\pipe\C2H6OControl";
+
+    /// <summary>
+    /// 0.5.4：管道协议改成「裸字节 + 一行 JSON」，不再用 StreamReader/StreamWriter。
+    /// 旧实现有三个坑，凑在一起会让控制台永远显示「联系不上策略服务」：
+    /// 1) 实例用 0 字节缓冲创建，写入必须等对端先挂起读，一排队就整条连接卡死；
+    /// 2) StreamReader.ReadLineAsync 在管道上会走同步兜底，取消令牌不生效，线程被占住；
+    /// 3) StreamWriter 用 Encoding.UTF8 会先写 3 字节 BOM，客户端 JsonSerializer 直接解析失败。
+    /// 现在：64KB 缓冲 + ReadAsync/WriteAsync + UTF8(no BOM)，超时靠 CancellationToken 真正生效。
+    /// </summary>
+    private const int BufferSize = 64 * 1024;
+
+    private static string ShortName
+    {
+        get
+        {
+            var custom = Environment.GetEnvironmentVariable("C2H6O_PIPE_NAME");
+            return string.IsNullOrWhiteSpace(custom) ? "C2H6OControl" : custom!;
+        }
+    }
+
     private readonly PolicyEngine _engine;
     private CancellationTokenSource _cts = new();
     private Task? _task;
+    private int _failStreak;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -55,12 +78,7 @@ public sealed class NamedPipeServer : IDisposable
         return security;
     }
 
-    private int _failStreak;
-
-    // 常驻 4 个 accept 实例。旧版是"接一个再建一个"：某个 handler 处理慢一点，
-    // 这中间就没有空闲实例，客户端 CreateFile 立刻拿到 ERROR_PIPE_BUSY，
-    // .NET 的 Connect 会一直等到下一个实例出现，等不到就挂死
-    // （安装脚本卡在"配置防护策略"、退出码 -1 就是这么来的）。
+    // 常驻 4 个 accept 实例，接上就交给 handler，accept 本身不等 handler。
     private const int AcceptWorkers = 4;
 
     private async Task LoopAsync(CancellationToken ct)
@@ -82,17 +100,14 @@ public sealed class NamedPipeServer : IDisposable
             NamedPipeServerStream? pipe = null;
             try
             {
-                // MaxAllowedServerInstances：不设上限。旧版写死 10，只要有几个连接卡在
-                // handler 里没释放，第 11 个 CreateNamedPipe 就报 ERROR_PIPE_BUSY，
-                // 之后永久失败，整个服务就再也收不到 GUI 请求。
                 pipe = NamedPipeServerStreamAcl.Create(
-                    "C2H6OControl",
+                    ShortName,
                     PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous,
-                    0,
-                    0,
+                    BufferSize,
+                    BufferSize,
                     CreatePipeSecurity());
 
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
@@ -127,16 +142,11 @@ public sealed class NamedPipeServer : IDisposable
     private async Task HandleClientAsync(NamedPipeServerStream pipe, CancellationToken ct)
     {
         // 读一行最多等 8 秒；GUI 的读超时是 3 秒，这里留足余量。
-        // 以前这里用的是服务生命周期的 token，一旦客户端连上却不发数据，
-        // 这个 handler 会一直挂着，pipe 永不释放 —— 泄漏 10 个实例就把
-        // 整个服务锁死（日志里的 "所有的管道范例都在使用中"）。
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            using var reader = new StreamReader(pipe, System.Text.Encoding.UTF8, false, 4096, leaveOpen: true);
-            using var writer = new StreamWriter(pipe, System.Text.Encoding.UTF8, 4096, leaveOpen: true) { AutoFlush = true };
-            string? line = await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false);
+            string? line = await ReadLineAsync(pipe, timeout.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line))
                 return;
 
@@ -156,7 +166,12 @@ public sealed class NamedPipeServer : IDisposable
                 response = new PipeResponse { Ok = false, Error = "bad json: " + ex.Message };
             }
 
-            await writer.WriteLineAsync(JsonSerializer.Serialize(response, JsonOptions)).ConfigureAwait(false);
+            var body = JsonSerializer.SerializeToUtf8Bytes(response, JsonOptions);
+            var payload = new byte[body.Length + 1];
+            Buffer.BlockCopy(body, 0, payload, 0, body.Length);
+            payload[^1] = (byte)'\n';
+            await pipe.WriteAsync(payload, timeout.Token).ConfigureAwait(false);
+            await pipe.FlushAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -170,6 +185,26 @@ public sealed class NamedPipeServer : IDisposable
         {
             try { pipe.Dispose(); } catch { }
         }
+    }
+
+    private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken ct)
+    {
+        var buffer = new byte[BufferSize];
+        int used = 0;
+        while (used < buffer.Length)
+        {
+            int n = await stream.ReadAsync(buffer.AsMemory(used), ct).ConfigureAwait(false);
+            if (n <= 0) break;
+            used += n;
+            int nl = Array.IndexOf(buffer, (byte)'\n', 0, used);
+            if (nl >= 0)
+            {
+                used = nl;
+                break;
+            }
+        }
+        if (used <= 0) return null;
+        return Encoding.UTF8.GetString(buffer, 0, used).TrimStart('\uFEFF').TrimEnd('\r');
     }
 
     public void Dispose()

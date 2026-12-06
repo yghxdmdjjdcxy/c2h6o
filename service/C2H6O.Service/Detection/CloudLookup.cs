@@ -36,8 +36,23 @@ public static class CloudLookup
     private static string _token = "";
     private static int _timeoutMs = 2500;
     private static HttpClient? _http;
+    private static DateTime _lastOkAt = DateTime.MinValue;
+    private static DateTime _lastFailAt = DateTime.MinValue;
 
     public static bool Enabled => _enabled;
+
+    /// <summary>没查过时按"通"算，只要没有比最后一次成功更新的失败记录。</summary>
+    public static bool Healthy => _enabled && _lastOkAt >= _lastFailAt;
+
+    public static string HealthText
+    {
+        get
+        {
+            if (!_enabled) return "未启用";
+            if (_lastOkAt == DateTime.MinValue && _lastFailAt == DateTime.MinValue) return "等待首次查询";
+            return _lastOkAt >= _lastFailAt ? "已连通" : "最近一次查询失败";
+        }
+    }
 
     public static void Configure(bool enabled, string baseUrl, string token, int timeoutMs)
     {
@@ -87,9 +102,11 @@ public static class CloudLookup
             using var resp = http.Send(req, HttpCompletionOption.ResponseContentRead, cts.Token);
             if (!resp.IsSuccessStatusCode)
             {
+                _lastFailAt = DateTime.UtcNow;
                 DriverClient.Log($"cloud lookup http {resp.StatusCode} for {key}");
                 return null; // 不缓存失败，下次还能再试
             }
+            _lastOkAt = DateTime.UtcNow;
 
             string body = resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult();
             using var doc = JsonDocument.Parse(body);
@@ -124,6 +141,7 @@ public static class CloudLookup
         }
         catch (Exception ex)
         {
+            _lastFailAt = DateTime.UtcNow;
             DriverClient.Log($"cloud lookup failed for {key}: {ex.GetType().Name} {ex.Message}");
             return null;
         }

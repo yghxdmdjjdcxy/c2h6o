@@ -208,6 +208,19 @@ uwIDAQAB
                 });
             }
 
+            // 内置字节签名必须独立于 Defender：Defender 关掉时它也要能认 EICAR 这类测试串
+            string? builtin = BuiltInSignatureScan(path);
+            if (builtin != null)
+            {
+                report.Results.Add(new ScanProviderResult
+                {
+                    Provider = "signature",
+                    Verdict = ScanVerdict.Malicious,
+                    Score = 100,
+                    Detail = builtin
+                });
+            }
+
             RefreshHealth();
             report.DefenderAvailable = _defenderAvailable;
             report.FallbackActive = true;
@@ -248,15 +261,17 @@ uwIDAQAB
 
             report.Score = report.Results.Count == 0 ? 0 : report.Results.Max(r => r.Score);
             bool hasMalicious = report.Results.Any(r => r.Verdict == ScanVerdict.Malicious);
-            bool hasSuspicious = report.Results.Any(r => r.Verdict == ScanVerdict.Suspicious) ||
-                                 report.Score >= pack.Pe.SuspiciousThreshold;
-            bool defenderClean = report.Results.Any(r => r.Provider == "defender" && r.Verdict == ScanVerdict.Clean);
+            // 阈值只对 PE 结构分生效。以前拿全局最高分去比 30，ML 概率 54 的正常
+            // DLL（WebView2、obs-hook）全被标成可疑，一次快扫能扫出几十个假阳性。
+            bool peSuspicious = report.Results.Any(r => r.Provider == "pe" && r.Score >= pack.Pe.SuspiciousThreshold);
+            bool hasSuspicious = report.Results.Any(r => r.Verdict == ScanVerdict.Suspicious) || peSuspicious;
+            bool anyClean = report.Results.Any(r => r.Verdict == ScanVerdict.Clean);
 
             report.Verdict = hasMalicious
                 ? ScanVerdict.Malicious
                 : hasSuspicious
                     ? ScanVerdict.Suspicious
-                    : defenderClean
+                    : anyClean
                         ? ScanVerdict.Clean
                         : ScanVerdict.Unknown;
 
@@ -310,6 +325,17 @@ uwIDAQAB
     {
         if (DateTime.Now - _healthAt < TimeSpan.FromSeconds(30)) return;
         _healthAt = DateTime.Now;
+
+        // 先看引擎本体在不在跑。0.5.4 只看 MpCmdRun.exe 存在且签名正确，
+        // 于是在"Defender 被关掉但文件还在"的机器上谎报可用。
+        string serviceState = DefenderServiceState();
+        if (serviceState != "running")
+        {
+            _defenderAvailable = false;
+            _defenderStatus = "WinDefend " + serviceState;
+            return;
+        }
+
         string? mp = FindMpCmdRun();
         if (mp == null)
         {
@@ -335,6 +361,26 @@ uwIDAQAB
         {
             _defenderAvailable = false;
             _defenderStatus = "MpCmdRun signature check failed: " + ex.Message;
+        }
+    }
+
+    private static string DefenderServiceState()
+    {
+        try
+        {
+            using var sc = new System.ServiceProcess.ServiceController("WinDefend");
+            return sc.Status switch
+            {
+                System.ServiceProcess.ServiceControllerStatus.Running => "running",
+                System.ServiceProcess.ServiceControllerStatus.Stopped => "stopped",
+                System.ServiceProcess.ServiceControllerStatus.StartPending => "starting",
+                System.ServiceProcess.ServiceControllerStatus.StopPending => "stopping",
+                var other => other.ToString().ToLowerInvariant()
+            };
+        }
+        catch (Exception ex)
+        {
+            return "unavailable: " + ex.Message;
         }
     }
 

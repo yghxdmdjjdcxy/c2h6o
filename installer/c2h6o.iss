@@ -12,7 +12,7 @@
 ; 产品改为纯用户态（检测 / 隔离 / 回滚 / 沙箱）。driver\ 源码保留，将来签得动再接回。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.5.3"
+#define MyAppVersion "0.5.5"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -42,7 +42,7 @@ ChangesAssociations=no
 UsePreviousAppDir=yes
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
@@ -91,10 +91,133 @@ begin
             FileExists(ExpandConstant('{pf32}\Sandboxie\Start.exe'));
 end;
 
+{ ---- 安装包自校验：跑起来先对服务器上的 SHA，对不上就停 ----
+  拿到的是被改过的包（镜像缓存、二次打包、U 盘里被替换），再往下装就是把
+  别人的代码装进 Program Files。校验清单是纯文本，一行一个文件：
+  C2H6O-Setup-0.5.5.exe <sha256> }
+
+const
+  VerifyUrl = 'https://c2h6o-antivirus.ccwu.cc/verify.txt';
+
+{ 浏览器重复下载会存成「xxx (1).exe」，去掉这个后缀再查清单，
+  否则改过的副本改个名就能绕过校验。 }
+function NormalizeName(const N: String): String;
+var
+  Dot, P, I: Integer;
+  Base, Ext: String;
+  Digits: Boolean;
+begin
+  Dot := Length(N);
+  while (Dot > 0) and (N[Dot] <> '.') do Dec(Dot);
+  if Dot = 0 then
+  begin
+    Result := N;
+    Exit;
+  end;
+  Base := Copy(N, 1, Dot - 1);
+  Ext := Copy(N, Dot, Length(N));
+  if (Length(Base) > 3) and (Base[Length(Base)] = ')') then
+  begin
+    P := Length(Base);
+    while (P > 0) and (Base[P] <> '(') do Dec(P);
+    if (P > 1) and (Base[P - 1] = ' ') then
+    begin
+      Digits := True;
+      for I := P + 1 to Length(Base) - 1 do
+        if (Base[I] < '0') or (Base[I] > '9') then Digits := False;
+      if Digits then Base := Copy(Base, 1, P - 2);
+    end;
+  end;
+  Result := Base + Ext;
+end;
+
+{ 用 PowerShell 抓校验清单：8 秒超时，失败立刻返回，不拖住安装器。 }
+function FetchVerifyList(const Dest: String): Boolean;
+var
+  Script, ScriptPath, PsExe: String;
+  Code: Integer;
+begin
+  Result := False;
+  ScriptPath := ExpandConstant('{tmp}\c2h6o-verify.ps1');
+  PsExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PsExe) then Exit;
+
+  Script :=
+    'param([string]$Url,[string]$Out)' + #13#10 +
+    'try {' + #13#10 +
+    '  $r=[Net.HttpWebRequest]::Create($Url)' + #13#10 +
+    '  $r.Timeout=8000; $r.ReadWriteTimeout=8000; $r.UserAgent="C2H6O-Setup"' + #13#10 +
+    '  $p=$r.GetResponse(); $s=$p.GetResponseStream()' + #13#10 +
+    '  $t=(New-Object IO.StreamReader($s)).ReadToEnd(); $p.Close()' + #13#10 +
+    '  [IO.File]::WriteAllText($Out,$t,[Text.Encoding]::ASCII)' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch { exit 1 }';
+  if not SaveStringToFile(ScriptPath, Script, False) then Exit;
+
+  if not Exec(PsExe, '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
+              '" -Url "' + VerifyUrl + '" -Out "' + Dest + '"', '',
+              SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
+  Result := (Code = 0) and FileExists(Dest);
+end;
+
+function VerifyOwnIntegrity: Boolean;
+var
+  Lines: TArrayOfString;
+  i, p: Integer;
+  Line, Name, Want, Got, Temp: String;
+begin
+  Result := True;
+  Temp := ExpandConstant('{tmp}\c2h6o-verify.txt');
+  { 不用 DownloadTemporaryFile：它走 WinInet，连不上时没有超时，会把安装器
+    永远卡在加载窗口。改成调 PowerShell 带超时抓清单，失败就走离线分支。 }
+  if not FetchVerifyList(Temp) then
+  begin
+    { 离线装机场景：拿不到清单不硬拦，但要让人知道这次没校验 }
+    Result := MsgBox('连不上校验服务器，这次没法确认安装包完不完整。' + #13#10#13#10 +
+                     '仍要继续安装吗？', mbConfirmation, MB_YESNO) = IDYES;
+    Exit;
+  end;
+
+  if not LoadStringsFromFile(Temp, Lines) then Exit;
+
+  Name := NormalizeName(ExtractFileName(ExpandConstant('{srcexe}')));
+  Want := '';
+  for i := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    Line := Trim(Lines[i]);
+    p := Pos(' ', Line);
+    if p <= 0 then Continue;
+    if CompareText(Copy(Line, 1, p - 1), Name) = 0 then
+    begin
+      Want := Lowercase(Trim(Copy(Line, p + 1, Length(Line))));
+      Break;
+    end;
+  end;
+
+  { 清单里没有这个名字：开发构建，放行 }
+  if Want = '' then Exit;
+
+  Got := Lowercase(GetSHA256OfFile(ExpandConstant('{srcexe}')));
+  if Got = Want then Exit;
+
+  MsgBox('安装包校验失败，文件可能被改过或没下载完整。' + #13#10#13#10 +
+         '文件名：' + Name + #13#10 +
+         '期望 SHA-256：' + Want + #13#10 +
+         '实际 SHA-256：' + Got + #13#10#13#10 +
+         '请回到官网重新下载：https://c2h6o-antivirus.ccwu.cc/download.html',
+         mbError, MB_OK);
+  Result := False;
+end;
+
 function InitializeSetup(): Boolean;
 var
   Found: Boolean;
 begin
+  if not VerifyOwnIntegrity then
+  begin
+    Result := False;
+    Exit;
+  end;
   Result := True;
   Found := SandboxieInstalled;
   if not Found then
@@ -191,3 +314,4 @@ begin
   if CurStep = ssPostInstall then
     InstallRuntime;
 end;
+

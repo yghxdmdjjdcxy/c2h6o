@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using C2H6O.Service.Detection;
+using C2H6O.Service.UserMode;
 
 namespace C2H6O.Service;
 
@@ -20,11 +21,14 @@ public sealed class PolicyEngine : IDisposable
     private readonly Stats _stats = new();
     private readonly ScanSession _scan = new();
     private NamedPipeServer? _pipe;
+    private ProcessWatchdog? _watchdog;
     private bool _disposed;
     private bool? _lastDriverConnected;
     private long _totalEvents;
     private long _blockedEvents;
     private long _sandboxRuns;
+
+    private bool WatchdogActive => _watchdog?.Running == true;
 
     public PolicyEngine(ConfigStore configStore, DriverClient driver)
     {
@@ -50,6 +54,10 @@ public sealed class PolicyEngine : IDisposable
         }
         _pipe = new NamedPipeServer(this);
         _pipe.Start();
+
+        // 没有驱动就没有事件源：0.5.4 在这种机器上事件数恒为 0，界面却写着"已受保护"。
+        // 现在至少把用户态进程看护拉起来，能事后阻断；驱动接上后它自动退场。
+        if (!_driver.Connected) StartWatchdog("driver not connected");
         if (_configStore.Current.BootGuardEnabled)
         {
             BootGuard.Start(ReportBoot, _configStore.Current.BootGuardIntervalMinutes,
@@ -125,7 +133,133 @@ public sealed class PolicyEngine : IDisposable
 
     private void OnConnectionChanged(bool connected)
     {
-        if (connected) ApplyModeToDriver();
+        if (connected)
+        {
+            ApplyModeToDriver();
+            // 驱动回来就交给驱动，避免同一进程被记两次、杀两次
+            StopWatchdog("driver connected");
+        }
+        else
+        {
+            StartWatchdog("driver disconnected");
+        }
+    }
+
+    private void StartWatchdog(string reason)
+    {
+        if (_watchdog != null) return;
+        _watchdog = new ProcessWatchdog(OnUserModeProcessStart);
+        _watchdog.Start();
+        DriverClient.Log($"watchdog: started ({reason})");
+    }
+
+    private void StopWatchdog(string reason)
+    {
+        if (_watchdog == null) return;
+        _watchdog.Dispose();
+        _watchdog = null;
+        DriverClient.Log($"watchdog: stopped ({reason})");
+    }
+
+    /// <summary>
+    /// 用户态看护看到的是"已经启动"的进程，所以这里只能事后处置：
+    /// 判成恶意就杀掉并把事件标成 blocked；判不清就留下来等人工裁决。
+    /// 系统目录与 Program Files 不在这里处理，避免把正常更新当成样本。
+    /// </summary>
+    private void OnUserModeProcessStart(uint pid, string path)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(path)) return;
+        if (!IsWatchedProcessPath(path)) return;
+
+        var cfg = _configStore.Current;
+        Interlocked.Increment(ref _totalEvents);
+        _recent.Enqueue(new RecentEvent
+        {
+            Time = DateTime.Now,
+            Kind = "usermode-exec",
+            Path = path,
+            Flags = 0,
+            Pid = pid,
+            Subject = Path.GetFileName(path),
+            Blocked = false
+        });
+        while (_recent.Count > 200) _recent.TryDequeue(out _);
+
+        _ = Task.Run(() => JudgeUserModeProcess(pid, path, cfg));
+    }
+
+    private static bool IsWatchedProcessPath(string path)
+    {
+        string p = path.ToLowerInvariant();
+        if (p.StartsWith(@"c:\windows\", StringComparison.Ordinal)) return false;
+        if (p.StartsWith(@"c:\program files\", StringComparison.Ordinal)) return false;
+        if (p.StartsWith(@"c:\program files (x86)\", StringComparison.Ordinal)) return false;
+        if (p.StartsWith(@"c:\programdata\microsoft\", StringComparison.Ordinal)) return false;
+        if (p.StartsWith(@"c:\c2h6o\", StringComparison.Ordinal)) return false;
+        return true;
+    }
+
+    private void JudgeUserModeProcess(uint pid, string path, ServiceConfig cfg)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            string hash = ComputeSha256(path);
+            if (cfg.AllowHashes.Any(h => string.Equals(h, hash, StringComparison.OrdinalIgnoreCase))) return;
+            if (GoodCache.TryGet(hash, out _)) return;
+            if (cfg.DenyHashes.Any(h => string.Equals(h, hash, StringComparison.OrdinalIgnoreCase)))
+            {
+                KillAndRecord(pid, path, "deny-list hash", cfg);
+                return;
+            }
+
+            var report = ScanEngine.ScanFile(path, hash, cfg.PreScanWithDefender, cfg.MlEnabled, cfg.RuleEngineEnabled);
+            DriverClient.Log($"watchdog scan {path} pid={pid}: {report.Summary}");
+
+            if (report.Verdict == ScanVerdict.Malicious)
+            {
+                if (cfg.Mode == "block")
+                {
+                    KillAndRecord(pid, path, $"scan {report.Score} {report.Summary}", cfg);
+                }
+                else
+                {
+                    RegisterScanFinding(path, report);
+                }
+                return;
+            }
+
+            if (report.Verdict == ScanVerdict.Suspicious)
+            {
+                RegisterScanFinding(path, report);
+            }
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log($"watchdog judge failed {path}: {ex.Message}");
+        }
+    }
+
+    private void KillAndRecord(uint pid, string path, string reason, ServiceConfig cfg)
+    {
+        bool killed = ProcessGuard.Kill(pid, reason);
+        if (killed) Interlocked.Increment(ref _blockedEvents);
+        _recent.Enqueue(new RecentEvent
+        {
+            Time = DateTime.Now,
+            Kind = killed ? "usermode-block" : "usermode-block-failed",
+            Path = path,
+            Flags = 0,
+            Pid = pid,
+            Subject = Path.GetFileName(path),
+            Blocked = killed
+        });
+        while (_recent.Count > 200) _recent.TryDequeue(out _);
+        DriverClient.Log($"watchdog block pid={pid} path={path} killed={killed} reason={reason}");
+        if (!killed && cfg.Mode == "block")
+        {
+            EventLog.Watch("watchdog-fail", $"pid={pid} {reason}");
+        }
     }
 
     private void ApplyModeToDriver()
@@ -606,10 +740,11 @@ public sealed class PolicyEngine : IDisposable
 
     public void ScanDefaults()
     {
-        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        string temp = Path.GetTempPath();
-        StartScan("快速查杀", new[] { desktop, downloads, temp, @"C:\Windows\Temp" });
+        // LocalSystem 的"桌面"是 systemprofile 下不存在的目录，按它扫一定是 0 个文件。
+        // 这里改成磁盘上真实存在的用户目录 + 公共位置。
+        var roots = ScanTargets.Roots();
+        DriverClient.Log($"scan targets: {roots.Count} roots -> " + string.Join(" | ", roots.Take(8)));
+        StartScan("快速查杀", roots);
     }
 
     /// <summary>
@@ -630,29 +765,15 @@ public sealed class PolicyEngine : IDisposable
             try
             {
                 var cfg = _configStore.Current;
-                var files = new List<string>();
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var root in rootList)
+                var files = ScanTargets.Enumerate(rootList, IsScanTarget, 4000,
+                    (dir, msg) => DriverClient.Log($"scan skip {dir}: {msg}"));
+
+                if (files.Count == 0)
                 {
-                    if (File.Exists(root))
-                    {
-                        if (seen.Add(root)) files.Add(root);
-                        continue;
-                    }
-                    if (!Directory.Exists(root)) continue;
-                    try
-                    {
-                        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-                        {
-                            if (files.Count >= 4000) break;
-                            if (!IsScanTarget(f)) continue;
-                            if (seen.Add(f)) files.Add(f);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        DriverClient.Log($"scan enumerate failed {root}: {ex.Message}");
-                    }
+                    _scan.Begin(label, 0);
+                    _scan.Empty($"扫描范围内没有可扫描的文件（{rootList.Count} 个目录）");
+                    DriverClient.Log($"scan empty: {label} roots={rootList.Count} -> " + string.Join(" | ", rootList));
+                    return;
                 }
 
                 _scan.Begin(label, files.Count);
@@ -850,6 +971,67 @@ public sealed class PolicyEngine : IDisposable
         return (Math.Min(score, 100), reasons);
     }
 
+    /// <summary>
+    /// 防护能力 = 六条链路真实可用性的加权和。驱动不在、看护没起来、云查挂了、
+    /// VSS 建不出快照，都要如实扣分——"服务在线"本身不等于"防护满血"。
+    /// </summary>
+    private ProtectionDto ComputeProtection(bool driverConnected)
+    {
+        var cfg = _configStore.Current;
+        string rollbackStatus = Recovery.RecoveryHost.Status ?? "";
+        bool engineOk = !string.IsNullOrWhiteSpace(ScanEngine.SignatureVersion);
+        bool cloudOk = cfg.CloudLookupEnabled && CloudLookup.Enabled && CloudLookup.Healthy;
+        bool sandboxOk = SandboxieRunner.FindStartExe() != null;
+        bool rollbackOk = cfg.RollbackEnabled && !rollbackStatus.Contains("失败");
+
+        var items = new List<CapabilityItem>
+        {
+            new()
+            {
+                Key = "driver", Label = "驱动级实时拦截", Weight = 35, Ok = driverConnected,
+                Detail = driverConnected ? "事件端口已连接，执行前可拦" : "驱动未加载：只剩用户态事后阻断"
+            },
+            new()
+            {
+                Key = "watchdog", Label = "用户态进程看护", Weight = 25, Ok = WatchdogActive,
+                Detail = WatchdogActive ? "Toolhelp 轮询中，发现即处置" : "未运行：没有事件源"
+            },
+            new()
+            {
+                Key = "engine", Label = "本地扫描引擎", Weight = 15, Ok = engineOk,
+                Detail = engineOk
+                    ? $"签名 {ScanEngine.SignatureVersion} · 规则 {YaraLite.RuleCount} 条 · ML {(cfg.MlEnabled ? "开" : "关")}"
+                    : "签名包未加载"
+            },
+            new()
+            {
+                Key = "cloud", Label = "云查与云沙箱", Weight = 10, Ok = cloudOk,
+                Detail = cfg.CloudLookupEnabled ? CloudLookup.HealthText : "未启用"
+            },
+            new()
+            {
+                Key = "sandbox", Label = "Sandboxie 沙箱", Weight = 7, Ok = sandboxOk,
+                Detail = sandboxOk ? "Start.exe 在位" : "未安装 Sandboxie-Plus"
+            },
+            new()
+            {
+                Key = "rollback", Label = "文件回滚（VSS）", Weight = 8, Ok = rollbackOk,
+                Detail = rollbackOk ? "快照可用" : (cfg.RollbackEnabled ? rollbackStatus : "已关闭")
+            }
+        };
+
+        int score = items.Where(i => i.Ok).Sum(i => i.Weight);
+        var missing = items.Where(i => !i.Ok).Select(i => i.Label).ToList();
+        string grade = score >= 90 ? "完整" : score >= 70 ? "可用但有缺口" : score >= 40 ? "明显缺口" : "形同虚设";
+        return new ProtectionDto
+        {
+            Score = score,
+            Grade = grade,
+            Summary = missing.Count == 0 ? "各条链路都在位" : "缺口：" + string.Join("、", missing),
+            Items = items
+        };
+    }
+
     public StateDto GetState()
     {
         var cfg = _configStore.Current;
@@ -891,6 +1073,7 @@ public sealed class PolicyEngine : IDisposable
             GoodCacheCount = GoodCache.Count,
             RollbackEnabled = cfg.RollbackEnabled,
             RollbackStatus = Recovery.RecoveryHost.Status,
+            Protection = ComputeProtection(driverConnected),
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
@@ -1045,6 +1228,7 @@ public sealed class PolicyEngine : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        StopWatchdog("dispose");
         _pipe?.Dispose();
         _driver.Dispose();
     }
