@@ -29,6 +29,16 @@
 <section class="pad"><div class="wrap">
   <div class="grid" style="gap:18px">
     <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.6：病毒库可以单独更新了</h3><span class="chip clean">2026-12-06</span></div>
+      <p style="margin-top:10px">以前特征库跟着安装包走，换一批哈希就得重新下发整个客户端。现在拆成独立病毒库：服务器放一个压缩包 + 一份签名清单，控制台"检查更新"拉到新版本后点"下载并安装"，校验大小、SHA-256、包内签名，全部对上才替换本地库并热加载，扫描不停。清单和包都用独立的 RSA-2048 私钥签名，公钥钉在程序里，中间人改了包也装不进去。压缩包本体同时开放手动下载，方便往离线环境搬。</p>
+      <div class="meta">0.5.6 · defs · signed manifest</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.5：驱动不在也有防护，安装包加自校验</h3><span class="chip clean">2026-12-06</span></div>
+      <p style="margin-top:10px">之前的防护完全挂在内核驱动上：驱动没加载，事件恒为 0、快速查杀扫出 0 个文件，首页还写着"此设备已受保护"。0.5.5 补上用户态链路——进程看护每秒三次快照，新进程起来就判定，命中直接结束并记事件；快速查杀改扫真实用户目录（服务以 SYSTEM 跑，原来 Desktop/Downloads 被解析到 systemprofile，等于没扫）；Defender 停掉后不再谎报可用，内置特征库独立生效。首页改成"防护能力 N/100"，缺哪一块逐条列出。另外两个安装包启动时会去服务器核对自身 SHA-256，对不上立刻拒绝安装并提示重新下载。</p>
+      <div class="meta">0.5.5 · userland watchdog · integrity check</div>
+    </div>
+    <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.4：修掉"联系不上策略服务"，加离线全量包</h3><span class="chip clean">2026-12-06</span></div>
       <p style="margin-top:10px">控制台与策略服务的管道两端打开方式不一致（同步句柄对异步实例），请求压根投递不到，8 秒后超时，界面永远显示离线。现在两端都改重叠 I/O + 裸字节一行 JSON，实测 <code class="inline">get_state</code> 每秒一次、每次 0ms。同版本提供两个下载入口：默认引导下载在线安装器 2.4 MB（安装时联网拉组件），需要断网装的话选离线全量包 94 MB（自带运行时与 Sandboxie）。</p>
       <div class="meta">0.5.4 · pipe · 双下载入口</div>

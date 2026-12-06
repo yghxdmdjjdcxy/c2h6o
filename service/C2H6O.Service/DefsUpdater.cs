@@ -49,9 +49,12 @@ ewIDAQAB
 -----END PUBLIC KEY-----
 """;
 
-    public static readonly string SigDir = @"C:\C2H6O\signatures";
-    public static readonly string RulesDir = @"C:\C2H6O\rules";
-    public static readonly string StateDir = @"C:\C2H6O\data";
+    /// <summary>数据根：默认 C:\C2H6O，可用 C2H6O_DATA_ROOT 指到别处（便携部署 / 自测）。</summary>
+    public static string Root =>
+        Environment.GetEnvironmentVariable("C2H6O_DATA_ROOT") is { Length: > 0 } root ? root : @"C:\C2H6O";
+    public static string SigDir => Path.Combine(Root, "signatures");
+    public static string RulesDir => Path.Combine(Root, "rules");
+    public static string StateDir => Path.Combine(Root, "data");
     private static string RecordPath => Path.Combine(StateDir, "defs.json");
     private static string StagingRoot => Path.Combine(StateDir, "defs-staging");
 
@@ -109,6 +112,17 @@ ewIDAQAB
                 dto.Version = ScanEngine.SignatureVersion;
                 dto.State = "builtin";
                 dto.Message = "内置库";
+                try
+                {
+                    string builtin = Path.Combine(SigDir, "c2h6o-signatures.json");
+                    if (File.Exists(builtin))
+                    {
+                        var pack = JsonSerializer.Deserialize<SignaturePack>(File.ReadAllBytes(builtin), Json);
+                        dto.Hashes = pack?.Hashes?.Count ?? 0;
+                        dto.Patterns = pack?.Patterns?.Count ?? 0;
+                    }
+                }
+                catch { }
             }
             dto.Rules = dto.Rules == 0 ? Detection.YaraLite.RuleCount : dto.Rules;
         }
