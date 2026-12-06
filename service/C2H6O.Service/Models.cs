@@ -112,6 +112,27 @@ public sealed class Stats
     public int QuarantineCount { get; set; }
 }
 
+public sealed class CapabilityItem
+{
+    public string Key { get; set; } = "";
+    public string Label { get; set; } = "";
+    public int Weight { get; set; }
+    public bool Ok { get; set; }
+    public string Detail { get; set; } = "";
+}
+
+/// <summary>
+/// 防护能力是各条链路真实可用性的加权和，不是"服务在线就算满分"。
+/// 驱动没加载、Defender 停了、VSS 建不出快照，都要在这里扣分并给出原因。
+/// </summary>
+public sealed class ProtectionDto
+{
+    public int Score { get; set; }
+    public string Grade { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public List<CapabilityItem> Items { get; set; } = new();
+}
+
 public sealed class StateDto
 {
     public string Mode { get; set; } = "audit";
@@ -139,7 +160,8 @@ public sealed class StateDto
     public int GoodCacheCount { get; set; }
     public bool RollbackEnabled { get; set; } = true;
     public string RollbackStatus { get; set; } = "";
-    public string Version { get; set; } = "0.5.4";
+    public ProtectionDto Protection { get; set; } = new();
+    public string Version { get; set; } = "0.5.5";
 }
 
 public sealed class PipeRequest
@@ -163,3 +185,4 @@ public sealed class PipeResponse
     public string? ProcessPath { get; set; }
     public bool? Signed { get; set; }
 }
+

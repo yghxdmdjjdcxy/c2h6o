@@ -41,9 +41,9 @@ public static class TrustStore
         try
         {
             var cert = X509Certificate.CreateFromSignedFile(path);
-            trust.Status = "signed";
             string subject = cert.Subject ?? "";
             trust.Subject = subject;
+            trust.Detail = subject;
             foreach (var part in subject.Split(','))
             {
                 string trimmed = part.Trim();
@@ -52,7 +52,17 @@ public static class TrustStore
                 else if (trimmed.StartsWith("CN=", StringComparison.OrdinalIgnoreCase) && trust.Publisher.Length == 0)
                     trust.Publisher = trimmed[3..].Trim('"');
             }
-            trust.Detail = subject;
+
+            // 有证书不等于签名有效：尾巴上贴过字节的文件证书还在，但哈希对不上
+            if (!SignatureTrust.IsValid(path))
+            {
+                trust.Status = "invalid";
+                trust.Trusted = false;
+                trust.Detail = subject + " · digest mismatch";
+                return trust;
+            }
+
+            trust.Status = "signed";
             foreach (var known in TrustedPublishers)
             {
                 if (trust.Publisher.Contains(known, StringComparison.OrdinalIgnoreCase))

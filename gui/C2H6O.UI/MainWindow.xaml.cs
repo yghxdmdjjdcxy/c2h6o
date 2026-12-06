@@ -96,6 +96,11 @@ public partial class MainWindow : Window
         ScanPhaseText.Text = "策略服务未连接";
         SetRing(0);
         ScanPercentText.Text = "—";
+        HeroScoreText.Text = "—";
+        HeroScoreText.Foreground = Bad();
+        HeroScoreLabel.Text = "/ 100";
+        ProtectionLine.Text = "读不到防护能力明细";
+        ProtectionLine.Foreground = Dim();
     }
 
     private void ApplyState(StateDto s)
@@ -105,17 +110,46 @@ public partial class MainWindow : Window
         ModePill.Background = s.Mode == "block" ? AccentSoft() : WarnSoft();
         VersionText.Text = "v" + s.Version;
 
-        // 0.5.1 起只有用户态：健康度不再看内核驱动，能连上策略服务就算在防护
+        // 防护能力按六条链路的真实可用性算分，"服务在线"不再等于满分
+        var prot = s.Protection;
+        int score = prot?.Score ?? 0;
+        if (prot != null && prot.Items.Count > 0)
+        {
+            HeroScoreText.Text = score.ToString();
+            HeroScoreText.Foreground = score >= 90 ? Accent() : score >= 70 ? Warn() : Bad();
+            HeroScoreLabel.Text = $"/ 100 · {prot.Grade}";
+            ProtectionLine.Text = string.Join("   ", prot.Items.Select(i => $"{i.Mark} {i.Label}"));
+            ProtectionLine.ToolTip = string.Join("\n", prot.Items.Select(i => $"{i.Mark} {i.Label}（{i.Weight}）：{i.Detail}"));
+            ProtectionLine.Foreground = score >= 90 ? Accent() : score >= 70 ? Warn() : Bad();
+        }
+        else
+        {
+            HeroScoreText.Text = "—";
+            HeroScoreLabel.Text = "/ 100";
+            ProtectionLine.Text = "";
+        }
+
         if (s.Mode == "block")
         {
-            HeroTitle.Text = "此设备已受保护";
-            HeroSubtitle.Text = "执行门禁已开启，未知程序在启动前会被拦下，可疑文件先进沙箱。";
-            HeroShield.Fill = Accent();
+            if (score >= 90)
+            {
+                HeroTitle.Text = "此设备已受保护";
+                HeroSubtitle.Text = "执行门禁已开启，未知程序在启动前会被拦下，可疑文件先进沙箱。";
+                HeroShield.Fill = Accent();
+            }
+            else
+            {
+                HeroTitle.Text = $"防护能力 {score} / 100";
+                HeroSubtitle.Text = (prot?.Summary ?? "状态未知") + "。门禁开着，但缺的那条链路不会被界面糊过去。";
+                HeroShield.Fill = score >= 70 ? Warn() : Bad();
+            }
         }
         else
         {
             HeroTitle.Text = "防护在观察模式";
-            HeroSubtitle.Text = "门禁只记录不拦截，切到 block 模式才会真正阻断。";
+            HeroSubtitle.Text = score > 0
+                ? $"门禁只记录不拦截（能力 {score}/100），切到 block 模式才会真正阻断。"
+                : "门禁只记录不拦截，切到 block 模式才会真正阻断。";
             HeroShield.Fill = Warn();
         }
 
@@ -172,7 +206,7 @@ public partial class MainWindow : Window
 
         if (!_promptOpen)
         {
-            var pending = s.Pending.FirstOrDefault(x => x.CanDecide && x.Decision != "observe");
+            var pending = s.Pending.FirstOrDefault(x => x.CanDecide && x.Decision != "observe" && !x.Status.StartsWith("scan_", StringComparison.Ordinal));
             if (pending != null)
             {
                 _promptOpen = true;
@@ -209,7 +243,8 @@ public partial class MainWindow : Window
         }
 
         bool failed = scan.Phase.StartsWith("failed", StringComparison.OrdinalIgnoreCase);
-        ScanPhaseText.Text = scan.Active ? "正在扫描" : failed ? "扫描中断" : "扫描完成";
+        bool empty = scan.Phase.StartsWith("empty", StringComparison.OrdinalIgnoreCase);
+        ScanPhaseText.Text = scan.Active ? "正在扫描" : failed ? "扫描中断" : empty ? "扫描范围为空" : "扫描完成";
         ScanPercentText.Text = scan.Percent + "%";
         SetRing(scan.Percent);
         ScanIndexText.Text = scan.CountText;
@@ -225,7 +260,7 @@ public partial class MainWindow : Window
             : scan.CurrentName;
         ScanDetailText.Text = scan.Active
             ? scan.CurrentPath
-            : failed
+            : failed || empty
                 ? "中断：" + scan.Phase
                 : $"{scan.Root} · 干净 {scan.Clean} · 可疑 {scan.Suspicious} · 恶意 {scan.Malicious} · 失败 {scan.Failed}";
 

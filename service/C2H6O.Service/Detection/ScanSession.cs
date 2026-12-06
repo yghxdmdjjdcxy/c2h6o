@@ -158,6 +158,17 @@ public sealed class ScanSession
         }
     }
 
+    /// <summary>扫描范围里一个目标文件都没有：这不是"扫完没发现"，必须分开说。</summary>
+    public void Empty(string reason)
+    {
+        lock (_gate)
+        {
+            _active = false;
+            _phase = "empty: " + reason;
+            _finished = DateTime.Now;
+        }
+    }
+
     public ScanStateDto Snapshot()
     {
         lock (_gate)

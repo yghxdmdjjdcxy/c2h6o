@@ -2236,6 +2236,68 @@ static void Shoot(const std::wstring& path, const std::wstring& screen) {
     SavePng(bmp, path);
 }
 
+// ---------------------------------------------------------------- 自校验
+// 安装器一跑起来先对服务器上的 SHA-256。拿到的是被改过的包（镜像缓存、
+// 二次打包、下载断流），当场停下；不把别人的代码装进 Program Files。
+static const wchar_t* kVerifyUrl = L"https://c2h6o-antivirus.ccwu.cc/verify.txt";
+
+// 重复下载会存成「xxx (1).exe」，去掉这个后缀再查清单。
+static std::wstring NormalizeName(std::wstring n) {
+    size_t dot = n.find_last_of(L'.');
+    if (dot == std::wstring::npos) return n;
+    std::wstring base = n.substr(0, dot), ext = n.substr(dot);
+    if (base.size() > 3 && base.back() == L')') {
+        size_t op = base.find_last_of(L'(');
+        if (op != std::wstring::npos && op > 0 && base[op - 1] == L' ') {
+            bool digits = true;
+            for (size_t i = op + 1; i + 1 < base.size(); ++i)
+                if (!iswdigit(base[i])) { digits = false; break; }
+            if (digits) base = base.substr(0, op - 1);
+        }
+    }
+    return base + ext;
+}
+
+static std::wstring SelfName() {    size_t p = g_exePath.find_last_of(L"\\/");
+    return p == std::wstring::npos ? g_exePath : g_exePath.substr(p + 1);
+}
+
+static bool VerifySelfIntegrity() {
+    std::wstring text, err = HttpGetText(kVerifyUrl, text);
+    if (!err.empty()) {
+        std::wstring msg = L"连不上校验服务器，没法确认安装包完不完整。\n\n" + err +
+                           L"\n\n仍要继续安装吗？";
+        return MessageBoxW(nullptr, msg.c_str(), L"C2H6O 安装程序",
+                           MB_YESNO | MB_ICONWARNING) == IDYES;
+    }
+
+    std::wstring name = Lower(NormalizeName(SelfName()));
+    std::wstring want;
+    size_t pos = 0;
+    while (pos <= text.size()) {
+        size_t eol = text.find(L'\n', pos);
+        std::wstring line = text.substr(pos, eol == std::wstring::npos ? std::wstring::npos : eol - pos);
+        pos = (eol == std::wstring::npos) ? text.size() + 1 : eol + 1;
+        while (!line.empty() && (line.back() == L'\r' || line.back() == L' ')) line.pop_back();
+        size_t sp = line.find(L' ');
+        if (sp == std::wstring::npos) continue;
+        if (Lower(line.substr(0, sp)) == name) { want = Lower(line.substr(sp + 1)); break; }
+    }
+
+    if (want.empty()) return true;   // 清单里没这个名字：开发构建，放行
+
+    std::wstring got = Lower(HashFile(g_exePath));
+    if (got == want) return true;
+
+    std::wstring msg = L"安装包校验失败，文件可能被改过或没下载完整。\n\n"
+                       L"文件名：" + SelfName() + L"\n"
+                       L"期望 SHA-256：" + want + L"\n"
+                       L"实际 SHA-256：" + (got.empty() ? L"(读取失败)" : got) +
+                       L"\n\n请回到官网重新下载：https://c2h6o-antivirus.ccwu.cc/download.html";
+    MessageBoxW(nullptr, msg.c_str(), L"C2H6O 安装程序", MB_OK | MB_ICONERROR);
+    return false;
+}
+
 // ---------------------------------------------------------------- 入口
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
@@ -2263,6 +2325,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
         else if (a == L"--screen") next(shotScreen);
     }
     if (argv) LocalFree(argv);
+
+    if (shotPath.empty() && !VerifySelfIntegrity()) return 3;
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
