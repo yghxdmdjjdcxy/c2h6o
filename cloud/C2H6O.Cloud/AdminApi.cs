@@ -295,6 +295,7 @@ public sealed class AdminApi
     public static void MapAdminApi(WebApplication app)
     {
         var self = app.Services.GetRequiredService<AdminApi>();
+        var scanner = app.Services.GetRequiredService<SecurityScanService>();
 
         app.MapPost("/admin/api/register", async (AdminRegisterReq req, Captcha captcha, HttpContext ctx) =>
         {
@@ -427,6 +428,35 @@ public sealed class AdminApi
             return me is null
                 ? Results.Json(new { error = "未登录" }, statusCode: 401)
                 : Results.Json(new { ok = true, email = me.Email, username = me.Username, role = me.Role });
+        });
+
+        // ---- 网站安全扫描（管理后台）
+        // 只做被动体检：爬同源页面、读响应头、探测常见泄露文件；不发送注入/爆破 payload。
+        app.MapGet("/admin/api/security/target", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            return Results.Json(new { ok = true, baseUrl = scanner.DefaultTarget, note = "只扫描本站" });
+        });
+
+        app.MapPost("/admin/api/security/scan", async (SecurityScanReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            if (!scanner.Start(req.BaseUrl, out var error))
+                return Results.Json(new { error }, statusCode: 409);
+
+            await self.AuditAsync(me.Id, "security-scan-start", req.BaseUrl,
+                ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, started = true });
+        });
+
+        app.MapGet("/admin/api/security/status", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            return Results.Json(scanner.Status());
         });
 
         // ---- 审核（仅超级管理员）

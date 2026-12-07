@@ -29,7 +29,7 @@
 <section class="pad"><div class="wrap">
   <div class="cta-band">
     <div>
-      <h2 style="font-size:24px">C2H6O 0.5.6</h2>
+      <h2 style="font-size:24px">C2H6O 0.5.7</h2>
       <p>Windows 10 20H1+ / Windows 11 · 64 位 · 在线安装器 1.9 MB（推荐，安装时联网拉组件）· 离线全量包 94 MB（自带运行时与 Sandboxie，装的时候不联网）</p>
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
@@ -72,19 +72,19 @@ https://c2h6o-antivirus.ccwu.cc/defs/defs.sig</pre>
       <h3>校验安装包</h3>
       <p>下载后先核对 SHA-256，再运行。哈希与发布记录不一致就说明文件被改过。</p>
       <p style="margin-top:8px">安装包自己也会查：启动时向 <code class="inline">/verify.txt</code> 取对应哈希比对自身，对不上直接停下并提示重新下载。</p>
-      <p style="margin-top:12px;font-size:13px;color:var(--muted)">在线安装器 · C2H6O-Online-0.5.6.exe · 1,967,146 字节</p>
-      <pre style="margin-top:6px">feab55a9d1b4f4f220d527ba4209228f1e63051fc70bb1b1bc6b7e341809ab90</pre>
-      <p style="margin-top:12px;font-size:13px;color:var(--muted)">离线全量包 · C2H6O-Setup-0.5.6.exe · 98,538,121 字节</p>
-      <pre style="margin-top:6px">8db549ecb1b3359c4bfe0a78264e165bbd26e570dfc46ba24e32223ddcc112fc</pre>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">在线安装器 · C2H6O-Online-0.5.7.exe · 1,967,146 字节</p>
+      <pre style="margin-top:6px">565b0bf1a3878c01e6d8ee3f265055a8c0014679f30c09f8edb968b2b894b183</pre>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">离线全量包 · C2H6O-Setup-0.5.7.exe · 98,549,658 字节</p>
+      <pre style="margin-top:6px">818c14e94b4c5498244e84f05bc8675baac9caeafa16c267f1ec0d28809e7616</pre>
     </div>
     <div class="card">
       <h3>在 PowerShell 里核对</h3>
-      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Online-0.5.6.exe -Algorithm SHA256
+      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Online-0.5.7.exe -Algorithm SHA256
 
 <span class="c"># 或</span>
-certutil -hashfile C2H6O-Online-0.5.6.exe SHA256
+certutil -hashfile C2H6O-Online-0.5.7.exe SHA256
 
-<span class="c"># 离线全量包同理，把文件名换成 C2H6O-Setup-0.5.6.exe</span></pre>
+<span class="c"># 离线全量包同理，把文件名换成 C2H6O-Setup-0.5.7.exe</span></pre>
       <p style="color:var(--dim);font-size:12.5px;margin-top:10px">签名尚未接入公有 CA，安装时 Windows 可能提示"未知发布者"。</p>
     </div>
   </div>

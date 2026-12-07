@@ -16,6 +16,7 @@ builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<IMailer, SmtpMailer>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
+builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
 
 builder.WebHost.ConfigureKestrel(o =>

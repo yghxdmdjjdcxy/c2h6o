@@ -29,6 +29,11 @@
 <section class="pad"><div class="wrap">
   <div class="grid" style="gap:18px">
     <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.7：控制台交互修整，扫描更稳</h3><span class="chip clean">2026-12-07</span></div>
+      <p style="margin-top:10px">把控制台几处长期别扭的地方修了：标题栏拖动和双击最大化重新做命中测试，工作区最大化后不再留一条空白；确认框改成应用内对话框，不再弹系统 MessageBox；策略页显示策略服务实际状态，而不是猜。扫描侧按 SHA-256 去重，已判定良好的文件写入缓存，VSS 快照失败时把错误码直接显示出来。云端管理后台同日上线「安全扫描」，可以爬官网公开页面做被动体检，漏洞清单能直接导给同学修。</p>
+      <div class="meta">0.5.7 · gui · scan · admin security</div>
+    </div>
+    <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.6：病毒库可以单独更新了</h3><span class="chip clean">2026-12-06</span></div>
       <p style="margin-top:10px">以前特征库跟着安装包走，换一批哈希就得重新下发整个客户端。现在拆成独立病毒库：服务器放一个压缩包 + 一份签名清单，控制台"检查更新"拉到新版本后点"下载并安装"，校验大小、SHA-256、包内签名，全部对上才替换本地库并热加载，扫描不停。清单和包都用独立的 RSA-2048 私钥签名，公钥钉在程序里，中间人改了包也装不进去。压缩包本体同时开放手动下载，方便往离线环境搬。</p>
       <div class="meta">0.5.6 · defs · signed manifest</div>

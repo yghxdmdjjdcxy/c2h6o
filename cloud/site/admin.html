@@ -339,6 +339,7 @@
       <a href="#bans" data-view="bans">IP 封禁</a>
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
+      <a href="#security" data-view="security">安全扫描</a>
     </nav>
     <div class="who">
       <b id="who-name">—</b>
@@ -552,6 +553,39 @@
         <div id="tb-feedback"></div>
       </div>
     </section>
+    <section id="v-security" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>网站安全体检</h2>
+          <span id="sec-target" class="mono" style="font-size:12px;color:#6b7688;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+          <button class="pri" id="sec-run" type="button" style="width:auto;padding:8px 16px">开始扫描</button>
+          <button class="ghost" id="sec-html" type="button" disabled>导出 HTML</button>
+          <button class="ghost" id="sec-json" type="button" disabled>导出 JSON</button>
+        </div>
+        <div style="padding:14px 16px 16px">
+          <div id="sec-status" style="font-size:12.5px;color:#6b7688;line-height:1.7">点「开始扫描」，会爬取本站所有公开页面，检查响应头、表单、混合内容、常见泄露文件与 TLS 证书。只做被动体检，不发攻击 payload。</div>
+          <div class="kpis" id="sec-kpis" style="grid-template-columns:repeat(6,1fr);margin:14px 0 0"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd">
+          <h2>发现项</h2>
+          <div class="seg" id="sec-filter">
+            <button data-sev="all" class="on" type="button">全部 <span id="sec-n-all"></span></button>
+            <button data-sev="critical" type="button">严重 <span id="sec-n-critical"></span></button>
+            <button data-sev="high" type="button">高危 <span id="sec-n-high"></span></button>
+            <button data-sev="medium" type="button">中危 <span id="sec-n-medium"></span></button>
+            <button data-sev="low" type="button">低危 <span id="sec-n-low"></span></button>
+            <button data-sev="info" type="button">提示 <span id="sec-n-info"></span></button>
+          </div>
+        </div>
+        <div id="tb-security"><div class="empty">还没有扫描报告</div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="hd"><h2>已扫描页面</h2><span id="sec-pages" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-sec-pages"><div class="empty">—</div></div>
+      </div>
+    </section>
     <section id="v-bans" style="display:none">
       <div class="card" style="margin-bottom:14px">
         <div class="hd"><h2>新增封禁</h2></div>
@@ -748,7 +782,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback'].forEach(function (v) {
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -760,7 +794,8 @@
       orders: ['订单', '最近 100 笔'],
       bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
-      feedback: ['反馈', '被封禁用户的解封申诉与访客反馈']
+      feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
+      security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修']
     }[view];
     $('view-title').textContent = T[0];
     $('view-sub').textContent = T[1];
@@ -774,6 +809,7 @@
     if (view === 'bans') loadBans();
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
+    if (view === 'security') loadSecurity();
   }
 
   function buildHeadTools(view) {
@@ -1726,6 +1762,207 @@
       $('tb-orders').innerHTML = h + '</tbody></table>';
     });
   }
+
+  /* ---------------- 安全扫描 ---------------- */
+  var SEC = { report: null, filter: 'all', poll: null, target: '' };
+  var SEV = {
+    critical: ['严重', '#b91c1c', '#fee2e2'],
+    high: ['高危', '#b45309', '#ffedd5'],
+    medium: ['中危', '#a16207', '#fef3c7'],
+    low: ['低危', '#2563eb', '#dbeafe'],
+    info: ['提示', '#64748b', '#f1f5f9']
+  };
+
+  function secSev(s) { return SEV[s] || SEV.info; }
+  function secBadge(s) {
+    var v = secSev(s);
+    return '<span class="badge" style="background:' + v[2] + ';color:' + v[1] + '">' + v[0] + '</span>';
+  }
+  function secShort(url) { return String(url || '').replace(/^https?:\/\//, ''); }
+  function secTargetText() {
+    $('sec-target').textContent = SEC.target || '—';
+  }
+
+  function loadSecurity() {
+    api('/admin/api/security/target').then(function (j) {
+      SEC.target = j.baseUrl || '';
+      secTargetText();
+    }).catch(function () {});
+    api('/admin/api/security/status').then(function (j) {
+      if (j.running) {
+        $('sec-run').disabled = true;
+        $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
+          ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
+        clearTimeout(SEC.poll);
+        SEC.poll = setTimeout(secPoll, 1500);
+        return;
+      }
+      if (j.report) { secSetReport(j.report); return; }
+      if (j.error) {
+        $('sec-status').innerHTML = '<span style="color:#b42318">上次扫描失败：' + esc(j.error) + '</span>';
+      }
+    }).catch(function () {});
+  }
+
+  function secPoll() {
+    api('/admin/api/security/status').then(function (j) {
+      if (j.running) {
+        $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
+          ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
+        SEC.poll = setTimeout(secPoll, 1500);
+        return;
+      }
+      $('sec-run').disabled = false;
+      if (j.error) {
+        $('sec-status').innerHTML = '<span style="color:#b42318">扫描失败：' + esc(j.error) + '</span>';
+        return;
+      }
+      if (j.report) secSetReport(j.report);
+    }).catch(function (e) {
+      $('sec-run').disabled = false;
+      $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
+    });
+  }
+
+  function secSetReport(r) {
+    SEC.report = r;
+    SEC.filter = 'all';
+    SEC.target = r.baseUrl || SEC.target;
+    secTargetText();
+    $('sec-html').disabled = false;
+    $('sec-json').disabled = false;
+    var c = r.counts || {};
+    $('sec-status').innerHTML = '上次扫描：' + esc((r.startedAt || '').replace('T', ' ').slice(0, 19)) +
+      ' · ' + ((r.pages || []).length) + ' 个页面 · ' + (r.requests || 0) + ' 次请求 · 用时 ' +
+      ((r.durationMs || 0) / 1000).toFixed(1) + ' 秒 · <b>' + r.score + '/100</b>';
+    $('sec-pages').textContent = (r.pages ? r.pages.length : 0) + ' 个页面';
+    var k = [
+      ['critical', '严重'], ['high', '高危'], ['medium', '中危'], ['low', '低危'], ['info', '提示']
+    ];
+    $('sec-kpis').innerHTML = '<div class="kpi" style="grid-column:span 1"><div class="label">安全评分</div><div class="value" style="font-size:26px;color:' +
+      (r.score >= 85 ? '#0f7b4f' : r.score >= 60 ? '#a16207' : '#b91c1c') + '">' + r.score + '</div><div class="trend">满分 100</div></div>' +
+      k.map(function (x) {
+        var v = SEV[x[0]];
+        return '<div class="kpi"><div class="label">' + x[1] + '</div><div class="value" style="font-size:26px;color:' +
+          v[1] + '">' + (c[x[0]] || 0) + '</div><div class="trend">发现项</div></div>';
+      }).join('');
+    ['critical','high','medium','low','info'].forEach(function (s) {
+      $('sec-n-' + s).textContent = (c[s] || 0) ? '(' + c[s] + ')' : '';
+    });
+    $('sec-n-all').textContent = (r.findings || []).length ? '(' + r.findings.length + ')' : '';
+    document.querySelectorAll('#sec-filter button').forEach(function (b) {
+      b.className = b.dataset.sev === 'all' ? 'on' : '';
+    });
+    secRender();
+    secRenderPages();
+  }
+
+  function secRender() {
+    var r = SEC.report;
+    if (!r) return;
+    var list = (r.findings || []).filter(function (f) {
+      return SEC.filter === 'all' || f.severity === SEC.filter;
+    });
+    if (!list.length) {
+      $('tb-security').innerHTML = '<div class="empty">' +
+        (SEC.filter === 'all' ? '没有发现项，网站状态不错。' : '这个级别没有发现项。') + '</div>';
+      return;
+    }
+    var h = '<table class="tbl"><thead><tr><th style="width:74px">级别</th><th style="width:88px">类型</th>' +
+      '<th style="width:220px">页面</th><th>问题与证据</th><th style="width:340px">修复建议</th></tr></thead><tbody>';
+    list.forEach(function (f) {
+      h += '<tr>' +
+        '<td>' + secBadge(f.severity) + '</td>' +
+        '<td style="font-size:12px;color:#475569">' + esc(f.category) + '</td>' +
+        '<td style="font-size:11.5px;word-break:break-all"><a href="' + esc(f.page) +
+          '" target="_blank" rel="noopener noreferrer" style="color:#2563eb">' + esc(secShort(f.page)) + '</a></td>' +
+        '<td style="white-space:normal;line-height:1.65"><b style="font-size:12.8px">' + esc(f.title) + '</b>' +
+          '<div class="mono" style="margin-top:4px;font-size:11px;color:#6b7688;word-break:break-all">' +
+          esc(f.evidence || '') + '</div></td>' +
+        '<td style="white-space:normal;line-height:1.6;font-size:12px;color:#475569">' + esc(f.fix || '') + '</td>' +
+      '</tr>';
+    });
+    $('tb-security').innerHTML = h + '</tbody></table>';
+  }
+
+  function secRenderPages() {
+    var r = SEC.report;
+    if (!r || !r.pages || !r.pages.length) { $('tb-sec-pages').innerHTML = '<div class="empty">—</div>'; return; }
+    var h = '<table class="tbl"><thead><tr><th>页面</th><th style="width:180px">标题</th><th style="width:70px">状态</th>' +
+      '<th style="width:90px" class="num">大小</th><th style="width:70px" class="num">耗时</th></tr></thead><tbody>';
+    r.pages.forEach(function (p) {
+      h += '<tr><td style="font-size:11.5px;word-break:break-all">' + esc(secShort(p.url)) + '</td>' +
+        '<td style="font-size:12px;color:#475569">' + esc(p.title || '—') + '</td>' +
+        '<td><span class="badge ' + (p.status >= 200 && p.status < 400 ? 'clean' : 'malicious') + '">' +
+          (p.status || 'ERR') + '</span></td>' +
+        '<td class="num" style="font-size:12px">' + bytes(p.bytes) + '</td>' +
+        '<td class="num" style="font-size:12px">' + p.ms + ' ms</td></tr>';
+    });
+    $('tb-sec-pages').innerHTML = h + '</tbody></table>';
+  }
+
+  document.querySelectorAll('#sec-filter button').forEach(function (b) {
+    b.onclick = function () {
+      SEC.filter = b.dataset.sev;
+      document.querySelectorAll('#sec-filter button').forEach(function (x) {
+        x.className = x.dataset.sev === SEC.filter ? 'on' : '';
+      });
+      secRender();
+    };
+  });
+
+  if ($('sec-run')) $('sec-run').onclick = function () {
+    var b = $('sec-run');
+    b.disabled = true;
+    $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 正在抓取页面，通常 5–20 秒。';
+    $('sec-kpis').innerHTML = '';
+    api('/admin/api/security/scan', { method: 'POST', body: {} }).then(function () {
+      clearTimeout(SEC.poll);
+      SEC.poll = setTimeout(secPoll, 1200);
+    }).catch(function (e) {
+      b.disabled = false;
+      $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
+    });
+  };
+
+  function secDownload(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+
+  if ($('sec-json')) $('sec-json').onclick = function () {
+    if (!SEC.report) return;
+    secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.json',
+      JSON.stringify(SEC.report, null, 2), 'application/json');
+  };
+
+  if ($('sec-html')) $('sec-html').onclick = function () {
+    if (!SEC.report) return;
+    var r = SEC.report;
+    var rows = (r.findings || []).map(function (f) {
+      return '<tr><td>' + secBadge(f.severity) + '</td><td>' + esc(f.category) + '</td>' +
+        '<td class="u">' + esc(f.page) + '</td><td><b>' + esc(f.title) + '</b><div class="mono">' +
+        esc(f.evidence || '') + '</div></td><td>' + esc(f.fix || '') + '</td></tr>';
+    }).join('');
+    var html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>C2H6O 网站安全体检</title>' +
+      '<style>body{font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#1e293b;max-width:1180px;margin:32px auto;padding:0 20px}' +
+      'h1{font-size:22px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:12.5px}' +
+      'th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f8fafc}' +
+      '.mono{font-family:Consolas,monospace;color:#64748b;font-size:11px;word-break:break-all;margin-top:4px}' +
+      '.u{font-size:11px;word-break:break-all;color:#2563eb}.badge{padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}</style>' +
+      '<h1>C2H6O 网站安全体检</h1><small>' + esc(r.baseUrl) + ' · ' + esc((r.startedAt || '').replace('T',' ').slice(0,19)) +
+      ' · 评分 ' + r.score + '/100 · ' + ((r.pages || []).length) + ' 个页面 · ' + r.requests + ' 次请求</small>' +
+      '<p>严重 ' + (r.counts.critical||0) + ' · 高危 ' + (r.counts.high||0) + ' · 中危 ' + (r.counts.medium||0) +
+      ' · 低危 ' + (r.counts.low||0) + ' · 提示 ' + (r.counts.info||0) + '</p>' +
+      '<table><thead><tr><th>级别</th><th>类型</th><th>页面</th><th>问题与证据</th><th>修复建议</th></tr></thead><tbody>' +
+      rows + '</tbody></table><p><small>' + esc(r.note || '') + '</small></p></html>';
+    secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.html', html, 'text/html');
+  };
 
   function guard(e) { if (/未登录/.test(e.message)) logout(); }
 
