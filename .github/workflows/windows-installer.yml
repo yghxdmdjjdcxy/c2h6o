@@ -188,8 +188,13 @@ jobs:
 
             $expectedRules = Get-ChildItem 'installer\stage\rules\*.yar' | Sort-Object Name
             $installedRules = Get-ChildItem "$dir\rules\*.yar" | Sort-Object Name
-            if ($expectedRules.Count -ne 15 -or $installedRules.Count -ne $expectedRules.Count) {
-              throw "rule count mismatch: stage=$($expectedRules.Count), installed=$($installedRules.Count)"
+            if ($installedRules.Count -ne $expectedRules.Count -or $expectedRules.Count -eq 0) {
+              throw "rule file count mismatch: stage=$($expectedRules.Count), installed=$($installedRules.Count)"
+            }
+            $expectedRuleCount = ($expectedRules | Select-String -Pattern '^\s*rule\s+').Count
+            $installedRuleCount = ($installedRules | Select-String -Pattern '^\s*rule\s+').Count
+            if ($expectedRuleCount -ne 15 -or $installedRuleCount -ne $expectedRuleCount) {
+              throw "rule declaration mismatch: stage=$expectedRuleCount, installed=$installedRuleCount"
             }
             for ($i = 0; $i -lt $expectedRules.Count; $i++) {
               if ($installedRules[$i].Name -ne $expectedRules[$i].Name) { throw 'installed rule name mismatch' }
@@ -209,7 +214,8 @@ jobs:
               serviceStatus=$service.Status.ToString()
               serviceAssemblyVersion=$assembly.Version.ToString()
               engine='static-v2.0'
-              ruleCount=$installedRules.Count
+              ruleCount=$installedRuleCount
+              ruleFileCount=$installedRules.Count
               rulesMatched=$true
               components=$files
               windowsInstallVerified=$true
