@@ -186,6 +186,13 @@ begin
     永远卡在加载窗口。改成调 PowerShell 带超时抓清单，失败就走离线分支。 }
   if not FetchVerifyList(Temp) then
   begin
+    { 无人值守安装不能弹自定义确认框，否则在没有桌面的环境里会一直等待。
+      与交互模式的默认答案一致：允许离线安装，后续仍由安装后校验兜底。 }
+    if WizardSilent then
+    begin
+      Result := True;
+      Exit;
+    end;
     { 离线装机场景：拿不到清单不硬拦，但要让人知道这次没校验 }
     Result := MsgBox('连不上校验服务器，这次没法确认安装包完不完整。' + #13#10#13#10 +
                      '仍要继续安装吗？', mbConfirmation, MB_YESNO) = IDYES;
@@ -214,7 +221,8 @@ begin
   Got := Lowercase(GetSHA256OfFile(ExpandConstant('{srcexe}')));
   if Got = Want then Exit;
 
-  MsgBox('安装包校验失败，文件可能被改过或没下载完整。' + #13#10#13#10 +
+  if not WizardSilent then
+    MsgBox('安装包校验失败，文件可能被改过或没下载完整。' + #13#10#13#10 +
          '文件名：' + Name + #13#10 +
          '期望 SHA-256：' + Want + #13#10 +
          '实际 SHA-256：' + Got + #13#10#13#10 +
@@ -234,7 +242,7 @@ begin
   end;
   Result := True;
   Found := SandboxieInstalled;
-  if not Found then
+  if not Found and not WizardSilent then
     MsgBox('未检测到 Sandboxie-Plus。C2H6O 仍会安装，但自动沙箱需要 Sandboxie-Plus 的 Start.exe。' + #13#10 +
            '安装时勾选「安装内置 Sandboxie-Plus」可一并安装。',
            mbInformation, MB_OK);
@@ -305,7 +313,7 @@ begin
       RaiseException('安装内置 Sandboxie-Plus 失败，退出码 ' + IntToStr(ResultCode) + '。');
     if not SandboxieInstalled then
       RaiseException('Sandboxie-Plus 安装完成但没有找到 Start.exe；请检查内置安装器是否被安全软件拦截。');
-    if ResultCode = 3010 then
+    if (ResultCode = 3010) and (not WizardSilent) then
       MsgBox('Sandboxie-Plus 已安装，需要重启后才会完全生效。', mbInformation, MB_OK);
   end;
 
@@ -313,7 +321,7 @@ begin
     策略服务就是产品的全部，起不来必须让用户看见，而不是装完一个空壳。 }
   if not RunPowerShellScript(AppDir, 'install-policy-service.ps1', '', ResultCode) then
     RaiseException('策略服务脚本无法启动。');
-  if ResultCode <> 0 then
+  if (ResultCode <> 0) and (not WizardSilent) then
     MsgBox('策略服务没能起来（退出码 ' + IntToStr(ResultCode) + '）。' + #13#10#13#10 +
            '文件已经装好，但实时防护不可用。日志：C:\C2H6O\data\install-service.log' + #13#10 +
            '可以重新运行安装程序，或手动执行 scripts\install-policy-service.ps1。',
