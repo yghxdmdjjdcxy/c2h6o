@@ -29,7 +29,7 @@ public static class BootGuard
         _report = report;
         _restore = restoreMbr;
         int minutes = Math.Clamp(intervalMinutes, 1, 120);
-        _timer = new Timer(_ => Check(), null, TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(minutes));
+        _timer = new Timer(_ => Check(), null, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(minutes));
         DriverClient.Log("boot guard started");
     }
 

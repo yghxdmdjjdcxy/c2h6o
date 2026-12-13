@@ -7,12 +7,13 @@
 ;   installer\stage\gui\...       自包含控制台
 ;   installer\stage\signatures\  特征库（带签名）
 ;   installer\stage\rules\       YARA 子集
+;   installer\stage\rescue\      酒精之剑独立急救 EXE
 ;
 ; 0.5.1 起不再分发内核驱动：Windows 只接受微软回签的 .sys，没有 EV 证书就装不上，
 ; 产品改为纯用户态（检测 / 隔离 / 回滚 / 沙箱）。driver\ 源码保留，将来签得动再接回。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.5.6"
+#define MyAppVersion "0.6.2"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -54,6 +55,10 @@ Source: "stage\signatures\*"; DestDir: "{app}\signatures"; Flags: ignoreversion
 Source: "stage\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "stage\service\*"; DestDir: "{app}\service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "stage\gui\*"; DestDir: "{app}\gui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "stage\rescue\C2H6O.AlcoholSword.exe"; DestDir: "{app}\rescue"; DestName: "酒精之剑.exe"; Flags: ignoreversion skipifsourcedoesntexist
+; 酒精之剑按用户要求默认落在桌面；Program Files 里保留一份，桌面副本被删也能从开始菜单找回
+Source: "stage\rescue\C2H6O.AlcoholSword.exe"; DestDir: "{userdesktop}"; DestName: "酒精之剑.exe"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "stage\rescue\C2H6O.AlcoholSword.exe"; DestDir: "{commondesktop}"; DestName: "酒精之剑.exe"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "scripts\*.cmd"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "vendor\Sandboxie-Plus-x64-v1.19.1.exe"; DestDir: "{tmp}"; Flags: dontcopy
@@ -63,6 +68,7 @@ Source: "README-build.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"
+Name: "{group}\酒精之剑（急救）"; Filename: "{app}\rescue\酒精之剑.exe"; WorkingDir: "{app}\rescue"
 Name: "{group}\卸载 C2H6O"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"; Tasks: desktopicon
 Name: "{userstartup}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; WorkingDir: "{app}\gui"; Tasks: startup
@@ -75,6 +81,9 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-driver.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OUnloadDriver"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
+Type: files; Name: "{userdesktop}\酒精之剑.exe"
+Type: files; Name: "{commondesktop}\酒精之剑.exe"
+Type: filesandordirs; Name: "{app}\rescue"
 Type: filesandordirs; Name: "{app}\service"
 Type: filesandordirs; Name: "{app}\gui"
 Type: filesandordirs; Name: "{app}\driver"
@@ -83,6 +92,11 @@ Type: filesandordirs; Name: "{app}\signatures"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+function RescueExists: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{src}\stage\rescue\C2H6O.AlcoholSword.exe'));
+end;
+
 function SandboxieInstalled: Boolean;
 begin
   Result := FileExists(ExpandConstant('{pf}\Sandboxie-Plus\Start.exe')) or
@@ -94,7 +108,7 @@ end;
 { ---- 安装包自校验：跑起来先对服务器上的 SHA，对不上就停 ----
   拿到的是被改过的包（镜像缓存、二次打包、U 盘里被替换），再往下装就是把
   别人的代码装进 Program Files。校验清单是纯文本，一行一个文件：
-  C2H6O-Setup-0.5.6.exe <sha256> }
+  C2H6O-Setup-0.6.0.exe <sha256> }
 
 const
   VerifyUrl = 'https://c2h6o-antivirus.ccwu.cc/verify.txt';
@@ -314,4 +328,6 @@ begin
   if CurStep = ssPostInstall then
     InstallRuntime;
 end;
+
+
 

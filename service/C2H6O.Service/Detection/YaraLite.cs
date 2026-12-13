@@ -13,33 +13,29 @@ public sealed class RuleHit
 }
 
 /// <summary>
-/// A deliberately small YARA subset: text/hex strings (with ascii/wide/nocase),
-/// and a condition built from `any/all/N of them`, `$id`, `not`, `and`, `or`,
-/// `filesize`, `uint16(0)`. Enough for hand-written triage rules without
-/// pulling in libyara; every rule file is re-read when its timestamp changes.
+/// Compiled, bounded YARA subset used by the local scanner. Supported conditions:
+/// boolean parentheses/not/and/or, any/all/N of them, N of ($id*), filesize and
+/// uint16/uint32(0). Literal strings are searched together with two Aho-Corasick
+/// automatons (case-sensitive and ASCII-insensitive); wildcard hex strings use a
+/// fixed anchor followed by full mask verification.
 /// </summary>
 public static class YaraLite
 {
     public static readonly string RulesDir =
         Environment.GetEnvironmentVariable("C2H6O_RULES_DIR") ?? @"C:\C2H6O\rules";
 
-    /// <summary>Editable rules win; the shipped copy stays as an immutable base.</summary>
     public static readonly string[] CandidateDirs =
     {
         RulesDir,
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "rules")),
         Path.Combine(AppContext.BaseDirectory, "rules")
     };
-    private const int MaxScanBytes = 16 * 1024 * 1024;
 
     private sealed class RuleString
     {
         public string Id = "";
-        public byte[] Pattern = Array.Empty<byte>();
-        public byte[] Mask = Array.Empty<byte>(); // 0 = wildcard
-        public List<(byte[] Pattern, byte[] Mask)> Alternates = new();
-        public bool Wide;
         public bool Nocase;
+        public List<(byte[] Pattern, byte[] Mask)> Variants = new();
     }
 
     private sealed class Rule
@@ -48,33 +44,300 @@ public static class YaraLite
         public string Severity = "medium";
         public string Description = "";
         public List<RuleString> Strings = new();
-        public string Condition = "";
-        public int Score => Severity switch
+        public Func<ConditionContext, bool> Condition = _ => false;
+        public int Score => Severity switch { "high" => 95, "low" => 25, _ => 55 };
+    }
+
+    private sealed class SearchEntry
+    {
+        public RuleString Owner = null!;
+        public byte[] Pattern = Array.Empty<byte>();
+        public byte[] Mask = Array.Empty<byte>();
+        public byte[] Anchor = Array.Empty<byte>();
+        public int AnchorOffset;
+    }
+
+    private sealed class Node
+    {
+        public int[] Next = CreateTransitions();
+        public int Fail;
+        public List<SearchEntry>? Outputs;
+        private static int[] CreateTransitions()
         {
-            "high" => 95,
-            "low" => 25,
-            _ => 55
+            var next = new int[256];
+            Array.Fill(next, -1);
+            return next;
+        }
+    }
+
+    private sealed class Machine
+    {
+        private readonly List<Node> _nodes = new() { new Node() };
+        private readonly bool _foldCase;
+
+        public Machine(bool foldCase) { _foldCase = foldCase; }
+        private byte Fold(byte b) => _foldCase ? AsciiLower(b) : b;
+
+        public void Add(byte[] anchor, SearchEntry entry)
+        {
+            int state = 0;
+            foreach (byte raw in anchor)
+            {
+                byte b = Fold(raw);
+                int next = _nodes[state].Next[b];
+                if (next < 0)
+                {
+                    next = _nodes.Count;
+                    _nodes.Add(new Node());
+                    _nodes[state].Next[b] = next;
+                }
+                state = next;
+            }
+            (_nodes[state].Outputs ??= new List<SearchEntry>()).Add(entry);
+        }
+
+        public void Build()
+        {
+            var queue = new Queue<int>();
+            for (int b = 0; b < 256; b++)
+            {
+                int next = _nodes[0].Next[b];
+                if (next >= 0) queue.Enqueue(next);
+            }
+            while (queue.Count > 0)
+            {
+                int state = queue.Dequeue();
+                var node = _nodes[state];
+                for (int b = 0; b < 256; b++)
+                {
+                    int next = node.Next[b];
+                    if (next < 0) continue;
+                    queue.Enqueue(next);
+                    int fail = node.Fail;
+                    while (fail > 0 && _nodes[fail].Next[b] < 0) fail = _nodes[fail].Fail;
+                    int fallback = _nodes[fail].Next[b];
+                    _nodes[next].Fail = fallback >= 0 && fallback != next ? fallback : 0;
+                    var inherited = _nodes[_nodes[next].Fail].Outputs;
+                    if (inherited is { Count: > 0 })
+                        (_nodes[next].Outputs ??= new List<SearchEntry>()).AddRange(inherited);
+                }
+            }
+        }
+
+        public void Scan(ReadOnlySpan<byte> data, HashSet<RuleString> matched)
+        {
+            int state = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                byte b = Fold(data[i]);
+                while (state > 0 && _nodes[state].Next[b] < 0) state = _nodes[state].Fail;
+                int next = _nodes[state].Next[b];
+                state = next >= 0 ? next : 0;
+                var outputs = _nodes[state].Outputs;
+                if (outputs == null) continue;
+                foreach (var entry in outputs)
+                {
+                    if (matched.Contains(entry.Owner)) continue;
+                    int end = i + 1;
+                    // AnchorOffset stores anchorStart + anchorLength - 1.
+                    int start = end - entry.AnchorOffset - 1;
+                    if (start >= 0 && Verify(data, start, entry)) matched.Add(entry.Owner);
+                }
+            }
+        }
+
+        private bool Verify(ReadOnlySpan<byte> data, int start, SearchEntry entry)
+        {
+            if (start < 0 || start + entry.Pattern.Length > data.Length) return false;
+            for (int j = 0; j < entry.Pattern.Length; j++)
+            {
+                if (entry.Mask[j] == 0) continue;
+                if (Fold(data[start + j]) != Fold(entry.Pattern[j])) return false;
+            }
+            return true;
+        }
+    }
+
+    private sealed class ConditionContext
+    {
+        public HashSet<RuleString> Matched = new();
+        public long FileSize;
+        public byte[] Head = Array.Empty<byte>();
+        public List<RuleString> Strings = new();
+        public int Count(string id)
+        {
+            if (id.EndsWith('*'))
+            {
+                string prefix = id[..^1];
+                return Strings.Count(s => s.Id.StartsWith(prefix, StringComparison.Ordinal) && Matched.Contains(s));
+            }
+            return Strings.Count(s => s.Id == id && Matched.Contains(s));
+        }
+    }
+
+    private sealed class ConditionParser
+    {
+        private readonly List<string> _tokens;
+        private int _at;
+
+        public ConditionParser(string text)
+        {
+            _tokens = Tokenize(text);
+        }
+
+        public Func<ConditionContext, bool> Parse()
+        {
+            var result = Or();
+            if (_at != _tokens.Count) throw new FormatException("unexpected token " + Peek());
+            return result;
+        }
+
+        private Func<ConditionContext, bool> Or()
+        {
+            var left = And();
+            while (Take("or"))
+            {
+                var right = And();
+                var previous = left;
+                left = c => previous(c) || right(c);
+            }
+            return left;
+        }
+
+        private Func<ConditionContext, bool> And()
+        {
+            var left = Unary();
+            while (Take("and"))
+            {
+                var right = Unary();
+                var previous = left;
+                left = c => previous(c) && right(c);
+            }
+            return left;
+        }
+
+        private Func<ConditionContext, bool> Unary()
+        {
+            if (Take("not"))
+            {
+                var inner = Unary();
+                return c => !inner(c);
+            }
+            return Primary();
+        }
+
+        private Func<ConditionContext, bool> Primary()
+        {
+            if (Take("("))
+            {
+                var inner = Or();
+                Expect(")");
+                return inner;
+            }
+            if (Take("any"))
+            {
+                Expect("of"); Expect("them");
+                return c => c.Strings.Any(s => c.Matched.Contains(s));
+            }
+            if (Take("all"))
+            {
+                Expect("of"); Expect("them");
+                return c => c.Strings.Count > 0 && c.Strings.All(s => c.Matched.Contains(s));
+            }
+            if (Take("filesize"))
+            {
+                string op = Next();
+                long limit = Number(Next());
+                if (Take("kb")) limit *= 1024;
+                else if (Take("mb")) limit *= 1024 * 1024;
+                return c => Compare(c.FileSize, op, limit);
+            }
+            if (Peek() is "uint16" or "uint32")
+            {
+                int bits = Next() == "uint16" ? 16 : 32;
+                Expect("("); Expect("0"); Expect(")");
+                string op = Next();
+                long want = Number(Next());
+                return c => Header(c.Head, bits, op, want);
+            }
+            if (long.TryParse(Peek(), out long count))
+            {
+                Next(); Expect("of");
+                if (Take("them")) return c => c.Matched.Count(s => c.Strings.Contains(s)) >= count;
+                Expect("(");
+                var ids = new List<string>();
+                while (!Take(")"))
+                {
+                    string id = Next();
+                    if (!id.StartsWith('$')) throw new FormatException("expected string id");
+                    ids.Add(id);
+                    Take(",");
+                }
+                return c => ids.Sum(c.Count) >= count;
+            }
+            string atom = Next();
+            if (atom.StartsWith('$')) return c => c.Count(atom) > 0;
+            throw new FormatException("unsupported atom " + atom);
+        }
+
+        private string Peek() => _at < _tokens.Count ? _tokens[_at].ToLowerInvariant() : "<eof>";
+        private string Next() => _at < _tokens.Count ? _tokens[_at++].ToLowerInvariant() : throw new FormatException("unexpected eof");
+        private bool Take(string value)
+        {
+            if (_at >= _tokens.Count || !_tokens[_at].Equals(value, StringComparison.OrdinalIgnoreCase)) return false;
+            _at++;
+            return true;
+        }
+        private void Expect(string value)
+        {
+            if (!Take(value)) throw new FormatException($"expected {value}, got {Peek()}");
+        }
+        private static long Number(string token) => token.StartsWith("0x")
+            ? Convert.ToInt64(token, 16)
+            : long.Parse(token);
+        private static bool Compare(long value, string op, long want) => op switch
+        {
+            "<" => value < want, "<=" => value <= want, ">" => value > want,
+            ">=" => value >= want, "==" => value == want, "!=" => value != want, _ => false
         };
+        private static bool Header(byte[] data, int bits, string op, long want)
+        {
+            if (data.Length < bits / 8) return false;
+            long value = bits == 16 ? BitConverter.ToUInt16(data, 0) : BitConverter.ToUInt32(data, 0);
+            return Compare(value, op, want);
+        }
+
+        private static List<string> Tokenize(string text)
+        {
+            var tokens = new List<string>();
+            var regex = new Regex(@"\s*(0x[0-9A-Fa-f]+|\d+|\$[A-Za-z0-9_]+\*?|\(|\)|,|==|!=|<=|>=|<|>|[A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled);
+            int at = 0;
+            while (at < text.Length)
+            {
+                if (string.IsNullOrWhiteSpace(text[at..])) break;
+                var match = regex.Match(text, at);
+                if (!match.Success || match.Index != at) throw new FormatException("bad condition token");
+                tokens.Add(match.Groups[1].Value);
+                at = match.Index + match.Length;
+            }
+            return tokens;
+        }
     }
 
     private static readonly object Gate = new();
     private static List<Rule> _rules = new();
+    private static Machine _exact = new(false);
+    private static Machine _nocase = new(true);
+    private static string _fingerprint = "";
     private static DateTime _stamp = DateTime.MinValue;
+    private static DateTime _nextCheck = DateTime.MinValue;
 
-    public static int RuleCount
-    {
-        get { EnsureLoaded(); lock (Gate) return _rules.Count; }
-    }
-
+    public static int RuleCount { get { EnsureLoaded(); lock (Gate) return _rules.Count; } }
     public static string RulesVersion
     {
         get { EnsureLoaded(); lock (Gate) return _stamp == DateTime.MinValue ? "none" : _stamp.ToString("yyyy.MM.dd.HHmm"); }
     }
 
-    /// <summary>
-    /// Copies the shipped rules into the writable data directory once, so a
-    /// user can add or tune rules without touching Program Files.
-    /// </summary>
     public static void SeedEditable()
     {
         try
@@ -84,315 +347,240 @@ public static class YaraLite
                 Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "rules")),
                 Path.Combine(AppContext.BaseDirectory, "rules")
             };
-            if (!shippedDirs.Any(System.IO.Directory.Exists)) return;
-            System.IO.Directory.CreateDirectory(RulesDir);
-            foreach (var shipped in shippedDirs.Where(System.IO.Directory.Exists))
-            {
-                foreach (var f in System.IO.Directory.EnumerateFiles(shipped, "*.yar"))
+            if (!shippedDirs.Any(Directory.Exists)) return;
+            Directory.CreateDirectory(RulesDir);
+            foreach (var shipped in shippedDirs.Where(Directory.Exists))
+                foreach (var file in Directory.EnumerateFiles(shipped, "*.yar"))
                 {
-                    string dest = Path.Combine(RulesDir, Path.GetFileName(f));
-                    if (!File.Exists(dest)) File.Copy(f, dest);
+                    string dest = Path.Combine(RulesDir, Path.GetFileName(file));
+                    if (!File.Exists(dest)) File.Copy(file, dest);
                 }
-            }
         }
-        catch (Exception ex)
-        {
-            DriverClient.Log($"yara seed failed: {ex.Message}");
-        }
+        catch (Exception ex) { DriverClient.Log($"yara seed failed: {ex.Message}"); }
     }
 
     public static List<RuleHit> Match(string path)
+    {
+        try { return Match(ScanContent.Load(path, computeHash: false)); }
+        catch { return new List<RuleHit>(); }
+    }
+
+    public static List<RuleHit> Match(ScanContent content)
     {
         var hits = new List<RuleHit>();
         try
         {
             EnsureLoaded();
             List<Rule> rules;
-            lock (Gate) rules = _rules;
-            if (rules.Count == 0) return hits;
+            Machine exact, nocase;
+            lock (Gate) { rules = _rules; exact = _exact; nocase = _nocase; }
+            if (rules.Count == 0 || content.Bytes.Length == 0) return hits;
 
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            int size = (int)Math.Min(fs.Length, MaxScanBytes);
-            byte[] data = new byte[size];
-            int read = 0;
-            while (read < size)
-            {
-                int chunk = fs.Read(data, read, size - read);
-                if (chunk <= 0) break;
-                read += chunk;
-            }
-            if (read == 0) return hits;
-            data = read == size ? data : data[..read];
-
+            var matched = new HashSet<RuleString>();
+            exact.Scan(content.Bytes, matched);
+            nocase.Scan(content.Bytes, matched);
             foreach (var rule in rules)
             {
-                var matched = new HashSet<string>();
-                foreach (var s in rule.Strings)
+                var context = new ConditionContext
                 {
-                    if (s.Pattern.Length == 0) continue;
-                    if (Contains(data, s)) matched.Add(s.Id);
-                }
-                if (Evaluate(rule.Condition, matched, rule.Strings, data.Length, data))
+                    Matched = matched,
+                    FileSize = content.Length,
+                    Head = content.Bytes,
+                    Strings = rule.Strings
+                };
+                if (!rule.Condition(context)) continue;
+                var names = rule.Strings.Where(s => matched.Contains(s)).Select(s => s.Id);
+                hits.Add(new RuleHit
                 {
-                    hits.Add(new RuleHit
-                    {
-                        Rule = rule.Name,
-                        Severity = rule.Severity,
-                        Score = rule.Score,
-                        Description = rule.Description,
-                        Detail = rule.Description.Length > 0 ? rule.Description : string.Join(",", matched)
-                    });
-                }
+                    Rule = rule.Name,
+                    Severity = rule.Severity,
+                    Score = rule.Score,
+                    Description = rule.Description,
+                    Detail = rule.Description.Length > 0 ? rule.Description : string.Join(",", names)
+                });
             }
         }
-        catch
-        {
-            // Unreadable file: rule matching simply yields nothing.
-        }
+        catch (Exception ex) { DriverClient.Log("yara match failed: " + ex.Message); }
         return hits;
     }
 
-    private static bool Contains(byte[] data, RuleString s)
-    {
-        if (ContainsOne(data, s.Pattern, s.Mask, s.Nocase)) return true;
-        foreach (var alt in s.Alternates)
-            if (ContainsOne(data, alt.Pattern, alt.Mask, s.Nocase)) return true;
-        return false;
-    }
-
-    private static bool ContainsOne(byte[] data, byte[] pattern, byte[] mask, bool nocase)
-    {
-        int n = pattern.Length;
-        if (n == 0 || n > data.Length) return false;
-        for (int i = 0; i <= data.Length - n; i++)
-        {
-            bool ok = true;
-            for (int j = 0; j < n; j++)
-            {
-                if (mask[j] == 0) continue;
-                byte got = data[i + j];
-                byte want = pattern[j];
-                if (nocase)
-                {
-                    got = (byte)char.ToLowerInvariant((char)got);
-                    want = (byte)char.ToLowerInvariant((char)want);
-                }
-                if (got != want) { ok = false; break; }
-            }
-            if (ok) return true;
-        }
-        return false;
-    }
-
-    private static bool Evaluate(string condition, HashSet<string> matched, List<RuleString> strings, int fileSize, byte[] head)
-    {
-        string c = condition.Trim().TrimEnd('{', '}').Trim();
-        if (c.Length == 0) return false;
-
-        // "or" binds looser than "and", matching YARA's own precedence for the
-        // subset we accept here.
-        foreach (var part in Regex.Split(c, @"\s+or\s+"))
-            if (EvaluateAnd(part, matched, strings, fileSize, head)) return true;
-        return false;
-    }
-
-    private static bool EvaluateAnd(string expr, HashSet<string> matched, List<RuleString> strings, int fileSize, byte[] head)
-    {
-        foreach (var part in Regex.Split(expr, @"\s+and\s+"))
-            if (!EvaluateAtom(part.Trim().Trim('(', ')'), matched, strings, fileSize, head)) return false;
-        return true;
-    }
-
-    private static bool EvaluateAtom(string atom, HashSet<string> matched, List<RuleString> strings, int fileSize, byte[] head)
-    {
-        if (atom.Length == 0) return false;
-        bool negate = false;
-        if (atom.StartsWith("not ", StringComparison.Ordinal))
-        {
-            negate = true;
-            atom = atom[4..].Trim();
-        }
-
-        bool result;
-        if (atom.Equals("any of them", StringComparison.OrdinalIgnoreCase))
-        {
-            result = matched.Count > 0;
-        }
-        else if (atom.Equals("all of them", StringComparison.OrdinalIgnoreCase))
-        {
-            result = strings.Count > 0 && matched.Count == strings.Count;
-        }
-        else if (Regex.IsMatch(atom, @"^\d+\s+of\s+them$", RegexOptions.IgnoreCase))
-        {
-            int need = int.Parse(Regex.Match(atom, @"\d+").Value);
-            result = matched.Count >= need;
-        }
-        else if (Regex.IsMatch(atom, @"^filesize\s*[<>]=?\s*\d+(KB|MB)?$", RegexOptions.IgnoreCase))
-        {
-            var m = Regex.Match(atom, @"^filesize\s*([<>]=?)\s*(\d+)(KB|MB)?$", RegexOptions.IgnoreCase);
-            long limit = long.Parse(m.Groups[2].Value);
-            string unit = m.Groups[3].Value.ToUpperInvariant();
-            if (unit == "KB") limit *= 1024;
-            if (unit == "MB") limit *= 1024 * 1024;
-            result = m.Groups[1].Value switch
-            {
-                "<" => fileSize < limit,
-                "<=" => fileSize <= limit,
-                ">" => fileSize > limit,
-                ">=" => fileSize >= limit,
-                _ => false
-            };
-        }
-        else if (Regex.IsMatch(atom, @"^uint(16|32)\(0\)\s*[=!]=\s*0x[0-9A-Fa-f]+$", RegexOptions.IgnoreCase))
-        {
-            result = false; // resolved by the caller-supplied header bytes below
-            var m = Regex.Match(atom, @"^uint(16|32)\(0\)\s*([=!]=)\s*(0x[0-9A-Fa-f]+)$", RegexOptions.IgnoreCase);
-            result = HeaderCompare(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, head);
-        }
-        else if (atom.StartsWith('$'))
-        {
-            result = matched.Contains(atom);
-        }
-        else
-        {
-            result = false;
-        }
-        return negate ? !result : result;
-    }
-
-    private static bool HeaderCompare(string bits, string op, string hex, byte[] head)
-    {
-        if (head.Length < 4) return false;
-        long value = bits == "16"
-            ? BitConverter.ToUInt16(head, 0)
-            : BitConverter.ToUInt32(head, 0);
-        long want = Convert.ToInt64(hex, 16);
-        return op == "==" ? value == want : value != want;
-    }
+    private static byte AsciiLower(byte b) => b is >= 65 and <= 90 ? (byte)(b + 32) : b;
 
     private static void EnsureLoaded()
     {
-        lock (Gate)
+        if (DateTime.UtcNow < _nextCheck) return;
+        string fingerprint = "";
+        DateTime stamp = DateTime.MinValue;
+        try
         {
-            DateTime stamp = DateTime.MinValue;
-            try
+            var parts = new List<string>();
+            foreach (var dir in CandidateDirs)
             {
-                foreach (var dir in CandidateDirs)
+                if (!Directory.Exists(dir)) continue;
+                foreach (var file in Directory.EnumerateFiles(dir, "*.yar").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (!System.IO.Directory.Exists(dir)) continue;
-                    foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*.yar"))
-                    {
-                        var t = File.GetLastWriteTimeUtc(f);
-                        if (t > stamp) stamp = t;
-                    }
+                    var info = new FileInfo(file);
+                    stamp = stamp > info.LastWriteTimeUtc ? stamp : info.LastWriteTimeUtc;
+                    parts.Add($"{file}:{info.Length}:{info.LastWriteTimeUtc.Ticks}");
                 }
             }
-            catch { }
+            fingerprint = string.Join(";", parts);
+        }
+        catch { }
 
-            if (stamp == _stamp && _rules.Count > 0) return;
+        lock (Gate)
+        {
+            _nextCheck = DateTime.UtcNow.AddSeconds(2);
+            if (fingerprint == _fingerprint && _rules.Count > 0) return;
             var rules = new List<Rule>();
             try
             {
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var dir in CandidateDirs)
                 {
-                    if (!System.IO.Directory.Exists(dir)) continue;
-                    foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*.yar"))
-                    {
-                        foreach (var rule in ParseFile(f))
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (var file in Directory.EnumerateFiles(dir, "*.yar"))
+                        foreach (var rule in ParseFile(file))
                             if (names.Add(rule.Name)) rules.Add(rule);
-                    }
                 }
             }
-            catch (Exception ex)
-            {
-                DriverClient.Log($"yara load failed: {ex.Message}");
-            }
-            _rules = rules;
-            _stamp = stamp;
-            DriverClient.Log($"yara rules loaded: {rules.Count} from {string.Join(",", CandidateDirs.Where(System.IO.Directory.Exists))}");
+            catch (Exception ex) { DriverClient.Log($"yara load failed: {ex.Message}"); }
+
+            var exact = new Machine(false);
+            var nocase = new Machine(true);
+            foreach (var rule in rules)
+                foreach (var ruleString in rule.Strings)
+                    foreach (var variant in ruleString.Variants)
+                    {
+                        var entry = CreateEntry(ruleString, variant.Pattern, variant.Mask);
+                        if (entry == null) continue;
+                        var machine = ruleString.Nocase ? nocase : exact;
+                        machine.Add(entry.Anchor, entry);
+                    }
+            exact.Build(); nocase.Build();
+            _rules = rules; _exact = exact; _nocase = nocase;
+            _fingerprint = fingerprint; _stamp = stamp;
+            DriverClient.Log($"yara rules compiled: {rules.Count} from {string.Join(",", CandidateDirs.Where(Directory.Exists))}");
         }
+    }
+
+    private static SearchEntry? CreateEntry(RuleString owner, byte[] pattern, byte[] mask)
+    {
+        int bestStart = -1, bestLength = 0, start = -1, length = 0;
+        for (int i = 0; i <= pattern.Length; i++)
+        {
+            if (i < pattern.Length && mask[i] != 0)
+            {
+                if (start < 0) start = i;
+                length++;
+                if (length > bestLength) { bestStart = start; bestLength = length; }
+            }
+            else { start = -1; length = 0; }
+        }
+        if (bestLength <= 0) return null;
+        // Store anchorStart + anchorLength - 1. At runtime i is the anchor's last
+        // byte, so full pattern start = i - storedOffset.
+        var anchor = new byte[bestLength];
+        Array.Copy(pattern, bestStart, anchor, 0, bestLength);
+        return new SearchEntry
+        {
+            Owner = owner, Pattern = pattern, Mask = mask, Anchor = anchor,
+            AnchorOffset = bestStart + bestLength - 1
+        };
     }
 
     private static IEnumerable<Rule> ParseFile(string path)
     {
         string text = File.ReadAllText(path, Encoding.UTF8);
         var results = new List<Rule>();
-        var decl = new Regex(@"rule\s+([A-Za-z0-9_]+)\s*(?::[^{]*)?\{", RegexOptions.Multiline);
-        foreach (Match m in decl.Matches(text))
+        var declarations = new Regex(@"rule\s+([A-Za-z0-9_]+)\s*(?::[^{]*)?\{", RegexOptions.Multiline);
+        foreach (Match declaration in declarations.Matches(text))
         {
-            int start = m.Index + m.Length;
-            int depth = 1;
-            int i = start;
-            while (i < text.Length && depth > 0)
+            int start = declaration.Index + declaration.Length;
+            int depth = 1, at = start;
+            while (at < text.Length && depth > 0)
             {
-                if (text[i] == '{') depth++;
-                else if (text[i] == '}') depth--;
-                i++;
+                if (text[at] == '{') depth++;
+                else if (text[at] == '}') depth--;
+                at++;
             }
-            string body = text[start..Math.Max(start, i - 1)];
-            var rule = new Rule { Name = m.Groups[1].Value };
-
-            int condIdx = body.IndexOf("condition:", StringComparison.OrdinalIgnoreCase);
-            int strIdx = body.IndexOf("strings:", StringComparison.OrdinalIgnoreCase);
-            string meta = condIdx > 0 ? body[..(strIdx > 0 ? strIdx : condIdx)] : body[..Math.Min(body.Length, 300)];
-
-            foreach (Match mm in Regex.Matches(meta, @"(severity|description)\s*=\s*""([^""]*)"""))
+            string body = text[start..Math.Max(start, at - 1)];
+            var rule = new Rule { Name = declaration.Groups[1].Value };
+            int conditionAt = body.IndexOf("condition:", StringComparison.OrdinalIgnoreCase);
+            int stringsAt = body.IndexOf("strings:", StringComparison.OrdinalIgnoreCase);
+            string meta = conditionAt > 0 ? body[..(stringsAt > 0 ? stringsAt : conditionAt)] : body[..Math.Min(body.Length, 300)];
+            foreach (Match item in Regex.Matches(meta, @"(severity|description)\s*=\s*""([^""]*)"""))
             {
-                if (mm.Groups[1].Value == "severity") rule.Severity = mm.Groups[2].Value.ToLowerInvariant();
-                else rule.Description = mm.Groups[2].Value;
+                if (item.Groups[1].Value == "severity") rule.Severity = item.Groups[2].Value.ToLowerInvariant();
+                else rule.Description = item.Groups[2].Value;
             }
-
-            if (strIdx > 0)
+            if (stringsAt > 0)
             {
-                string strBlock = condIdx > strIdx ? body[(strIdx + 8)..condIdx] : body[(strIdx + 8)..];
-                foreach (Match sm in Regex.Matches(strBlock, @"\$([A-Za-z0-9_]+)\s*=\s*(""([^""]*)""|\{([^}]*)\})([^\r\n]*)"))
+                string block = conditionAt > stringsAt ? body[(stringsAt + 8)..conditionAt] : body[(stringsAt + 8)..];
+                foreach (Match item in Regex.Matches(block, @"\$([A-Za-z0-9_]+)\s*=\s*(""([^""]*)""|\{([^}]*)\})([^\r\n]*)"))
                 {
-                    var rs = new RuleString { Id = "$" + sm.Groups[1].Value };
-                    string flags = sm.Groups[5].Value.ToLowerInvariant();
-                    if (flags.Contains("nocase")) rs.Nocase = true;
-                    if (sm.Groups[3].Success)
+                    var ruleString = new RuleString { Id = "$" + item.Groups[1].Value };
+                    string flags = item.Groups[5].Value.ToLowerInvariant();
+                    ruleString.Nocase = flags.Contains("nocase");
+                    byte[] pattern;
+                    byte[] mask;
+                    if (item.Groups[3].Success)
                     {
-                        rs.Pattern = Encoding.Latin1.GetBytes(sm.Groups[3].Value);
-                        rs.Mask = Enumerable.Repeat((byte)1, rs.Pattern.Length).ToArray();
+                        pattern = Encoding.Latin1.GetBytes(Unescape(item.Groups[3].Value));
+                        mask = Enumerable.Repeat((byte)1, pattern.Length).ToArray();
                     }
                     else
                     {
-                        var tokens = sm.Groups[4].Value.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        var bytes = new List<byte>();
-                        var mask = new List<byte>();
-                        foreach (var tk in tokens)
+                        var bytes = new List<byte>(); var bits = new List<byte>();
+                        foreach (string token in item.Groups[4].Value.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                         {
-                            if (tk == "??" || tk == "?")
-                            {
-                                bytes.Add(0);
-                                mask.Add(0);
-                            }
-                            else if (tk.Length == 2 && byte.TryParse(tk, System.Globalization.NumberStyles.HexNumber, null, out byte b))
-                            {
-                                bytes.Add(b);
-                                mask.Add(1);
-                            }
+                            if (token is "??" or "?") { bytes.Add(0); bits.Add(0); }
+                            else if (token.Length == 2 && byte.TryParse(token, System.Globalization.NumberStyles.HexNumber, null, out byte b))
+                            { bytes.Add(b); bits.Add(1); }
                         }
-                        rs.Pattern = bytes.ToArray();
-                        rs.Mask = mask.ToArray();
+                        pattern = bytes.ToArray(); mask = bits.ToArray();
                     }
-                    if (flags.Contains("wide"))
+                    if (pattern.Length == 0) continue;
+                    bool wide = flags.Contains("wide");
+                    bool ascii = flags.Contains("ascii") || !wide;
+                    if (ascii) ruleString.Variants.Add((pattern, mask));
+                    if (wide)
                     {
-                        var wide = new List<byte>();
-                        var wmask = new List<byte>();
-                        foreach (var b in rs.Pattern) { wide.Add(b); wide.Add(0); }
-                        foreach (var mk in rs.Mask) { wmask.Add(mk); wmask.Add(mk); }
-                        rs.Alternates.Add((wide.ToArray(), wmask.ToArray()));
-                        rs.Wide = true;
+                        var widePattern = new List<byte>(); var wideMask = new List<byte>();
+                        for (int i = 0; i < pattern.Length; i++)
+                        {
+                            widePattern.Add(pattern[i]); widePattern.Add(0);
+                            wideMask.Add(mask[i]); wideMask.Add(mask[i]);
+                        }
+                        ruleString.Variants.Add((widePattern.ToArray(), wideMask.ToArray()));
                     }
-                    if (rs.Pattern.Length > 0) rule.Strings.Add(rs);
+                    if (ruleString.Variants.Count > 0) rule.Strings.Add(ruleString);
                 }
             }
-
-            if (condIdx > 0) rule.Condition = body[(condIdx + 10)..].Trim();
-            if (rule.Condition.Length > 0 && rule.Strings.Count > 0) results.Add(rule);
+            if (conditionAt <= 0 || rule.Strings.Count == 0) continue;
+            string condition = body[(conditionAt + 10)..].Trim();
+            try { rule.Condition = new ConditionParser(condition).Parse(); }
+            catch (Exception ex)
+            {
+                DriverClient.Log($"yara rule rejected: {rule.Name}: {ex.Message}");
+                continue;
+            }
+            results.Add(rule);
         }
         return results;
+    }
+
+    private static string Unescape(string text)
+    {
+        var output = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\\' || i + 1 >= text.Length) { output.Append(text[i]); continue; }
+            char next = text[++i];
+            if (next == 'x' && i + 2 < text.Length && byte.TryParse(text.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out byte b))
+            { output.Append((char)b); i += 2; }
+            else output.Append(next switch { 'n' => '\n', 'r' => '\r', 't' => '\t', _ => next });
+        }
+        return output.ToString();
     }
 }

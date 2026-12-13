@@ -1,0 +1,91 @@
+<Window x:Class="C2H6O.UI.OnboardingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="酒精之剑 · 首次说明"
+        Width="640" Height="640"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="#F2F6FC"
+        FontFamily="Microsoft YaHei UI"
+        Closing="Window_Closing">
+    <Border Margin="1" CornerRadius="16" Background="#FFFFFF" BorderBrush="#E4EBF5" BorderThickness="1">
+        <Grid Margin="30,26,30,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal">
+                <Border Width="44" Height="44" CornerRadius="12" Background="#EEF3FF" VerticalAlignment="Center">
+                    <TextBlock Text="⚔" FontSize="24" Foreground="#2E5BFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="酒精之剑" FontSize="22" FontWeight="SemiBold" Foreground="#17223B"/>
+                    <TextBlock Text="C2H6O 独立急救工具 · 不走服务，也不依赖内核驱动" FontSize="12.5" Foreground="#7B879C" Margin="0,4,0,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <Border Grid.Row="1" Margin="0,22,0,0" CornerRadius="12" BorderBrush="#DCE6F5" BorderThickness="1" Background="#F8FAFF" Padding="16,13">
+                <StackPanel>
+                    <TextBlock Text="默认位置（每个用户桌面）" FontSize="11.5" Foreground="#7B879C"/>
+                    <TextBlock x:Name="PathText" Text="正在查找…" FontFamily="Consolas" FontSize="14" Foreground="#17223B" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="PathHint" Text="如果桌面没有，请重新运行 C2H6O 安装包修复。" FontSize="11.5" Foreground="#A15C00" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer Grid.Row="2" Margin="0,20,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="它解决什么问题" FontSize="14" FontWeight="SemiBold" Foreground="#17223B"/>
+                    <TextBlock Margin="0,8,0,0" FontSize="13" Foreground="#47546B" TextWrapping="Wrap" LineHeight="22">
+                        当 C2H6O 的策略服务被恶意软件禁用、驱动被 Windows 拒绝加载、网络栈被破坏，甚至引导异常时，控制台可能已经打不开。
+                        酒精之剑是一个独立 EXE：它不连接 C2H6O 服务，也不依赖 C2H6O 驱动，右键以管理员身份运行就能做急救。
+                    </TextBlock>
+
+                    <TextBlock Text="第一次使用，按这三步" FontSize="14" FontWeight="SemiBold" Foreground="#17223B" Margin="0,20,0,0"/>
+                    <StackPanel Margin="0,9,0,0">
+                        <TextBlock FontSize="13" Foreground="#47546B" TextWrapping="Wrap" LineHeight="22">
+                            <Run FontWeight="SemiBold" Foreground="#2E5BFF">1.</Run> 在桌面找到 <Run FontFamily="Consolas" Foreground="#17223B">酒精之剑.exe</Run>；找不到就重新安装 C2H6O。
+                        </TextBlock>
+                        <TextBlock FontSize="13" Foreground="#47546B" TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0">
+                            <Run FontWeight="SemiBold" Foreground="#2E5BFF">2.</Run> 右键 → “以管理员身份运行”，接受 UAC。
+                        </TextBlock>
+                        <TextBlock FontSize="13" Foreground="#47546B" TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0">
+                            <Run FontWeight="SemiBold" Foreground="#2E5BFF">3.</Run> 选“一键急救”，修复服务、驱动和网络；引导修复需要单独确认。
+                        </TextBlock>
+                    </StackPanel>
+
+                    <Border Margin="0,18,0,0" CornerRadius="10" Background="#FFF8E8" BorderBrush="#F2D9A6" BorderThickness="1" Padding="13,11">
+                        <TextBlock FontSize="12.5" Foreground="#7A5410" TextWrapping="Wrap" LineHeight="20">
+                            建议把酒精之剑复制到 U 盘备用。它完全离线也能修复；联网时会尝试拉取最新病毒库并上传诊断日志。
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <CheckBox Grid.Row="3" x:Name="ReadCheck" Margin="0,14,0,0" FontSize="13" Foreground="#17223B"
+                      Checked="ReadCheck_Changed" Unchecked="ReadCheck_Changed"
+                      Content="我已阅读，并确认酒精之剑默认放在当前用户桌面。"/>
+
+            <Grid Grid.Row="4" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="OpenFolderButton" Grid.Column="1" Content="打开所在文件夹"
+                        Padding="14,9" Margin="0,0,10,0" Background="#FFFFFF" BorderBrush="#DCE6F5"
+                        Foreground="#2E5BFF" Cursor="Hand" Click="OpenFolder_Click"/>
+                <Button x:Name="EnterButton" Grid.Column="2" Content="进入 C2H6O"
+                        Padding="20,9" Background="#2E5BFF" BorderBrush="#2E5BFF"
+                        Foreground="#FFFFFF" FontWeight="SemiBold" IsEnabled="False"
+                        Cursor="Hand" Click="Enter_Click"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
+

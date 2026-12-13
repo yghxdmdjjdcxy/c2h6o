@@ -9,6 +9,9 @@ on:
     paths:
       - 'engine/**'
       - 'scanner/**'
+      - 'service/C2H6O.Service/**'
+      - 'rules/**'
+      - 'tests/detection-smoke/**'
       - 'samples/**'
       - 'Makefile'
   pull_request:
@@ -22,6 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
       - name: 工具链信息（留痕，便于复现）
         run: |
           uname -a
@@ -32,6 +39,11 @@ jobs:
 
       - name: 自测（合成样例，无真实样本）
         run: ./engine/build/c2h6o-engine samples/demo-events.jsonl
+
+      - name: 静态检测引擎回归（41 项断言）
+        run: |
+          C2H6O_RULES_DIR="$GITHUB_WORKSPACE/rules" \
+            dotnet run --project tests/detection-smoke/DetectionSmoke.csproj -c Release
 
       - name: 攻击链判定回归（10 例，含命令行形态）
         run: python3 tests/run_regression.py

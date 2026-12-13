@@ -67,7 +67,7 @@ public static class ScanTargets
     /// 这里逐层 try/catch，坏目录跳过，最多收 cap 个文件。
     /// </summary>
     public static List<string> Enumerate(IEnumerable<string> roots, Func<string, bool> filter,
-        int cap, Action<string, string>? onError = null)
+        int cap, int maxDepth = 6, Action<string, string>? onError = null)
     {
         var files = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -112,7 +112,7 @@ public static class ScanTargets
                 if (seen.Add(file)) files.Add(file);
             }
 
-            if (depth >= 6) continue;
+            if (depth >= maxDepth) continue;
             foreach (var sub in subDirs) queue.Enqueue((sub, depth + 1));
         }
 

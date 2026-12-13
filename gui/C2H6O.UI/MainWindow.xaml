@@ -140,7 +140,7 @@
             <Border BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="0,11">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="86"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="86"/><ColumnDefinition Width="58"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding FileName}" FontSize="12.5" FontWeight="SemiBold"/>
@@ -148,6 +148,9 @@
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding ShaShort}" Style="{StaticResource MonoText}" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="2" Text="{Binding CreatedText}" Style="{StaticResource MonoText}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                    <Button Grid.Column="3" Content="恢复" Style="{StaticResource GhostButton}" Padding="9,3" FontSize="11.5"
+                            VerticalAlignment="Center" HorizontalAlignment="Right" CommandParameter="{Binding Id}"
+                            Click="Restore_Click" ToolTip="判定为误报：放回原位置，并把哈希加入允许清单"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -166,10 +169,47 @@
                         <TextBlock Text="{Binding Verdict}" FontSize="10.5" Foreground="{StaticResource BadBrush}"/>
                     </Border>
                     <StackPanel Grid.Column="2" Margin="8,0,0,0">
-                        <TextBlock Text="{Binding FileName}" FontSize="12.5"/>
+                        <TextBlock Text="{Binding TitleText}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{Binding Detail}" Style="{StaticResource MonoText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <TextBlock Grid.Column="3" Text="{Binding Score}" Style="{StaticResource MonoText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HistoryTemplate">
+            <Border BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="86"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="96"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding TimeText}" Style="{StaticResource MonoText}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding VerdictLabel}" FontSize="10.5" Padding="7,1"
+                               HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Background" Value="{StaticResource WarnSoftBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMalicious}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource BadSoftBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource BadBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                        <TextBlock Text="{Binding NameText}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Path}" Style="{StaticResource MonoText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding Score}" Style="{StaticResource MonoText}" HorizontalAlignment="Right"/>
+                        <TextBlock Text="{Binding SourceText}" Style="{StaticResource Caption}" FontSize="10.5" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -187,7 +227,7 @@
                     <Path Width="18" Height="18" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.5" Stretch="Uniform"
                           Data="M12,2.6 L20.8,7.6 V16.4 L12,21.4 L3.2,16.4 V7.6 Z M12,7.2 L16.6,9.8 V14.2 L12,16.8 L7.4,14.2 V9.8 Z"/>
                     <TextBlock Text="C2H6O" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="执行门禁" Style="{StaticResource Caption}" FontSize="11" Margin="7,1,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="用户态实时防护" Style="{StaticResource Caption}" FontSize="11" Margin="7,1,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Border x:Name="ModePill" Background="{StaticResource WarnSoftBrush}" CornerRadius="10" Padding="10,2" Margin="0,0,12,0" VerticalAlignment="Center">
@@ -250,6 +290,14 @@
                                     <Border Background="{StaticResource WarnSoftBrush}" CornerRadius="7" Padding="6,0" Margin="0,0,0,0" HorizontalAlignment="Right">
                                         <TextBlock x:Name="NavVerdictCount" Text="0" FontSize="10.5" Foreground="{StaticResource WarnBrush}"/>
                                     </Border>
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="NavHistory" Style="{StaticResource VNav}" Tag="history" Click="Nav_Click" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.5" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          Data="M12,4 A8,8 0 1 1 11.9,4 M12,8 V12.6 L15.2,14.6"/>
+                                    <TextBlock Text="历史" FontSize="13" Margin="11,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </ToggleButton>
                             <ToggleButton x:Name="NavQuarantine" Style="{StaticResource VNav}" Tag="quarantine" Click="Nav_Click" Margin="0,0,0,2">
@@ -410,6 +458,8 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
                             <Button Style="{StaticResource GhostButton}" Content="扫描单个文件" Margin="0,0,8,0" Click="ScanFile_Click"/>
+                            <Button Style="{StaticResource GhostButton}" Content="扫描目录" Margin="0,0,8,0" Click="ScanDirectory_Click"/>
+                            <Button Style="{StaticResource GhostButton}" Content="全盘扫描" Margin="0,0,8,0" Click="ScanFull_Click"/>
                             <Button x:Name="ScanStartButton" Style="{StaticResource PrimaryButton}" Content="快速查杀" Click="ScanAll_Click"/>
                         </StackPanel>
                     </Grid>
@@ -528,6 +578,52 @@
                     </Border>
                 </Grid>
 
+                <Grid x:Name="PageHistory" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="历史" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="HistorySubtitle" Text="只在本机留档，可查询，不提供导出" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                                    Background="{StaticResource PanelBrush}" Width="248" Height="32" Padding="10,0">
+                                <Grid>
+                                    <TextBox x:Name="HistorySearch" BorderThickness="0" Background="Transparent" FontSize="12.5"
+                                             VerticalContentAlignment="Center" TextChanged="HistorySearch_TextChanged"
+                                             KeyDown="HistorySearch_KeyDown"/>
+                                    <TextBlock x:Name="HistorySearchHint" Text="名字 / 路径 / 哈希" FontSize="12.5"
+                                               Foreground="{StaticResource FaintBrush}" VerticalAlignment="Center"
+                                               Margin="2,0,0,0" IsHitTestVisible="False"/>
+                                </Grid>
+                            </Border>
+                            <Button Style="{StaticResource GhostButton}" Content="查询" Margin="8,0,0,0" Click="HistoryQuery_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="2" Style="{StaticResource Card}" CornerRadius="16" Padding="22,16">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="命中记录" Style="{StaticResource SectionTitle}" FontSize="13.5"/>
+                                <TextBlock x:Name="HistoryCountText" Grid.Column="1" Text="" Style="{StaticResource Caption}" FontSize="11"/>
+                            </Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <ItemsControl x:Name="HistoryList" ItemTemplate="{StaticResource HistoryTemplate}"/>
+                                    <TextBlock x:Name="HistoryEmpty" Text="还没有记录。" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
                 <Grid x:Name="PagePolicy" Visibility="Collapsed">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
@@ -541,8 +637,8 @@
                                     <Grid Margin="16,14,16,14">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="执行门禁" FontSize="13.5" FontWeight="SemiBold"/>
-                                            <TextBlock Text="未知可执行文件在启动前被拦下；关闭后只记录不拦截" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                                            <TextBlock Text="实时处置" FontSize="13.5" FontWeight="SemiBold"/>
+                                            <TextBlock Text="判定为恶意就终止进程并把文件移入隔离区；关闭后只记录、不动手" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
                                         </StackPanel>
                                         <ToggleButton Grid.Column="1" x:Name="ModeToggle" Style="{StaticResource ToggleSwitch}" Tag="mode" Click="Toggle_Click" VerticalAlignment="Center"/>
                                     </Grid>

@@ -22,13 +22,16 @@ rule C2H6O_Ps_Download_Cradle
         description = "PowerShell download-and-execute cradle"
         severity = "high"
     strings:
-        $a = "DownloadString" ascii nocase
-        $b = "FromBase64String" ascii nocase
-        $c = "-ExecutionPolicy Bypass" ascii nocase
-        $d = "IEX(" ascii nocase
-        $e = "Net.WebClient" ascii nocase
+        $d1 = "DownloadString" ascii nocase
+        $d2 = "Net.WebClient" ascii nocase
+        $d3 = "Invoke-WebRequest" ascii nocase
+        $d4 = "Start-BitsTransfer" ascii nocase
+        $e1 = "IEX(" ascii nocase
+        $e2 = "Invoke-Expression" ascii nocase
+        $o1 = "FromBase64String" ascii nocase
+        $o2 = "-ExecutionPolicy Bypass" ascii nocase
     condition:
-        2 of them
+        ($d1 and 1 of ($e*)) or (1 of ($d*) and 1 of ($e*) and 1 of ($o*))
 }
 
 rule C2H6O_Credential_Dump_Strings
@@ -41,8 +44,9 @@ rule C2H6O_Credential_Dump_Strings
         $b = "MiniDumpWriteDump" ascii
         $c = "lsass.exe" ascii nocase
         $d = "PPLdump" ascii nocase
+        $e = "dbghelp.dll" ascii nocase
     condition:
-        2 of them
+        $a or $d or ($b and $c and $e)
 }
 
 rule C2H6O_Injection_Api_Trio

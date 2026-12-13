@@ -13,5 +13,5 @@ rule Raw_Disk_Bootkit_Writer
         $boot3 = "boot sector" ascii wide nocase
         $boot4 = "MBR" ascii wide
     condition:
-        uint16(0) == 0x5A4D and (2 of ($raw*) or ($raw1 and 1 of ($boot*)) or 2 of ($boot*))
+        uint16(0) == 0x5A4D and (2 of ($raw*) or ($raw1 and 1 of ($boot*)))
 }

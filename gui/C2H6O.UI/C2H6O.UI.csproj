@@ -9,9 +9,18 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>C2H6O.UI</AssemblyName>
     <RootNamespace>C2H6O.UI</RootNamespace>
-    <Version>0.5.6</Version>
+    <Version>0.6.2</Version>
     <!-- 装了 .NET 9/10 也能跑，缺 8.x 时安装器会补一份桌面运行时 -->
     <RollForward>LatestMajor</RollForward>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 与服务端同一份命名规则，避免两边名字对不上 -->
+    <Compile Include="..\..\shared\ThreatNaming.cs" Link="Detection\ThreatNaming.cs" />
+  </ItemGroup>
 </Project>
+
+
+
 

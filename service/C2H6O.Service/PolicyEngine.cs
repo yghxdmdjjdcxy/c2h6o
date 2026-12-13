@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using C2H6O.Detection;
 using C2H6O.Service.Detection;
 using C2H6O.Service.UserMode;
 
@@ -11,6 +13,13 @@ namespace C2H6O.Service;
 public sealed class PolicyEngine : IDisposable
 {
     public const string QuarantineDir = @"C:\C2H6O\quarantine";
+
+    private const uint MoveFileDelayUntilReboot = 0x4;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveFileExW(string existingFileName, string? newFileName, uint flags);
+
     private readonly ConfigStore _configStore;
     private readonly DriverClient _driver;
     private readonly ConcurrentDictionary<string, PendingItem> _pending = new();
@@ -125,7 +134,8 @@ public sealed class PolicyEngine : IDisposable
             Flags = 0,
             Pid = 0,
             Subject = "BootGuard",
-            Blocked = true
+            // 这里只代表“发现被改”，不是已经拦截；别把事后检测伪装成阻断。
+            Blocked = false
         });
         while (_recent.Count > 200) _recent.TryDequeue(out _);
         DriverClient.Log("boot-integrity: " + detail);
@@ -352,6 +362,8 @@ public sealed class PolicyEngine : IDisposable
                     new List<string> { "hash in denylist" });
                 item.Status = "dangerous";
                 item.Verdict = "dangerous";
+                item.ThreatName = ThreatNaming.Deny(dosPath, hash);
+                item.ThreatSource = "黑名单";
                 item.CanDecide = false;
                 _pending[item.Id] = item;
                 Dangerous(item);
@@ -379,6 +391,7 @@ public sealed class PolicyEngine : IDisposable
             item.MlScore = scan.MlScore;
             item.RuleHits = scan.RuleHits;
             item.ScanEngine = scan.SignatureVersion;
+            (item.ThreatName, item.ThreatSource) = ThreatNaming.Describe(dosPath, hash, scan.Summary, scan.RuleHits, scan.MlScore);
             DriverClient.Log($"pre-scan {dosPath}: {scan.Summary}");
 
             // Everything below is driven by one fused risk decision, not by a
@@ -427,7 +440,12 @@ public sealed class PolicyEngine : IDisposable
             if (risk.Tier == RiskTier.Sandbox && cfg.CloudAutoUpload && CloudLookup.Enabled)
             {
                 item.Reasons.Add("云端未收录，上传样本做静态分析…");
-                var deep = CloudLookup.AnalyzeFile(dosPath, hash, cfg.CloudUploadMaxMb, cfg.CloudUploadWaitMs);
+                // 上传进度写进待决项：控制台按真实字节画进度条
+                item.UploadBytes = 0;
+                try { item.UploadTotal = new FileInfo(dosPath).Length; } catch { item.UploadTotal = 0; }
+                var deep = CloudLookup.AnalyzeFile(dosPath, hash, cfg.CloudUploadMaxMb, cfg.CloudUploadWaitMs,
+                    (sent, total) => { item.UploadBytes = sent; item.UploadTotal = total; });
+                item.UploadBytes = item.UploadTotal;
                 if (deep is { Known: true })
                 {
                     item.Reasons.Add(deep.Detail);
@@ -618,6 +636,18 @@ public sealed class PolicyEngine : IDisposable
                 DriverClient.Log($"disinfect delete failed {q.QuarantinePath}: {ex.Message}");
             }
         }
+        HistoryStore.Append(new HistoryEntry
+        {
+            Time = DateTime.Now,
+            ThreatName = item.ThreatName,
+            ThreatSource = item.ThreatSource,
+            FileName = item.FileName,
+            Path = item.Path,
+            Sha256 = item.Sha256,
+            Verdict = string.IsNullOrWhiteSpace(item.Verdict) ? "blocked" : item.Verdict,
+            Score = item.Score,
+            Detail = q.DefenderResult
+        });
         DriverClient.Log($"dangerous {item.Path} score={item.Score} defender={q.DefenderResult}");
     }
 
@@ -655,6 +685,20 @@ public sealed class PolicyEngine : IDisposable
         {
             DriverClient.Log($"quarantine move failed: {ex.Message}");
             target = item.Path;
+
+            // 文件被占用时移不走（正在运行的进程持有句柄）。服务是 LocalSystem，
+            // 可以登记一个重启时删除：否则这条记录永远停在“已隔离”，磁盘上却还在。
+            try
+            {
+                if (File.Exists(item.Path) && MoveFileExW(item.Path, null, MoveFileDelayUntilReboot))
+                    DriverClient.Log($"quarantine deferred to reboot: {item.Path}");
+                else
+                    DriverClient.Log($"quarantine deferred failed: {item.Path} win32={Marshal.GetLastWin32Error()}");
+            }
+            catch (Exception inner)
+            {
+                DriverClient.Log($"quarantine deferred error: {inner.Message}");
+            }
         }
 
         var q = new QuarantineItem
@@ -680,13 +724,24 @@ public sealed class PolicyEngine : IDisposable
 
     private static bool IsAllowedScanPath(string path)
     {
+        if (string.IsNullOrWhiteSpace(path)) return false;
         try
         {
+            // 只接受本机固定磁盘上的文件或目录；拒绝 UNC、设备路径和相对路径。
+            // 旧版只允许用户配置目录 / Windows\Temp / 隔离区，导致用户在
+            // D:、Program Files 等位置选文件时直接报 "outside allowed scan roots"。
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
+            if (!Path.IsPathFullyQualified(path)) return false;
             string full = Path.GetFullPath(path);
-            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string[] roots = { profile, @"C:\Windows\Temp", QuarantineDir };
-            return roots.Any(root => full.StartsWith(root.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase) ||
-                                     string.Equals(full.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+            if (!Path.IsPathFullyQualified(full)) return false;
+            if (full.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+
+            string? root = Path.GetPathRoot(full);
+            if (string.IsNullOrWhiteSpace(root)) return false;
+            var drive = new DriveInfo(root);
+            if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable)) return false;
+            return File.Exists(full) || Directory.Exists(full);
         }
         catch
         {
@@ -736,7 +791,95 @@ public sealed class PolicyEngine : IDisposable
         });
     }
 
-    public void ScanPath(string path) => StartScan(path, new[] { path });
+    /// <summary>
+    /// 用户判定误报后把文件放回原位置。这是承认“之前判错了”的路径，
+    /// 所以三件事必须一起做：移回文件、把哈希写进允许清单、把这件事记成 info 而不是 block。
+    /// 否则文件一落地就会被同一条规则再抓一次，用户会以为恢复没生效。
+    /// </summary>
+    public PipeResponse RestoreQuarantine(PipeRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Id) || !_quarantine.TryGetValue(req.Id, out var q))
+            return new PipeResponse { Ok = false, Error = "隔离记录不存在，可能已经被清理" };
+
+        if (string.Equals(q.QuarantinePath, q.OriginalPath, StringComparison.OrdinalIgnoreCase))
+            return new PipeResponse { Ok = false, Error = "这个文件还没真正移出：它被进程占用，已登记为重启时删除，现在放不回去" };
+
+        if (!File.Exists(q.QuarantinePath))
+            return new PipeResponse { Ok = false, Error = "隔离区里找不到这个文件了，可能被手动删除" };
+
+        if (File.Exists(q.OriginalPath))
+            return new PipeResponse { Ok = false, Error = "原位置已经有同名文件。为避免覆盖，这次恢复没有执行" };
+
+        try
+        {
+            string? dir = Path.GetDirectoryName(q.OriginalPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.Move(q.QuarantinePath, q.OriginalPath);
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log($"quarantine restore failed {q.QuarantinePath}: {ex.Message}");
+            return new PipeResponse { Ok = false, Error = "恢复失败：" + ex.Message };
+        }
+
+        _quarantine.TryRemove(q.Id, out _);
+
+        if (!string.IsNullOrWhiteSpace(q.Sha256))
+        {
+            _configStore.Update(c =>
+            {
+                if (!c.AllowHashes.Contains(q.Sha256, StringComparer.OrdinalIgnoreCase))
+                    c.AllowHashes.Add(q.Sha256);
+            });
+            GoodCache.MarkGood(q.Sha256, q.OriginalPath, "user restored from quarantine");
+        }
+
+        if (_pending.TryRemove(q.Id, out var pending))
+            _driver.SendControl(C2H6OProtocol.ControlAllowPath, pending.NtPath, ttlSeconds: 0u);
+
+        _recent.Enqueue(new RecentEvent
+        {
+            Time = DateTime.Now,
+            Kind = "restore",
+            Path = q.OriginalPath,
+            Flags = 0,
+            Pid = 0,
+            Subject = "用户从隔离区恢复",
+            Blocked = false
+        });
+        while (_recent.Count > 200) _recent.TryDequeue(out _);
+
+        DriverClient.Log($"quarantine restored {q.OriginalPath}");
+        return new PipeResponse { Ok = true, Message = "已恢复到原位置", State = GetState() };
+    }
+
+    public void ScanPath(string path) => StartScan(path, new[] { path }, 50000, 32);
+
+    public void ScanFull()
+    {
+        var roots = new List<string>();
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (!drive.IsReady) continue;
+                if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+                roots.Add(drive.RootDirectory.FullName);
+            }
+        }
+        catch (Exception ex)
+        {
+            DriverClient.Log($"full scan: enumerate drives failed {ex.Message}");
+        }
+        if (roots.Count == 0)
+        {
+            _scan.Begin("全盘查杀", 0);
+            _scan.Empty("没有找到可扫描的本地磁盘");
+            return;
+        }
+        DriverClient.Log("full scan roots: " + string.Join(" | ", roots));
+        StartScan("全盘查杀", roots, 150000, 64);
+    }
 
     public void ScanDefaults()
     {
@@ -751,7 +894,7 @@ public sealed class PolicyEngine : IDisposable
     /// One scan worker at a time. The UI reads progress through get_state, so
     /// this loop only publishes counters and findings; it never pushes.
     /// </summary>
-    private void StartScan(string label, IEnumerable<string> roots)
+    private void StartScan(string label, IEnumerable<string> roots, int cap = 4000, int maxDepth = 6)
     {
         if (_scan.Active)
         {
@@ -765,7 +908,7 @@ public sealed class PolicyEngine : IDisposable
             try
             {
                 var cfg = _configStore.Current;
-                var files = ScanTargets.Enumerate(rootList, IsScanTarget, 4000,
+                var files = ScanTargets.Enumerate(rootList, IsScanTarget, cap, maxDepth,
                     (dir, msg) => DriverClient.Log($"scan skip {dir}: {msg}"));
 
                 if (files.Count == 0)
@@ -782,9 +925,10 @@ public sealed class PolicyEngine : IDisposable
                 {
                     _scan.Step(file);
                     ScanReport report;
+                    string hash = "";
                     try
                     {
-                        string hash = ComputeSha256(file);
+                        hash = ComputeSha256(file);
                         if (GoodCache.TryGet(hash, out var known))
                         {
                             _scan.NoteCacheHit();
@@ -799,8 +943,23 @@ public sealed class PolicyEngine : IDisposable
                         continue;
                     }
 
-                    _scan.Record(file, VerdictName(report.Verdict), report.Score, report.MlScore, report.RuleHits, report.Summary);
+                    var (scanName, scanSource) = ThreatNaming.Describe(file, hash, report.Summary, report.RuleHits, report.MlScore);
+                    _scan.Record(file, VerdictName(report.Verdict), report.Score, report.MlScore, report.RuleHits, report.Summary,
+                        threatName: scanName, threatSource: scanSource);
                     if (report.Verdict == ScanVerdict.Clean) continue;
+
+                    HistoryStore.Append(new HistoryEntry
+                    {
+                        Time = DateTime.Now,
+                        ThreatName = scanName,
+                        ThreatSource = scanSource,
+                        FileName = Path.GetFileName(file),
+                        Path = file,
+                        Sha256 = hash,
+                        Verdict = VerdictName(report.Verdict),
+                        Score = report.Score,
+                        Detail = "manual scan: " + report.Summary
+                    });
                     RegisterScanFinding(file, report);
                 }
                 _scan.Finish();
@@ -834,6 +993,7 @@ public sealed class PolicyEngine : IDisposable
             ProcessName = "manual scan",
             CanDecide = report.Verdict == ScanVerdict.Suspicious
         };
+        (item.ThreatName, item.ThreatSource) = ThreatNaming.Describe(file, report.Sha256, report.Summary, report.RuleHits, report.MlScore);
         var trust = TrustStore.Inspect(file);
         var risk = RiskFusion.Evaluate(report, trust, false, "", "audit");
         item.Confidence = risk.Confidence;
@@ -972,10 +1132,11 @@ public sealed class PolicyEngine : IDisposable
     }
 
     /// <summary>
-    /// 防护能力 = 六条链路真实可用性的加权和。驱动不在、看护没起来、云查挂了、
-    /// VSS 建不出快照，都要如实扣分——"服务在线"本身不等于"防护满血"。
+    /// 防护能力 = 五条链路真实可用性的加权和。这一版是纯用户态产品，没有内核驱动，
+    /// 所以评分里不摆"驱动"这一项——挂一条永远拿不到的分，等于宣称自己有个并不存在的能力。
+    /// 看护没起来、云查挂了、VSS 建不出快照，都要如实扣分；"服务在线"不等于"防护满血"。
     /// </summary>
-    private ProtectionDto ComputeProtection(bool driverConnected)
+    private ProtectionDto ComputeProtection()
     {
         var cfg = _configStore.Current;
         string rollbackStatus = Recovery.RecoveryHost.Status ?? "";
@@ -988,34 +1149,29 @@ public sealed class PolicyEngine : IDisposable
         {
             new()
             {
-                Key = "driver", Label = "驱动级实时拦截", Weight = 35, Ok = driverConnected,
-                Detail = driverConnected ? "事件端口已连接，执行前可拦" : "驱动未加载：只剩用户态事后阻断"
-            },
-            new()
-            {
-                Key = "watchdog", Label = "用户态进程看护", Weight = 25, Ok = WatchdogActive,
+                Key = "watchdog", Label = "用户态进程看护", Weight = 38, Ok = WatchdogActive,
                 Detail = WatchdogActive ? "Toolhelp 轮询中，发现即处置" : "未运行：没有事件源"
             },
             new()
             {
-                Key = "engine", Label = "本地扫描引擎", Weight = 15, Ok = engineOk,
+                Key = "engine", Label = "本地扫描引擎", Weight = 23, Ok = engineOk,
                 Detail = engineOk
                     ? $"签名 {ScanEngine.SignatureVersion} · 规则 {YaraLite.RuleCount} 条 · ML {(cfg.MlEnabled ? "开" : "关")}"
                     : "签名包未加载"
             },
             new()
             {
-                Key = "cloud", Label = "云查与云沙箱", Weight = 10, Ok = cloudOk,
+                Key = "cloud", Label = "云查与云沙箱", Weight = 15, Ok = cloudOk,
                 Detail = cfg.CloudLookupEnabled ? CloudLookup.HealthText : "未启用"
             },
             new()
             {
-                Key = "sandbox", Label = "Sandboxie 沙箱", Weight = 7, Ok = sandboxOk,
+                Key = "sandbox", Label = "Sandboxie 沙箱", Weight = 11, Ok = sandboxOk,
                 Detail = sandboxOk ? "Start.exe 在位" : "未安装 Sandboxie-Plus"
             },
             new()
             {
-                Key = "rollback", Label = "文件回滚（VSS）", Weight = 8, Ok = rollbackOk,
+                Key = "rollback", Label = "文件回滚（VSS）", Weight = 13, Ok = rollbackOk,
                 Detail = rollbackOk ? "快照可用" : (cfg.RollbackEnabled ? rollbackStatus : "已关闭")
             }
         };
@@ -1074,7 +1230,7 @@ public sealed class PolicyEngine : IDisposable
             GoodCacheCount = GoodCache.Count,
             RollbackEnabled = cfg.RollbackEnabled,
             RollbackStatus = Recovery.RecoveryHost.Status,
-            Protection = ComputeProtection(driverConnected),
+            Protection = ComputeProtection(),
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
@@ -1106,6 +1262,8 @@ public sealed class PolicyEngine : IDisposable
                     return SetSetting(req);
                 case "decide":
                     return Decide(req);
+                case "history_query":
+                    return new PipeResponse { History = HistoryStore.Query(req.Value, 200) };
                 case "clear_history":
                     while (_recent.TryDequeue(out _)) { }
                     return new PipeResponse { State = GetState() };
@@ -1115,6 +1273,8 @@ public sealed class PolicyEngine : IDisposable
                 case "clean_quarantine":
                     CleanQuarantine();
                     return new PipeResponse { Message = "quarantine clean started" };
+                case "restore_quarantine":
+                    return RestoreQuarantine(req);
                 case "kill_pid":
                     if (req.Pid is null || req.Pid <= 0)
                         return new PipeResponse { Ok = false, Error = "pid is required" };
@@ -1134,9 +1294,12 @@ public sealed class PolicyEngine : IDisposable
                     if (string.IsNullOrWhiteSpace(req.Path))
                         return new PipeResponse { Ok = false, Error = "path is required" };
                     if (!IsAllowedScanPath(req.Path))
-                        return new PipeResponse { Ok = false, Error = "path is outside the allowed scan roots" };
+                        return new PipeResponse { Ok = false, Error = "只能扫描本机固定磁盘上存在的文件或目录（不支持网络路径）" };
                     ScanPath(req.Path);
                     return new PipeResponse { Message = "scan started: " + req.Path };
+                case "scan_full":
+                    ScanFull();
+                    return new PipeResponse { Message = "full scan started" };
                 case "defs_status":
                     return new PipeResponse { Message = DefsUpdater.Status().Message, State = GetState() };
                 case "defs_check":

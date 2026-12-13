@@ -25,6 +25,27 @@ internal static class Smoke
     {
         string dir = Path.Combine(Path.GetTempPath(), "c2h6o-smoke");
         Directory.CreateDirectory(dir);
+        Environment.SetEnvironmentVariable("C2H6O_CLOUD_ENABLED", "0");
+
+        // Isolate rule reloads and add parser-only fixtures without changing the
+        // shipped rule directory. CandidateDirs reads this variable on first use.
+        string? shippedRules = Environment.GetEnvironmentVariable("C2H6O_RULES_DIR");
+        string testRules = Path.Combine(dir, "rules");
+        Directory.CreateDirectory(testRules);
+        if (!string.IsNullOrWhiteSpace(shippedRules) && Directory.Exists(shippedRules))
+            foreach (string rule in Directory.EnumerateFiles(shippedRules, "*.yar"))
+                File.Copy(rule, Path.Combine(testRules, Path.GetFileName(rule)), true);
+        File.WriteAllText(Path.Combine(testRules, "parser-fixtures.yar"), """
+rule Parser_Hex_Wildcard { strings: $h = { 4D 5A ?? BB } condition: $h }
+rule Parser_Large_File { strings: $m = "LARGE-MARKER" condition: filesize > 20MB and $m }
+rule Parser_Wide_Only { strings: $w = "ONLYWIDE" wide condition: $w }
+""");
+        Environment.SetEnvironmentVariable("C2H6O_RULES_DIR", testRules);
+        if (!string.IsNullOrWhiteSpace(shippedRules))
+        {
+            string signature = Path.GetFullPath(Path.Combine(shippedRules, "..", "signatures", "c2h6o-signatures.json"));
+            if (File.Exists(signature)) Environment.SetEnvironmentVariable("C2H6O_SIGNATURE_PATH", signature);
+        }
 
         string eicar = Path.Combine(dir, "eicar.exe");
         File.WriteAllText(eicar, "MZ" + new string('A', 100) + "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
@@ -54,7 +75,30 @@ internal static class Smoke
         Check("benign ml below threshold", benignMl.Score < 65, $"score={benignMl.Score} {benignMl.Features}");
 
         var packedMl = MlModel.Score(packed);
-        Check("packed ml reports features", packedMl.FeatureCount == 10 && packedMl.ModelVersion.Length > 0, $"score={packedMl.Score} {packedMl.Features}");
+        Check("non-PE packer text does not affect PE model", !PeReader.Read(packed).PackerMarker && packedMl.Score < 35,
+            $"score={packedMl.Score} {packedMl.Features}");
+
+        static void U16(byte[] b, int at, ushort v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        static void U32(byte[] b, int at, uint v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        var validPe = new byte[1024];
+        validPe[0] = (byte)'M'; validPe[1] = (byte)'Z';
+        U32(validPe, 0x3c, 0x80);
+        Encoding.ASCII.GetBytes("PE\0\0").CopyTo(validPe, 0x80);
+        U16(validPe, 0x84, 0x14c); U16(validPe, 0x86, 1);
+        U32(validPe, 0x88, 0x65ffffff); U16(validPe, 0x94, 0xE0);
+        U16(validPe, 0x98, 0x10b); U32(validPe, 0x98 + 16, 0x1000);
+        U32(validPe, 0x98 + 56, 0x3000); U32(validPe, 0x98 + 60, 0x200);
+        U32(validPe, 0x98 + 92, 16); U32(validPe, 0x98 + 96 + 6 * 8, 0x1234);
+        Encoding.ASCII.GetBytes("UPX0\0\0\0\0").CopyTo(validPe, 0x178);
+        U32(validPe, 0x178 + 8, 0x1000); U32(validPe, 0x178 + 12, 0x1000);
+        U32(validPe, 0x178 + 16, 0x200); U32(validPe, 0x178 + 20, 0x200);
+        U32(validPe, 0x178 + 36, 0xE0000020);
+        string validPePath = Path.Combine(dir, "valid-packed.exe");
+        File.WriteAllBytes(validPePath, validPe);
+        var peFeatures = PeReader.Read(validPePath);
+        Check("real PE32 sections packer and debug directory parsed",
+            peFeatures.IsPe && peFeatures.SectionCount == 1 && peFeatures.PackerMarker && peFeatures.HasDebugDirectory,
+            $"sections={peFeatures.SectionCount} packer={peFeatures.PackerName} debug={peFeatures.HasDebugDirectory}");
 
         // Fusion: a single model score must never block, a trusted publisher must
         // never be blocked for structure alone.
@@ -120,6 +164,114 @@ internal static class Smoke
         var c4 = RiskFusion.Evaluate(cloudClean, plain, false, "", "block");
         Check("cloud clean short-circuits to clean", c4.Tier == RiskTier.Clean && c4.Confidence == 86,
             c4.Tier + "/" + c4.Confidence);
+
+        // ---- Engine v2 accuracy regressions: weak signals and real rule syntax ----
+        string weakDownload = Path.Combine(dir, "download-example.ps1");
+        File.WriteAllText(weakDownload, "# API documentation example only\n$client.DownloadString($uri)\n");
+        var weakDownloadReport = ScanEngine.ScanFile(weakDownload);
+        Check("single DownloadString is not a detection", weakDownloadReport.Verdict == ScanVerdict.Clean,
+            weakDownloadReport.Summary);
+
+        string weakIex = Path.Combine(dir, "iex-example.ps1");
+        File.WriteAllText(weakIex, "# training material\nInvoke-Expression $userProvidedExpression\n");
+        Check("single Invoke-Expression is not a detection", ScanEngine.ScanFile(weakIex).Verdict == ScanVerdict.Clean);
+
+        string weakEncoded = Path.Combine(dir, "encoded-example.ps1");
+        File.WriteAllText(weakEncoded, "powershell -EncodedCommand $text\n");
+        Check("single EncodedCommand is not a detection", ScanEngine.ScanFile(weakEncoded).Verdict == ScanVerdict.Clean);
+
+        string weakPair = Path.Combine(dir, "weak-pair.ps1");
+        File.WriteAllText(weakPair, "powershell -EncodedCommand $text; Invoke-Expression $decoded");
+        var weakPairReport = ScanEngine.ScanFile(weakPair);
+        Check("weak pattern pair is suspicious but not authoritative",
+            weakPairReport.Verdict == ScanVerdict.Suspicious &&
+            weakPairReport.Results.Any(r => r.Provider == "pattern") &&
+            RiskFusion.Evaluate(weakPairReport, new FileTrust(), false, "", "block").Tier != RiskTier.Block);
+
+        var eicarReport = ScanEngine.ScanFile(eicar);
+        Check("EICAR exact signature short-circuits to malicious",
+            eicarReport.Verdict == ScanVerdict.Malicious && eicarReport.Results.Any(r => r.Provider == "signature"));
+
+        string cradle = Path.Combine(dir, "cradle.ps1");
+        File.WriteAllText(cradle, "$c=New-Object Net.WebClient; $d=$c.DownloadString($u); IEX($d); FromBase64String($d)");
+        Check("download-execute cradle detected", YaraLite.Match(cradle).Any(h => h.Rule == "C2H6O_Ps_Download_Cradle"));
+
+        string locker = Path.Combine(dir, "locker.exe");
+        File.WriteAllText(locker, "MZ Your computer is not working right now STOP: Null");
+        Check("wildcard string-set condition detected", YaraLite.Match(locker).Any(h => h.Rule == "Fake_BSOD_ScreenLocker"),
+            string.Join(",", YaraLite.Match(locker).Select(h => h.Rule)));
+
+        string rawDisk = Path.Combine(dir, "raw-disk.exe");
+        File.WriteAllText(rawDisk, "MZ PhysicalDrive bootkit");
+        Check("nested raw-disk condition detected", YaraLite.Match(rawDisk).Any(h => h.Rule == "Raw_Disk_Bootkit_Writer"));
+
+        var compoundCases = new[]
+        {
+            ("bits.exe", "Start-BitsTransfer -Destination payload.exe; Start-Process payload.exe", "C2H6O_Ps_Bits_Drop_Execute"),
+            ("certutil.cmd", "certutil -urlcache -decode https://host/payload.exe payload.exe", "C2H6O_CertUtil_Remote_Decode"),
+            ("macro.txt", "Sub AutoOpen(): CreateObject(\"WScript.Shell\"); stream.WriteLine(): End Sub", "C2H6O_Macro_Autoexec_Drop"),
+            ("dropper.js", "ActiveXObject WScript.Shell ADODB.Stream payload.exe", "C2H6O_Js_ActiveX_Dropper"),
+            ("mshta.cmd", "mshta javascript:RunHTMLApplication", "C2H6O_Mshta_Script_Protocol"),
+            ("hollow.exe", "MZ NtUnmapViewOfSection WriteProcessMemory SetThreadContext ResumeThread", "C2H6O_Process_Hollowing_Sequence"),
+            ("tamper.ps1", "Set-MpPreference -DisableRealtimeMonitoring $true -ExclusionPath C:\\x", "C2H6O_Defender_Tamper_Command")
+        };
+        foreach (var test in compoundCases)
+        {
+            string path = Path.Combine(dir, test.Item1);
+            File.WriteAllText(path, test.Item2);
+            Check("compound rule " + test.Item3, YaraLite.Match(path).Any(h => h.Rule == test.Item3),
+                string.Join(",", YaraLite.Match(path).Select(h => h.Rule)));
+        }
+
+        string bootUtility = Path.Combine(dir, "boot-utility.exe");
+        File.WriteAllText(bootUtility, "MZ bootmgr boot sector MBR");
+        Check("boot terms without raw access stay clean", !YaraLite.Match(bootUtility).Any(h => h.Rule == "Raw_Disk_Bootkit_Writer"));
+        string debugTool = Path.Combine(dir, "debug-tool.exe");
+        File.WriteAllText(debugTool, "MiniDumpWriteDump lsass.exe");
+        Check("two weak credential terms stay clean", !YaraLite.Match(debugTool).Any(h => h.Rule == "C2H6O_Credential_Dump_Strings"));
+        string downloadDoc = Path.Combine(dir, "download-doc.ps1");
+        File.WriteAllText(downloadDoc, "DownloadString FromBase64String");
+        Check("download plus base64 without execution is not high rule",
+            !YaraLite.Match(downloadDoc).Any(h => h.Rule == "C2H6O_Ps_Download_Cradle"));
+
+        string hex = Path.Combine(dir, "hex.bin");
+        File.WriteAllBytes(hex, new byte[] { 0x4D, 0x5A, 0xCC, 0xBB });
+        Check("hex wildcard matches", YaraLite.Match(hex).Any(h => h.Rule == "Parser_Hex_Wildcard"));
+
+        string large = Path.Combine(dir, "large.bin");
+        using (var fs = File.Create(large))
+        {
+            byte[] marker = Encoding.ASCII.GetBytes("LARGE-MARKER");
+            fs.Write(marker);
+            fs.SetLength(21L * 1024 * 1024);
+        }
+        Check("filesize uses actual length beyond scan cap", YaraLite.Match(large).Any(h => h.Rule == "Parser_Large_File"));
+
+        string asciiWide = Path.Combine(dir, "wide-ascii.bin");
+        File.WriteAllText(asciiWide, "ONLYWIDE");
+        Check("wide-only string does not match ascii", !YaraLite.Match(asciiWide).Any(h => h.Rule == "Parser_Wide_Only"));
+        string utf16Wide = Path.Combine(dir, "wide-utf16.bin");
+        File.WriteAllText(utf16Wide, "ONLYWIDE", Encoding.Unicode);
+        Check("wide-only string matches UTF-16LE", YaraLite.Match(utf16Wide).Any(h => h.Rule == "Parser_Wide_Only"));
+
+        int concurrentFailures = 0;
+        Parallel.For(0, 24, _ =>
+        {
+            if (!YaraLite.Match(locker).Any(h => h.Rule == "Fake_BSOD_ScreenLocker") ||
+                !YaraLite.Match(cradle).Any(h => h.Rule == "C2H6O_Ps_Download_Cradle"))
+                Interlocked.Increment(ref concurrentFailures);
+        });
+        Check("compiled rules are thread-safe", concurrentFailures == 0, $"failures={concurrentFailures}");
+
+        var exactHash = new ScanReport { Score = 100 };
+        exactHash.Results.Add(new ScanProviderResult { Provider = "hash", Verdict = ScanVerdict.Malicious, Score = 100 });
+        var exactDecision = RiskFusion.Evaluate(exactHash, plain, false, "", "block");
+        Check("exact malicious hash blocks without ML support", exactDecision.Tier == RiskTier.Block, exactDecision.Short);
+
+        var builtinThreat = new ScanReport { Score = 100 };
+        builtinThreat.Results.Add(new ScanProviderResult { Provider = "signature", Verdict = ScanVerdict.Malicious, Score = 100 });
+        Check("built-in exact threat blocks without ML support",
+            RiskFusion.Evaluate(builtinThreat, plain, false, "", "block").Tier == RiskTier.Block);
 
         Console.WriteLine($"rule count = {YaraLite.RuleCount}, version = {YaraLite.RulesVersion}");
         Console.WriteLine(_failed == 0 ? "ALL PASS" : $"{_failed} FAILED");

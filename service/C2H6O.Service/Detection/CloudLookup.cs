@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -155,7 +156,8 @@ public static class CloudLookup
     /// 未知样本自动上云：上传原件 → 等 worker 静态分析 → 拉报告转成判定。
     /// 只用于"本地可疑但库里没有"的样本；失败一律 null，不改变本地结论。
     /// </summary>
-    public static CloudVerdict? AnalyzeFile(string path, string sha256, int maxMb, int waitMs)
+    public static CloudVerdict? AnalyzeFile(string path, string sha256, int maxMb, int waitMs,
+                                              Action<long, long>? progress = null)
     {
         if (!_enabled || string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
         string key = sha256.ToLowerInvariant();
@@ -171,8 +173,7 @@ public static class CloudLookup
             using var cts = new CancellationTokenSource(Math.Clamp(waitMs, 2000, 30000) + 6000);
             using (var fs = File.OpenRead(path))
             {
-                var content = new StreamContent(fs);
-                content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                var content = new UploadProgressContent(fs, size, progress);
                 using var req = new HttpRequestMessage(HttpMethod.Post, _base + "/v1/samples") { Content = content };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
                 using var resp = http.Send(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
@@ -255,4 +256,42 @@ public static class CloudLookup
 
     private static string Str(JsonElement e, string key) =>
         e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    /// <summary>
+    /// 把上传字节数实时报给调用方（服务端写进待决项，控制台据此画进度）。
+    /// 不额外缓冲：读多少写多少，读到的字节数就是已经交给 HttpClient 的字节数。
+    /// </summary>
+    private sealed class UploadProgressContent : HttpContent
+    {
+        private readonly Stream _src;
+        private readonly long _total;
+        private readonly Action<long, long>? _report;
+
+        public UploadProgressContent(Stream src, long total, Action<long, long>? report)
+        {
+            _src = src;
+            _total = total;
+            _report = report;
+            Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var buffer = new byte[81920];
+            long sent = 0;
+            int read;
+            while ((read = await _src.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                await stream.WriteAsync(buffer.AsMemory(0, read)).ConfigureAwait(false);
+                sent += read;
+                _report?.Invoke(sent, _total);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _total;
+            return _total > 0;
+        }
+    }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using C2H6O.Detection;
 using C2H6O.Service.Detection;
 
 namespace C2H6O.Service;
@@ -37,7 +38,7 @@ public sealed class ServiceConfig
     public int RollbackKeep { get; set; } = 3;
     // MBR/GPT 完整性看护
     public bool BootGuardEnabled { get; set; } = true;
-    public int BootGuardIntervalMinutes { get; set; } = 5;
+    public int BootGuardIntervalMinutes { get; set; } = 1;
     public bool BootGuardRestoreMbr { get; set; } = false;
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
@@ -53,6 +54,9 @@ public sealed class PendingItem
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "unsigned";
     public string DefenderResult { get; set; } = "not_scanned";
+    // 命名规则 v1 生成的名字与来源，界面只负责显示，不自己编
+    public string ThreatName { get; set; } = "";
+    public string ThreatSource { get; set; } = "";
     public string ScanEngine { get; set; } = "";
     public string Status { get; set; } = "analyzing";
     public string Verdict { get; set; } = "unknown";
@@ -71,6 +75,10 @@ public sealed class PendingItem
     public bool CanDecide { get; set; }
     public string? Decision { get; set; }
     public DateTime? DecidedAt { get; set; }
+
+    // 上云递交进度：界面按真实字节画进度，不猜百分比
+    public long UploadBytes { get; set; }
+    public long UploadTotal { get; set; }
 
     [JsonIgnore] public ManualResetEventSlim DecisionEvent { get; } = new(false);
     [JsonIgnore] public bool AllowOnce { get; set; }
@@ -185,5 +193,7 @@ public sealed class PipeResponse
     public string? Message { get; set; }
     public string? ProcessPath { get; set; }
     public bool? Signed { get; set; }
+    // 历史检索结果：只回给本机控制台，没有对应的导出/下载命令
+    public List<HistoryEntry>? History { get; set; }
 }
 

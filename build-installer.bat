@@ -23,5 +23,5 @@ if not exist %ISCC% (
 %ISCC% "%ISS%"
 if errorlevel 1 exit /b %errorlevel%
 echo.
-echo Output: %ROOT%dist\installer\C2H6O-Setup-0.5.1.exe
+echo Output: %ROOT%dist\installer\C2H6O-Setup-0.6.2.exe
 endlocal

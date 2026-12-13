@@ -13,6 +13,8 @@ public sealed class ScanFinding
     public int MlScore { get; set; }
     public List<string> Rules { get; set; } = new();
     public string Detail { get; set; } = "";
+    public string ThreatName { get; set; } = "";
+    public string ThreatSource { get; set; } = "";
 }
 
 public sealed class ScanStateDto
@@ -108,7 +110,8 @@ public sealed class ScanSession
         }
     }
 
-    public void Record(string path, string verdict, int score, int mlScore, List<string> rules, string detail, bool failed = false)
+    public void Record(string path, string verdict, int score, int mlScore, List<string> rules, string detail,
+        bool failed = false, string threatName = "", string threatSource = "")
     {
         lock (_gate)
         {
@@ -129,7 +132,9 @@ public sealed class ScanSession
                     Score = score,
                     MlScore = mlScore,
                     Rules = rules,
-                    Detail = detail
+                    Detail = detail,
+                    ThreatName = threatName,
+                    ThreatSource = threatSource
                 });
                 if (_findings.Count > 40) _findings.RemoveAt(0);
             }

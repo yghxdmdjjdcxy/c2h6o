@@ -22,7 +22,7 @@ public sealed class MlVerdict
 /// </summary>
 public static class MlModel
 {
-    public const string BaselineVersion = "logistic-baseline-v1";
+    public const string BaselineVersion = "heuristic-static-v2";
     public const string WeightsDir = @"C:\C2H6O\ml";
     public const string WeightsPath = WeightsDir + @"\weights.json";
 
@@ -35,16 +35,16 @@ public static class MlModel
 
     private static readonly double[] DefaultWeights =
     {
-        0.12,   // size_log10
-        1.55,   // file_entropy
-        1.35,   // max_section_entropy
-        1.45,   // rwx_sections
-        0.95,   // suspicious_api
-        1.20,   // packer_marker
-        0.55,   // overlay_ratio
-        0.35,   // old_linker
-        0.30,   // no_debug_dir
-        0.40    // section_sparse
+        0.05,   // size_log10: large files are not inherently suspicious
+        0.85,   // file_entropy: compressed/encrypted data is common
+        1.00,   // max_section_entropy
+        1.60,   // rwx_sections
+        1.10,   // suspicious_api
+        0.65,   // packer_marker: UPX/packers alone are weak evidence
+        0.35,   // overlay_ratio: installers commonly carry overlays
+        0.15,   // old_linker
+        0.10,   // no_debug_dir
+        0.25    // section_sparse
     };
 
     private static readonly double DefaultBias = -3.45;
@@ -67,10 +67,11 @@ public static class MlModel
 
     public static int FeatureCount => FeatureNames.Length;
 
-    public static MlVerdict Score(string path)
+    public static MlVerdict Score(string path) => Score(PeReader.Read(path));
+
+    public static MlVerdict Score(PeFeatures f)
     {
         EnsureLoaded();
-        var f = PeReader.Read(path);
         var x = new double[FeatureNames.Length];
         x[0] = Math.Min(1.0, Math.Log10(Math.Max(1, f.FileSize)) / 7.0);
         x[1] = f.FileEntropy / 8.0;
@@ -83,7 +84,12 @@ public static class MlModel
         x[8] = f.IsPe && !f.HasDebugDirectory ? 1 : 0;
         x[9] = f.IsPe && f.SectionCount > 0 && f.SectionCount <= 3 ? 1 : 0;
 
-        if (!f.IsPe) x[5] = x[5]; // no PE: entropy/packer evidence still counts
+        if (!f.IsPe)
+        {
+            // Script/text files must not inherit PE-only packing, overlay or
+            // section evidence. Their content rules remain authoritative.
+            x[2] = x[3] = x[5] = x[6] = x[7] = x[8] = x[9] = 0;
+        }
 
         double z = _bias;
         for (int i = 0; i < x.Length; i++) z += _weights[i] * x[i];
@@ -112,6 +118,10 @@ public static class MlModel
         {
             if (DateTime.Now - _loadedAt < TimeSpan.FromSeconds(60)) return;
             _loadedAt = DateTime.Now;
+            _weights = DefaultWeights;
+            _bias = DefaultBias;
+            _version = BaselineVersion;
+            _fromDisk = false;
             try
             {
                 if (!File.Exists(WeightsPath)) return;

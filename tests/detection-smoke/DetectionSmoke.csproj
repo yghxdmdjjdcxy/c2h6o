@@ -7,13 +7,20 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="../../service/C2H6O.Service/DefsUpdater.cs" />
+    <Compile Include="../../service/C2H6O.Service/Detection/SignatureTrust.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/PeReader.cs" />
+    <Compile Include="../../service/C2H6O.Service/Detection/ScanContent.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/MlModel.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/YaraLite.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/TrustStore.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/RiskFusion.cs" />
     <Compile Include="../../service/C2H6O.Service/Detection/CloudLookup.cs" />
     <Compile Include="../../service/C2H6O.Service/ScanEngine.cs" />
+    <Compile Include="../../service/C2H6O.Service/ScanEngineV2.cs" />
   </ItemGroup>
 </Project>

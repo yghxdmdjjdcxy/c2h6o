@@ -55,9 +55,14 @@ public static class RiskFusion
         // 云端哈希库：known=true 才有意义，known=false 只是"没见过"，不参与打分
         var cloudHit = scan.Results.FirstOrDefault(r => r.Provider == "cloud");
         int cloudScore = cloudHit?.Score ?? 0;
+        var exactLocal = scan.Results.FirstOrDefault(r =>
+            r.Verdict == ScanVerdict.Malicious && r.Score >= 95 &&
+            (r.Provider == "hash" || r.Provider == "signature" || r.Provider == "defender"));
         bool cloudMalicious = cloudHit?.Verdict == ScanVerdict.Malicious && cloudScore >= 85;
         bool cloudSuspicious = cloudHit?.Verdict == ScanVerdict.Suspicious;
         bool cloudClean = cloudHit?.Verdict == ScanVerdict.Clean && cloudScore >= 85;
+        bool weakSignal = scan.Results.Any(r =>
+            (r.Provider == "pattern" || r.Provider == "rule") && r.Verdict == ScanVerdict.Suspicious);
 
         d.Score = Math.Max(ruleScore, Math.Max(ml, Math.Max(peScore, cloudScore)));
         d.Reasons.AddRange(scan.RuleHits.Select(r => "规则命中 " + r));
@@ -75,6 +80,27 @@ public static class RiskFusion
             d.Confidence = 99;
             d.Guards.Add("已知良好缓存" + (string.IsNullOrEmpty(cacheReason) ? "" : "（" + cacheReason + "）"));
             return d;
+        }
+
+        // Exact hashes, built-in exact signatures and Defender detections are
+        // terminal threat evidence, not heuristic votes. They must not fall
+        // through to Clean merely because a script has no PE/model score.
+        if (exactLocal != null)
+        {
+            d.Score = Math.Max(d.Score, exactLocal.Score);
+            d.Reasons.Add("精确威胁证据：" + exactLocal.Detail);
+            if (trust.Trusted && exactLocal.Provider == "hash")
+            {
+                d.Tier = RiskTier.Sandbox;
+                d.Confidence = 82;
+                d.Guards.Add("可信签名与已知恶意哈希冲突，隔离执行并复核");
+            }
+            else
+            {
+                d.Tier = RiskTier.Block;
+                d.Confidence = exactLocal.Provider == "defender" ? 96 : 99;
+            }
+            goto tail;
         }
 
         // 云端证据排在可信发布者之前：哈希级"已知恶意"优先级最高；
@@ -161,6 +187,12 @@ public static class RiskFusion
             d.Tier = RiskTier.Observe;
             d.Confidence = 30;
             d.Guards.Add("仅结构特征异常，只记录");
+        }
+        else if (weakSignal)
+        {
+            d.Tier = RiskTier.Observe;
+            d.Confidence = 35;
+            d.Guards.Add("弱特征组合只记录，不直接隔离或阻断");
         }
         else
         {

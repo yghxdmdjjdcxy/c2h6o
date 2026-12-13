@@ -1,80 +1,32 @@
-# 检测层：规则引擎 + 机器学习基线
+# 检测层：静态引擎 v2、规则与模型
 
-这两个模块是这次加进来的第二、第三意见，排在哈希签名后面、Defender 前面/并列。
-它们都不改变门禁的最终决定方式，只是给同一次判定多加两票。
+当前静态检测入口为 `ScanEngine.ScanFile`，实现分为：
 
-## 规则引擎（YARA 子集）
+- `ScanEngine.cs`：签名包加载、Defender 健康检查与调用。
+- `ScanEngineV2.cs`：共享内容主管线、哈希索引、Pattern/PE 汇总与提前退出。
+- `Detection/ScanContent.cs`：一次读取中的 SHA-256 与有界内容缓冲。
+- `Detection/YaraLite.cs`：编译式规则和多模式匹配。
+- `Detection/PeReader.cs`：共享 PE 特征。
+- `Detection/MlModel.cs`：10 维手工启发式评分，不是已训练模型。
+- `Detection/RiskFusion.cs`：精确证据、启发式、信誉、云查和用户允许的最终门禁。
 
-实现是 `service/C2H6O.Service/Detection/YaraLite.cs`，不依赖 libyara，纯托管代码。
+完整改动、基准数据和限制见 [engine-v2.md](engine-v2.md)。
 
-支持的语法只有这么多，超出范围直接不解析：
+## 规则语法
 
-- `strings:` 里的 `$id = "文本"`（可加 `ascii` / `wide` / `nocase`）
-- `strings:` 里的十六进制 `$id = { 4D 5A ?? ?? }`
-- `condition:` 支持 `any of them`、`all of them`、`N of them`、`$id`、`not $id`、
-  `and` / `or`、`filesize < 200KB`、`uint16(0) == 0x5A4D`
-- `meta:` 只读 `severity`（high / medium / low）和 `description`
+支持文本 `ascii` / `wide` / `nocase`、带 `??` 的十六进制字符串；条件支持括号、`not` / `and` / `or`、`any/all/N of them`、`N of ($id*)`、字符串列表、`filesize`、`uint16/uint32(0)`。不支持的条件会拒绝该规则并记录日志。
 
-severity 直接换算成分数：high 95（判恶意）、medium 55、low 25（判可疑）。
+发布规则共 15 条。弱脚本 token 不单独判可疑；高危规则优先要求行为组合。规则变更通过目录指纹触发热编译，编译后的规则集可并发读取。
 
-规则目录按顺序读，可写的那份优先：
+## 模型与门禁
 
-1. `C:\C2H6O\rules`（安装时从程序目录复制一份过来，用户可以自己改）
-2. `<安装目录>\rules`（随安装包发布的基线，只读）
-
-文件时间戳变化会触发重新加载，不用重启服务。
-
-基线规则在 `rules/c2h6o-baseline.yar`，目前 6 条：
-
-| 规则 | 判断依据 | 级别 |
-| --- | --- | --- |
-| EICAR_Test_String | EICAR 测试串 | high |
-| Ps_Download_Cradle | DownloadString / FromBase64String / -ExecutionPolicy Bypass 等 | high |
-| Credential_Dump_Strings | sekurlsa、MiniDumpWriteDump、lsass 等 | high |
-| Injection_Api_Trio | VirtualAllocEx + WriteProcessMemory + CreateRemoteThread | medium |
-| Ransomware_Note_Text | 勒索信常见措辞 | high |
-| Tiny_Packed_Pe | MZ + <200KB + UPX/.vmp 标记 | medium |
-
-## 机器学习基线
-
-`Detection/MlModel.cs` 是一个 10 维特征的逻辑回归，输出 0–100 的可疑度。
-
-特征：文件大小对数、整体熵、最高节熵、RWX 节数量、可疑 API 字符串数量、
-加壳标记、overlay 占比、链接器年份过早、无调试目录、节数量过少。
-
-**必须说清楚的限制**：权重是手调的，不是训练出来的，训练样本数 = 0。
-它在 UI 上标的是 "内置手调权重"，不会冒充训练模型。真正的训练要等样本回流
-（隔离区 + 遥测）积累起来之后再做，届时把拟合好的权重放到
-`C:\C2H6O\ml\weights.json` 即可覆盖，不用改代码：
-
-```json
-{
-  "version": "logistic-2027-01",
-  "bias": -3.1,
-  "weights": { "file_entropy": 1.7, "rwx_sections": 1.5 }
-}
-```
-
-未列出的特征继续用内置默认值。
-
-融合方式：ML ≥ 65 记为"可疑"一票；规则命中按 severity 记恶意或可疑。
-两者都不会单独把文件判成恶意——最终仍由 `ScanEngine` 汇总所有 provider 的最高结论，
-门禁/沙箱流程不变。
-
-## 扫描进度
-
-`Detection/ScanSession.cs` 保存一次扫描的实时状态（总数、当前文件、干净/可疑/恶意/
-模型标记/规则命中、耗时、最近 40 条命中）。UI 每秒轮询一次 `get_state`，
-`StateDto.Scan` 就是这份快照，因此不需要额外的推送通道。
-
-同一时刻只允许一个扫描任务；重复请求会被忽略并记日志。
-`scan_defaults` 现在把 Desktop / Downloads / Temp / Windows\Temp 合成一次扫描，
-不再并发跑四份。最多 4000 个文件，扩展名限定为可执行与脚本类。
+模型输出仅作为启发式一票。模型单独不 Block；高熵、UPX 或 overlay 也不直接等于恶意。精确恶意哈希、内置精确签名和 Defender 明确威胁名走独立证据分支，不要求模型补分。可信签名、known-good、audit 模式和云查失败的保护继续保留。
 
 ## 自测
 
 ```bash
 C2H6O_RULES_DIR=<repo>/rules dotnet run -c Release --project tests/detection-smoke
+C2H6O_RULES_DIR=<repo>/rules dotnet run -c Release --project tests/engine-benchmark -- 24 262144 3
 ```
 
-覆盖：EICAR 规则命中、小体积加壳 PE 命中、普通文件不误报、ML 分数与特征输出。
+当前静态回归为 41 项断言；行为链另有 10 个合成用例。它们用于防止回归，不代表真实样本库检出率或误报率。

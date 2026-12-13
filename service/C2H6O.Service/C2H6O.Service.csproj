@@ -7,14 +7,21 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>C2H6O.Service</AssemblyName>
     <RootNamespace>C2H6O.Service</RootNamespace>
-    <Version>0.5.6</Version>
+    <Version>0.6.2</Version>
     <!-- 装了 .NET 9/10 也能跑，缺 8.x 时安装器会补一份桌面运行时 -->
     <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 威胁命名规则两端共用一份，客户端不许有第二套实现 -->
+    <Compile Include="..\..\shared\ThreatNaming.cs" Link="Detection\ThreatNaming.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Pipes.AccessControl" Version="5.0.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
 </Project>
+
+
+
 

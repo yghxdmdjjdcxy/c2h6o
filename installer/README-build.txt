@@ -11,7 +11,9 @@ C2H6O 0.5.1 — 构建与安装说明
        stage\service\...      自包含策略服务（dotnet publish -r win-x64 --self-contained true）
        stage\gui\...          自包含控制台
        stage\signatures\...   带签名的特征库
-       stage\rules\...        YARA 子集
+       stage\rules\...
+       stage\rules\...       YARA 子集
+       stage\rescue\...      酒精之剑独立急救 EXE（单文件）
    - 编译：
        "C:\Program Files\Inno Setup 7\ISCC.exe" installer\c2h6o.iss
      或直接双击 build-installer.bat

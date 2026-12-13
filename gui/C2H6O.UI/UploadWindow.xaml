@@ -1,0 +1,133 @@
+<Window x:Class="C2H6O.UI.UploadWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="C2H6O 云端递交"
+        Width="520" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
+        TextOptions.TextFormattingMode="Display">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="CardLine" Color="#E6EAF0"/>
+        <SolidColorBrush x:Key="InnerBg" Color="#F7F9FC"/>
+        <SolidColorBrush x:Key="Ink" Color="#1B2130"/>
+        <SolidColorBrush x:Key="Sub" Color="#8792A6"/>
+        <SolidColorBrush x:Key="Faint" Color="#AAB3C2"/>
+        <SolidColorBrush x:Key="Accent" Color="#2F6BEA"/>
+        <SolidColorBrush x:Key="Good" Color="#24A06A"/>
+
+        <Style x:Key="CloseBtn" TargetType="Button">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6">
+                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource InnerBg}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LinkBtn" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="0,3">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="12" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardLine}"
+            BorderThickness="1" CornerRadius="16" MouseLeftButtonDown="Root_MouseDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="34" ShadowDepth="10" Direction="270" Opacity="0.18" Color="#1B2130"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <DockPanel Margin="22,16,14,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource CloseBtn}" Click="Close_Click"/>
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource Accent}">
+                        <TextBlock Text="C" Foreground="White" FontSize="12" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="C2H6O · 云端递交" Foreground="{StaticResource Sub}" FontSize="12"
+                               VerticalAlignment="Center" Margin="9,0,0,0"/>
+                </StackPanel>
+            </DockPanel>
+
+            <StackPanel Margin="28,18,28,24">
+                <Grid Width="58" Height="58" HorizontalAlignment="Left">
+                    <Border Background="#EAF1FE" CornerRadius="15"/>
+                    <TextBlock Text="&#xE898;" FontFamily="Segoe MDL2 Assets" FontSize="24"
+                               Foreground="{StaticResource Accent}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+
+                <TextBlock Text="正在送往云端" Foreground="{StaticResource Ink}" FontSize="21"
+                           FontWeight="SemiBold" Margin="0,16,0,0"/>
+                <TextBlock x:Name="FileText" Foreground="{StaticResource Ink}" FontSize="13.5"
+                           TextWrapping="Wrap" Margin="0,10,0,0"/>
+
+                <Grid Margin="0,18,0,0">
+                    <TextBlock x:Name="UploadText" Foreground="{StaticResource Sub}" FontSize="12"
+                               HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="PercentText" Foreground="{StaticResource Ink}" FontSize="12"
+                               FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                </Grid>
+
+                <Grid x:Name="Track" Height="6" Margin="0,8,0,0" ClipToBounds="True"
+                      SizeChanged="Track_SizeChanged">
+                    <Border Background="#EDF1F7" CornerRadius="3"/>
+                    <Border x:Name="BarFill" Background="{StaticResource Accent}" CornerRadius="3"
+                            HorizontalAlignment="Left" Width="0"/>
+                </Grid>
+                <TextBlock x:Name="PhaseText" Text="上传中…" Foreground="{StaticResource Sub}" FontSize="12.5"
+                           Margin="0,10,0,0"/>
+
+                <Button x:Name="DetailsToggle" Style="{StaticResource LinkBtn}" Content="查看详细信息 ⌄"
+                        Margin="0,14,0,0" Click="Details_Click"/>
+
+                <Border x:Name="DetailsPanel" Visibility="Collapsed" Background="{StaticResource InnerBg}"
+                        BorderBrush="{StaticResource CardLine}" BorderThickness="1" CornerRadius="10"
+                        Padding="14,10" Margin="0,10,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="PathDetail" Foreground="{StaticResource Sub}" FontSize="12"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="HashDetail" Foreground="{StaticResource Sub}" FontSize="12"
+                                   FontFamily="Consolas" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Text="说明  只递交文件本体，不附带本机路径和进程信息。" Foreground="{StaticResource Sub}"
+                                   FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

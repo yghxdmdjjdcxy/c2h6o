@@ -9,6 +9,9 @@ public sealed class PendingDto
     public string Sha256 { get; set; } = "";
     public string Signature { get; set; } = "";
     public string DefenderResult { get; set; } = "";
+    // 服务端按命名规则 v1 给的名字与来源；界面只显示，不自己编
+    public string ThreatName { get; set; } = "";
+    public string ThreatSource { get; set; } = "";
     public string ScanEngine { get; set; } = "";
     public string Status { get; set; } = "";
     public string Verdict { get; set; } = "";
@@ -18,6 +21,9 @@ public sealed class PendingDto
     public DateTime CreatedAt { get; set; }
     public string SandboxOutput { get; set; } = "";
     public bool SandboxAvailable { get; set; }
+    // 上云递交进度（服务端按真实字节上报）
+    public long UploadBytes { get; set; }
+    public long UploadTotal { get; set; }
     public bool CanDecide { get; set; }
     public string? Decision { get; set; }
     public int MlScore { get; set; }
@@ -157,6 +163,9 @@ public sealed class ScanFindingDto
     public int MlScore { get; set; }
     public List<string> Rules { get; set; } = new();
     public string Detail { get; set; } = "";
+    public string ThreatName { get; set; } = "";
+    public string ThreatSource { get; set; } = "";
+    public string TitleText => string.IsNullOrWhiteSpace(ThreatName) ? FileName : ThreatName;
     public string TimeText => Time.ToString("HH:mm:ss");
     public string VerdictLabel => Verdict switch
     {
@@ -166,6 +175,32 @@ public sealed class ScanFindingDto
         _ => "未定"
     };
     public bool IsMalicious => Verdict == "malicious";
+}
+
+/// <summary>本机历史条目。只读展示，页面不提供导出或下载。</summary>
+public sealed class HistoryEntryDto
+{
+    public DateTime Time { get; set; }
+    public string ThreatName { get; set; } = "";
+    public string ThreatSource { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string Verdict { get; set; } = "";
+    public int Score { get; set; }
+    public string Detail { get; set; } = "";
+
+    public string TimeText => Time.ToString("MM-dd HH:mm");
+    public string NameText => string.IsNullOrWhiteSpace(ThreatName) ? "无签名字样（仅评分）" : ThreatName;
+    public string SourceText => string.IsNullOrWhiteSpace(ThreatSource) ? "未标注来源" : ThreatSource;
+    public string VerdictLabel => Verdict switch
+    {
+        "malicious" => "恶意",
+        "suspicious" => "可疑",
+        "blocked" => "已阻断",
+        _ => "未定"
+    };
+    public bool IsMalicious => Verdict is "malicious" or "blocked";
 }
 
 public sealed class ScanDto
@@ -216,4 +251,5 @@ public sealed class PipeResponse
     public string? Message { get; set; }
     public string? ProcessPath { get; set; }
     public bool? Signed { get; set; }
+    public List<HistoryEntryDto>? History { get; set; }
 }
