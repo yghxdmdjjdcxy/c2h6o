@@ -165,7 +165,12 @@ jobs:
           $reportPath = Join-Path (Resolve-Path 'dist').Path 'installer-verification.json'
           try {
             $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""',"/DIR=$dir","/LOG=$log")
-            $p = Start-Process -FilePath $exe -ArgumentList $args -Wait -PassThru
+            $p = Start-Process -FilePath $exe -ArgumentList $args -PassThru
+            # Start-Process -Wait 会连同安装器拉起的常驻服务一起等；这里只等安装器本身。
+            if (-not $p.WaitForExit(300000)) {
+              try { $p.Kill() } catch { }
+              throw "silent installer timed out after 300s; log=$log"
+            }
             if ($p.ExitCode -ne 0) { throw "silent installer failed: $($p.ExitCode); log=$log" }
 
             $pairs = @(
@@ -215,7 +220,8 @@ jobs:
           finally {
             $uninstall = Join-Path $dir 'unins000.exe'
             if (Test-Path $uninstall) {
-              $u = Start-Process -FilePath $uninstall -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+              $u = Start-Process -FilePath $uninstall -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru
+              if (-not $u.WaitForExit(120000)) { try { $u.Kill() } catch { } }
               Write-Host "verification uninstall exit=$($u.ExitCode)"
             }
           }
