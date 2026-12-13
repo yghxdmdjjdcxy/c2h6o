@@ -191,8 +191,8 @@ jobs:
             if ($installedRules.Count -ne $expectedRules.Count -or $expectedRules.Count -eq 0) {
               throw "rule file count mismatch: stage=$($expectedRules.Count), installed=$($installedRules.Count)"
             }
-            $expectedRuleCount = ($expectedRules | Select-String -Pattern '^\s*rule\s+').Count
-            $installedRuleCount = ($installedRules | Select-String -Pattern '^\s*rule\s+').Count
+            $expectedRuleCount = ($expectedRules | Select-String -Pattern '^rule\s+').Count
+            $installedRuleCount = ($installedRules | Select-String -Pattern '^rule\s+').Count
             if ($expectedRuleCount -ne 15 -or $installedRuleCount -ne $expectedRuleCount) {
               throw "rule declaration mismatch: stage=$expectedRuleCount, installed=$installedRuleCount"
             }
