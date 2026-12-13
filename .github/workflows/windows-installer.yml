@@ -55,13 +55,6 @@ jobs:
             -p:EnableWindowsTargeting=true -o 'installer\stage\rescue'
           if ($LASTEXITCODE -ne 0) { throw "AlcoholSword publish failed: $LASTEXITCODE" }
 
-          # 恢复工具（卷影快照 / 预演 / 写回 / 撤销），单文件发布，作为独立 Release 附件分发，
-          # 本轮不进安装包，避免安装器体积再涨 60MB。
-          dotnet publish 'tools\C2H6O.RecoveryCli\C2H6O.RecoveryCli.csproj' -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableWindowsTargeting=true -o 'dist\recovery'
-          if ($LASTEXITCODE -ne 0) { throw "recovery CLI publish failed: $LASTEXITCODE" }
-
           Get-ChildItem 'installer\stage' -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
 
       - name: Rollback guard unit tests
