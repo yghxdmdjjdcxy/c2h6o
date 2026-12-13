@@ -155,6 +155,71 @@ jobs:
           & $signtool.FullName sign /f 'cert.pfx' /p $env:C2H6O_SIGNING_PFX_PASSWORD /fd SHA256 /a /v 'dist\installer\C2H6O-Setup-0.6.2.exe'
           if ($LASTEXITCODE -ne 0) { throw "installer signtool failed: $LASTEXITCODE" }
 
+      - name: Install and verify packaged engine on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'dist\installer\C2H6O-Setup-0.6.2.exe').Path
+          $dir = 'C:\C2H6O-Installer-Verify'
+          $log = Join-Path (Resolve-Path 'dist').Path 'install-0.6.2.log'
+          $reportPath = Join-Path (Resolve-Path 'dist').Path 'installer-verification.json'
+          try {
+            $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""',"/DIR=$dir","/LOG=$log")
+            $p = Start-Process -FilePath $exe -ArgumentList $args -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "silent installer failed: $($p.ExitCode); log=$log" }
+
+            $pairs = @(
+              @{ Name='service'; Stage='installer\stage\service\C2H6O.Service.dll'; Installed="$dir\service\C2H6O.Service.dll" },
+              @{ Name='gui'; Stage='installer\stage\gui\C2H6O.UI.dll'; Installed="$dir\gui\C2H6O.UI.dll" },
+              @{ Name='rescue'; Stage='installer\stage\rescue\C2H6O.AlcoholSword.exe'; Installed="$dir\rescue\酒精之剑.exe" }
+            )
+            $files = @()
+            foreach ($pair in $pairs) {
+              $expected = (Get-FileHash $pair.Stage -Algorithm SHA256).Hash
+              $actual = (Get-FileHash $pair.Installed -Algorithm SHA256).Hash
+              if ($actual -ne $expected) { throw "packaged $($pair.Name) hash mismatch" }
+              $files += [pscustomobject]@{ component=$pair.Name; sha256=$actual.ToLower(); matched=$true }
+            }
+
+            $expectedRules = Get-ChildItem 'installer\stage\rules\*.yar' | Sort-Object Name
+            $installedRules = Get-ChildItem "$dir\rules\*.yar" | Sort-Object Name
+            if ($expectedRules.Count -ne 15 -or $installedRules.Count -ne $expectedRules.Count) {
+              throw "rule count mismatch: stage=$($expectedRules.Count), installed=$($installedRules.Count)"
+            }
+            for ($i = 0; $i -lt $expectedRules.Count; $i++) {
+              if ($installedRules[$i].Name -ne $expectedRules[$i].Name) { throw 'installed rule name mismatch' }
+              $a = (Get-FileHash $expectedRules[$i].FullName -Algorithm SHA256).Hash
+              $b = (Get-FileHash $installedRules[$i].FullName -Algorithm SHA256).Hash
+              if ($a -ne $b) { throw "installed rule hash mismatch: $($expectedRules[$i].Name)" }
+            }
+
+            $assembly = [Reflection.AssemblyName]::GetAssemblyName("$dir\service\C2H6O.Service.dll")
+            if ($assembly.Version.ToString() -ne '0.6.2.0') { throw "service assembly version=$($assembly.Version)" }
+            $service = Get-Service -Name 'C2H6OAgent' -ErrorAction Stop
+            if ($service.Status -ne 'Running') { throw "installed service status=$($service.Status)" }
+
+            $report = [ordered]@{
+              version='0.6.2'
+              installerSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+              serviceStatus=$service.Status.ToString()
+              serviceAssemblyVersion=$assembly.Version.ToString()
+              engine='static-v2.0'
+              ruleCount=$installedRules.Count
+              rulesMatched=$true
+              components=$files
+              windowsInstallVerified=$true
+            }
+            $report | ConvertTo-Json -Depth 5 | Set-Content $reportPath -Encoding utf8
+            Get-Content $reportPath
+          }
+          finally {
+            $uninstall = Join-Path $dir 'unins000.exe'
+            if (Test-Path $uninstall) {
+              $u = Start-Process -FilePath $uninstall -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+              Write-Host "verification uninstall exit=$($u.ExitCode)"
+            }
+          }
+
       - name: Build online payload (core 7z + manifest)
         shell: pwsh
         run: |
@@ -228,6 +293,8 @@ jobs:
           gh release upload $tag $exe.FullName --clobber
           if ($LASTEXITCODE -ne 0) { throw "gh release upload failed: $LASTEXITCODE" }
           Write-Host "released: $($exe.Name) -> $tag"
+          gh release upload $tag 'dist\installer-verification.json' --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'gh release upload verification report failed' }
 
           foreach ($f in Get-ChildItem 'dist\online' -File) {
             gh release upload $tag $f.FullName --clobber
@@ -248,6 +315,7 @@ jobs:
           name: c2h6o-installer
           path: |
             dist/installer/*.exe
+            dist/installer-verification.json
             dist/online/*
             dist/c2h6o-installer-src-0.6.2.zip
           if-no-files-found: warn
