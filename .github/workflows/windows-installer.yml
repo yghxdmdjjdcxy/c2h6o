@@ -167,9 +167,9 @@ jobs:
             $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TASKS=""',"/DIR=$dir","/LOG=$log")
             $p = Start-Process -FilePath $exe -ArgumentList $args -PassThru
             # Start-Process -Wait 会连同安装器拉起的常驻服务一起等；这里只等安装器本身。
-            if (-not $p.WaitForExit(300000)) {
+            if (-not $p.WaitForExit(120000)) {
               try { $p.Kill() } catch { }
-              throw "silent installer timed out after 300s; log=$log"
+              throw "silent installer timed out after 120s; log=$log"
             }
             if ($p.ExitCode -ne 0) { throw "silent installer failed: $($p.ExitCode); log=$log" }
 
@@ -218,6 +218,14 @@ jobs:
             Get-Content $reportPath
           }
           finally {
+            Write-Host '=== Inno installer log tail ==='
+            if (Test-Path $log) { Get-Content $log -Tail 160 }
+            Write-Host '=== C2H6O service install log tail ==='
+            if (Test-Path 'C:\C2H6O\data\install-service.log') { Get-Content 'C:\C2H6O\data\install-service.log' -Tail 100 }
+            Write-Host '=== C2H6O service log tail ==='
+            if (Test-Path 'C:\C2H6O\data\service.log') { Get-Content 'C:\C2H6O\data\service.log' -Tail 80 }
+            Get-Service -Name 'C2H6OAgent' -ErrorAction SilentlyContinue | Format-List Name,Status
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like '*C2H6O*' } | Format-Table ProcessName,Id,Responding
             $uninstall = Join-Path $dir 'unins000.exe'
             if (Test-Path $uninstall) {
               $u = Start-Process -FilePath $uninstall -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru
