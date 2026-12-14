@@ -198,6 +198,12 @@ cp cloud/site/events/_template.html cloud/site/events/spring.html   # 写
 ```
 
 预览不占用首页：`/event/spring`。脚本加 `--deploy=root@<vps>` 会同步到服务器。
+
+### 专题合集
+
+所有专题页都放在 `cloud/site/events/`，入口是 `/special`（`events/index.html`），页脚只留这一条。
+12·13 纪念页从 `/memorial` 进，文件是 `events/memorial.html`，旧地址 `/memorial.html` 301 过去。
+新增专题不用改导航：写文件 → 在 `/special` 里加一张卡片 → 需要的话 `set-event.sh` 接管首页。
 换活动只是换一个文件，不改全站、不 reload nginx。
 
 ## 云端静态分析（static-1.0）

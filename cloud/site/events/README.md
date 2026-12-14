@@ -6,10 +6,14 @@
 
 ```
 events/
+  index.html       专题与纪念合集，地址 /special
+  memorial.html    12·13 纪念页，地址 /memorial
   active.html      正在生效的活动页；存在就接管首页 /
   newyear.html     跨年示例
   _template.html   新活动页从这份复制
 ```
+
+页面文件都在这里，入口统一走 `/special`，页脚只留一条链接。
 
 ## 三个动作
 

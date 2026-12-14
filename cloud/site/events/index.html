@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专题与纪念 · C2H6O</title>
+<meta name="description" content="C2H6O 的专题页与纪念页集合：12·13 国家公祭日、跨年值守等活动页，按时间归档，随时可以换。">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .sp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+  .sp-card{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
+    border-radius:var(--radius);padding:24px;text-decoration:none;color:inherit;
+    box-shadow:0 1px 2px rgba(16,24,40,.03);transition:border-color .2s,box-shadow .2s,transform .2s}
+  .sp-card:hover{border-color:var(--accent-line);box-shadow:0 14px 32px rgba(31,111,235,.1);transform:translateY(-2px)}
+  .sp-card .sp-kicker{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);letter-spacing:.06em}
+  .sp-tag{padding:2px 8px;border-radius:999px;border:1px solid var(--line-2);font-size:11px;color:var(--muted)}
+  .sp-tag.on{border-color:var(--accent-line);background:#eef5ff;color:var(--accent)}
+  .sp-card h2{font-size:22px;margin:14px 0 8px;letter-spacing:.01em}
+  .sp-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.8}
+  .sp-card .sp-go{margin-top:auto;padding-top:18px;color:var(--accent);font-size:12.5px;letter-spacing:.04em}
+  .sp-note{margin-top:26px;padding:20px 22px;border:1px dashed var(--line-2);border-radius:var(--radius);
+    color:var(--muted);font-size:13px;line-height:1.9;background:#fafbff}
+  .sp-note code{font-family:var(--mono);font-size:12.5px;background:#eef2f8;padding:1px 5px;border-radius:5px}
+  @media(max-width:760px){.sp-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a>
+    <a href="/future">未来</a><a href="/changelog">更新</a>
+  </nav>
+  <div class="nav-cta">
+    <a class="btn ghost" href="/docs">接入云查</a>
+    <a class="btn primary" href="/download">下载</a>
+  </div>
+</div></header>
+
+<section class="page-hero"><div class="wrap">
+  <div class="eyebrow">SPECIAL · 专题与纪念</div>
+  <h1>不常开，但一直都在。</h1>
+  <p class="lede">纪念页和活动页都收在这里，不再散落在全站页脚里。日常首页保持干净，到了该出现的日子再让它顶上来。</p>
+  <div class="page-meta"><span><b>2</b> 个专题</span><span><b>1</b> 个可接管首页</span><span><b>静态页</b> 换文件即生效</span></div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="sp-grid">
+    <a class="sp-card" href="/memorial">
+      <div class="sp-kicker"><span class="sp-tag">常设纪念页</span><span>1937.12.13 · 南京</span></div>
+      <h2>古城沦丧</h2>
+      <p>南京大屠杀死难者国家公祭日。三十万以上同胞遇难。每年 12 月 13 日出现在站点头条，其余时间留在这里。</p>
+      <span class="sp-go">进入纪念页 →</span>
+    </a>
+
+    <a class="sp-card" href="/event/newyear">
+      <div class="sp-kicker"><span class="sp-tag on">活动页</span><span>2026 → 2027</span></div>
+      <h2>跨年值守</h2>
+      <p>假期期间云端接口不降级、规则照常签发、误报走加急。可用于接管首页，也可以只作为预告页。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="sp-note">
+    <b>新增一个专题：</b>复制 <code>events/_template.html</code> 改成 <code>events/spring.html</code>，站内链接写无后缀形式；
+    先访问 <code>/event/spring</code> 预览，确认后执行 <code>./scripts/set-event.sh spring</code> 接管首页，
+    <code>./scripts/set-event.sh --off</code> 下线。纪念页这类常设页面不需要接管首页，直接 <code>/memorial</code> 访问。
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/workshop">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信支持</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · index</span></div>
+</div></footer>
+</body>
+</html>
