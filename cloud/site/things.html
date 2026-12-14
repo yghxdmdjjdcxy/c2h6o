@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务状态 · C2H6O</title>
+<meta name="description" content="C2H6O 服务状态：最近 90 天官网、云查、更新、哈希库等组件的可用性与脱敏延迟。">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .things-hero{padding:64px 0 28px;background:linear-gradient(180deg,#f7faff,#fff 85%)}
+  .things-hero h1{font-size:clamp(30px,3.6vw,44px);margin:12px 0 12px}
+  .things-hero h1 em{font-style:normal;color:var(--accent)}
+  .things-hero p{max-width:700px;color:var(--muted);font-size:15.5px}
+  .overall{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;
+    margin-top:26px;padding:18px 22px;border-radius:16px;border:1px solid var(--ok-line);background:var(--ok-bg)}
+  .overall.warn{border-color:var(--warn-line);background:var(--warn-bg)}
+  .overall.bad{border-color:var(--danger-line);background:var(--danger-bg)}
+  .overall h2{font-size:21px;display:flex;align-items:center;gap:10px}
+  .overall .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(6,118,71,.4);animation:pulse 2s infinite}
+  .overall.warn .pulse{background:var(--warn);box-shadow:0 0 0 0 rgba(181,71,8,.4)}
+  .overall.bad .pulse{background:var(--danger);box-shadow:0 0 0 0 rgba(217,45,32,.4)}
+  .overall .stamp{color:var(--muted);font-size:12px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:18px 0 6px;font-size:12px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .legend .ok{background:#12b76a}.legend .degraded{background:#f79009}.legend .down{background:#f04438}.legend .nodata{background:#d0d5dd}
+  .svc-list{display:flex;flex-direction:column;gap:14px}
+  .svc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 1px 2px rgba(16,24,40,.03);
+    opacity:0;transform:translateY(10px);animation:rise .55s cubic-bezier(.2,.7,.2,1) forwards}
+  .svc-head{display:flex;justify-content:space-between;gap:16px;align-items:start}
+  .svc h3{font-size:16px}.svc .desc{color:var(--muted);font-size:12.5px;margin-top:3px}
+  .badge{font-size:11px;padding:3px 10px;border-radius:999px;border:1px solid var(--ok-line);background:var(--ok-bg);color:var(--ok);font-weight:650;white-space:nowrap}
+  .badge.degraded{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+  .badge.down{border-color:var(--danger-line);background:var(--danger-bg);color:var(--danger)}
+  .badge.nodata{border-color:var(--line);background:var(--bg-soft);color:var(--dim)}
+  .svc-meta{display:flex;gap:18px;flex-wrap:wrap;margin:9px 0 12px;font-size:11.5px;color:var(--dim)}
+  .svc-meta b{color:var(--muted);font-weight:650}
+  .bars{display:flex;gap:3px;align-items:end;height:38px;padding-top:3px}
+  .bar{flex:1;min-width:2px;height:100%;border:0;padding:0;border-radius:3px;cursor:pointer;background:#12b76a;
+    transform:scaleY(.08);transform-origin:bottom;transition:transform .18s ease, filter .18s ease;
+    animation:grow .6s cubic-bezier(.2,.7,.2,1) forwards}
+  .bar.degraded{background:#f79009}.bar.down{background:#f04438}.bar.nodata{background:#e4e7ec}
+  .bar:hover{filter:brightness(.9);transform:scaleY(1) translateY(-1px)}
+  .bar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .bar.active{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--accent)}
+  .incidents{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .incidents .card{min-height:120px}
+  .incidents h4{font-size:13px;margin:0 0 8px;color:var(--dim);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .incident{padding:10px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+  .incident:last-child{border-bottom:0}.incident b{color:var(--text);font-weight:650}
+  .drawer-backdrop{position:fixed;inset:0;background:rgba(15,23,41,.28);opacity:0;pointer-events:none;transition:opacity .25s;z-index:60}
+  .drawer-backdrop.open{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(430px,92vw);background:#fff;z-index:61;
+    box-shadow:-20px 0 50px rgba(16,24,40,.18);transform:translateX(105%);transition:transform .32s cubic-bezier(.2,.7,.2,1);
+    display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  .drawer-head{padding:22px 22px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:start}
+  .drawer-head h3{font-size:18px}.drawer-head p{color:var(--muted);font-size:12px;margin-top:4px}
+  .drawer .close{border:1px solid var(--line-2);background:#fff;border-radius:8px;width:32px;height:32px;cursor:pointer;color:var(--muted);font-size:16px}
+  .drawer-body{padding:18px 22px 30px;overflow:auto}
+  .detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .detail-cell{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fafbff}
+  .detail-cell .k{font-size:11px;color:var(--dim);letter-spacing:.04em}.detail-cell .v{font-size:15px;font-weight:650;margin-top:4px}
+  .detail-note{margin-top:14px;font-size:11.5px;color:var(--dim);line-height:1.7;border-top:1px dashed var(--line);padding-top:12px}
+  .recent{margin-top:16px}
+  .recent h4{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+  .recent-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .recent-row:last-child{border-bottom:0}.recent-row b{color:var(--text);font-weight:600}
+  .refresh{display:inline-flex;align-items:center;gap:8px}
+  .refresh.spin{animation:spin 1s linear infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(6,118,71,0)}100%{box-shadow:0 0 0 0 rgba(6,118,71,0)}}
+  @keyframes rise{to{opacity:1;transform:none}}
+  @keyframes grow{to{transform:scaleY(1)}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media(max-width:820px){.incidents{grid-template-columns:1fr}.bars{gap:2px}.svc-meta{gap:10px}}
+  @media(max-width:520px){.things-hero{padding:46px 0 18px}.svc{padding:15px 14px}.svc h3{font-size:14.5px}.bar{border-radius:2px}.detail-grid{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){.svc{opacity:1;transform:none;animation:none}.bar{transform:none;animation:none}.overall .pulse{animation:none}.drawer,.drawer-backdrop{transition:none}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a>
+    <a class="on" href="/things">服务状态</a>
+  </nav>
+  <div class="nav-cta"><a class="btn ghost" href="/thanks">鸣谢</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="things-hero"><div class="wrap">
+  <div class="eyebrow">STATUS · 90 DAYS · ANIMATED</div>
+  <h1>每一格，<em>都是一次真实的探测。</em></h1>
+  <p>这里展示官网、云端源站、云查杀、更新服务和哈希库的最近 90 天。点任意一格，可以看那一天的脱敏探测详情；所有地址、源 IP 和内部端口都不会出现在页面上。</p>
+  <div class="overall" id="overall"><h2><span class="pulse"></span><span id="overall-text">正在读取状态…</span></h2><span class="stamp" id="overall-stamp">—</span></div>
+  <div class="legend"><span><i class="ok"></i>正常</span><span><i class="degraded"></i>降级</span><span><i class="down"></i>故障</span><span><i class="nodata"></i>无数据</span><span style="color:var(--dim)">监测从 2026-12-07 接入；之前日期显示无数据，不补造。</span></div>
+</div></div>
+
+<section class="pad tight"><div class="wrap">
+  <div class="sec-head"><div><div class="eyebrow">COMPONENTS</div><h2>组件可用性</h2><p>条形按天聚合：绿色为当天可用率 ≥ 99.5%，橙色为 90%–99.5%，红色为低于 90%，灰色为没有数据。偶发一次超时不会再把整格染成橙色，具体失败次数点开可见。</p></div>
+    <a class="btn ghost" href="/healthz" target="_blank" rel="noopener">原始健康检查</a></div>
+  <div id="components" class="svc-list"><div class="skeleton" style="height:150px"></div><div class="skeleton" style="height:150px"></div></div>
+
+  <div class="incidents">
+    <div class="card"><h4>当前事故</h4><div id="inc-current"><p style="color:var(--muted);font-size:13px">读取中…</p></div></div>
+    <div class="card"><h4>历史事故</h4><div id="inc-history"><p style="color:var(--muted);font-size:13px">读取中…</p></div></div>
+  </div>
+  <p style="color:var(--dim);font-size:11.5px;margin-top:18px">探测每分钟一次，保留 120 天；页面展示最近 90 天。组件状态标签按最近 15 分钟的探测判定，条形按当天可用率分级。延迟为服务端合成探测，不代表任何单一用户的网络体验。</p>
+</div></section>
+
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="drawer" aria-modal="true" role="dialog" aria-label="探测详情">
+  <div class="drawer-head"><div><h3 id="drawer-title">探测详情</h3><p id="drawer-sub">—</p></div><button class="close" id="drawer-close" type="button" aria-label="关闭">×</button></div>
+  <div class="drawer-body">
+    <div class="detail-grid">
+      <div class="detail-cell"><div class="k">日期</div><div class="v" id="d-date">—</div></div>
+      <div class="detail-cell"><div class="k">状态</div><div class="v" id="d-state">—</div></div>
+      <div class="detail-cell"><div class="k">平均延迟</div><div class="v" id="d-ms">—</div></div>
+      <div class="detail-cell"><div class="k">探测次数</div><div class="v" id="d-probes">—</div></div>
+      <div class="detail-cell"><div class="k">当天可用率</div><div class="v" id="d-pct">—</div></div>
+      <div class="detail-cell"><div class="k">失败探测</div><div class="v" id="d-fails">—</div></div>
+      <div class="detail-cell"><div class="k">区域标签</div><div class="v" id="d-region" style="font-size:13px">—</div></div>
+      <div class="detail-cell"><div class="k">数据口径</div><div class="v" style="font-size:13px">脱敏</div></div>
+    </div>
+    <div class="detail-note" id="d-note">正在读取…</div>
+    <div class="recent"><h4>最近保留的探测</h4><div id="d-recent"></div></div>
+  </div>
+</aside>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/workshop">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/things">服务状态</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">status · redacted</span></div>
+</div></footer>
+
+<script>
+(function () {
+  var stateLabel = {ok:'正常', degraded:'降级', down:'故障', nodata:'无数据'};
+  var current = null;
+  var summary = null;
+  var drawer = document.getElementById('drawer');
+  var backdrop = document.getElementById('drawer-backdrop');
+
+  function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function pct(v){return v == null ? '—' : Number(v).toFixed(2) + '%';}
+  function ms(v){return v == null ? '—' : Number(v) + ' ms';}
+  function dt(v){if(!v) return '—';try{return new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});}catch(e){return String(v);}}
+  function day(v){if(!v) return '—';try{return new Date(v).toLocaleDateString('en-CA',{timeZone:'Asia/Shanghai'});}catch(e){return String(v).slice(0,10);}}
+  function badgeClass(s){return s === 'ok' ? '' : s;}
+
+  function render(sum) {
+    summary = sum;
+    var list = document.getElementById('components');
+    var comps = sum.components || [];
+    var down = comps.filter(function(c){return c.state === 'down';}).length;
+    var degraded = comps.filter(function(c){return c.state === 'degraded';}).length;
+    var noData = comps.filter(function(c){return c.state === 'nodata';}).length;
+    var overall = document.getElementById('overall');
+    overall.className = 'overall' + (down ? ' bad' : degraded ? ' warn' : '');
+    document.getElementById('overall-text').textContent = down ? '部分服务故障' : degraded ? '部分服务降级' : (noData === comps.length ? '等待探测数据' : '全部服务正常');
+    document.getElementById('overall-stamp').textContent = '更新于 ' + dt(sum.generatedAt) + ' · 最近 90 天';
+
+    list.innerHTML = comps.map(function(c, idx){
+      var bars = (c.days || []).map(function(d, i){
+        var tip = d.date + ' · ' + (stateLabel[d.state]||d.state);
+        if (d.state !== 'nodata' && d.uptime != null) tip += ' · 可用率 ' + Number(d.uptime).toFixed(2) + '%（失败 ' + (d.fails||0) + '/' + d.probes + '）';
+        return '<button type="button" class="bar '+d.state+'" data-key="'+esc(c.key)+'" data-date="'+esc(d.date)+'" '+
+          'data-state="'+esc(d.state)+'" data-ms="'+(d.ms == null ? '' : esc(d.ms))+'" data-probes="'+esc(d.probes)+'" '+
+          'data-fails="'+esc(d.fails == null ? '' : d.fails)+'" data-uptime="'+esc(d.uptime == null ? '' : d.uptime)+'" '+
+          'style="animation-delay:'+(i*3)+'ms" title="'+esc(tip)+'"></button>';
+      }).join('');
+      return '<article class="svc" style="animation-delay:'+(idx*70)+'ms">'+
+        '<div class="svc-head"><div><h3>'+esc(c.label)+'</h3><div class="desc">'+esc(c.description)+'</div></div>'+
+        '<span class="badge '+badgeClass(c.state)+'" title="按最近 '+esc(c.stateWindowMinutes||15)+' 分钟探测判定">'+esc(stateLabel[c.state]||c.state)+'</span></div>'+
+        '<div class="svc-meta"><span>可用性 <b>'+pct(c.uptime90)+'</b> 近 90 天</span>'+
+        '<span>最近延迟 <b>'+ms(c.lastMs)+'</b></span><span>最近探测 <b>'+dt(c.lastAt)+'</b></span></div>'+
+        '<div class="bars" role="group" aria-label="'+esc(c.label)+' 最近 90 天">'+bars+'</div></article>';
+    }).join('');
+
+    var incidents = sum.incidents || [];
+    var open = incidents.filter(function(x){return !x.endedAt;});
+    var closed = incidents.filter(function(x){return x.endedAt;});
+    document.getElementById('inc-current').innerHTML = open.length ? open.map(function(x){
+      return '<div class="incident"><b>'+esc(x.title)+'</b> · '+esc(x.component)+'<br>开始于 '+esc(dt(x.startedAt))+' · '+esc(x.summary)+'</div>';
+    }).join('') : '<p style="color:var(--muted);font-size:13px">没有未结束的事故。</p>';
+    document.getElementById('inc-history').innerHTML = closed.length ? closed.slice(0,8).map(function(x){
+      return '<div class="incident"><b>'+esc(x.title)+'</b> · '+esc(x.component)+'<br>'+esc(dt(x.startedAt))+' → '+esc(dt(x.endedAt))+' · '+esc(x.summary)+'</div>';
+    }).join('') : '<p style="color:var(--muted);font-size:13px">还没有历史事故。</p>';
+
+    document.querySelectorAll('.bar').forEach(function(btn){
+      btn.addEventListener('click', function(){ openDetail(btn.dataset.key, btn.dataset.date, btn); });
+    });
+  }
+
+  function openDetail(key, date, btn) {
+    document.querySelectorAll('.bar.active').forEach(function(x){x.classList.remove('active');});
+    if (btn) btn.classList.add('active');
+    drawer.classList.add('open');
+    backdrop.classList.add('open');
+    document.getElementById('drawer-title').textContent = key + ' · ' + date;
+    document.getElementById('drawer-sub').textContent = '脱敏探测详情';
+    document.getElementById('d-date').textContent = date;
+    var c = (summary && summary.components || []).find(function(x){return x.key === key;});
+    var d = c && (c.days || []).find(function(x){return x.date === date;});
+    var dPct = d && d.uptime != null ? Number(d.uptime).toFixed(2) + '%' : '—';
+    document.getElementById('d-state').textContent = (stateLabel[d ? d.state : 'nodata'] || '—') + (dPct !== '—' ? ' · ' + dPct : '');
+    document.getElementById('d-ms').textContent = d && d.ms != null ? d.ms + ' ms' : '—';
+    document.getElementById('d-probes').textContent = d ? d.probes + ' 次' : '—';
+    document.getElementById('d-pct').textContent = dPct;
+    document.getElementById('d-fails').textContent = d && d.fails != null ? d.fails + ' 次' : '—';
+    document.getElementById('d-region').textContent = c ? (c.lastRegion || '已脱敏') : '已脱敏';
+    document.getElementById('d-note').textContent = '读取逐次探测记录…';
+    document.getElementById('d-recent').innerHTML = '';
+
+    fetch('/status/api/components/' + encodeURIComponent(key), {cache:'no-store', headers:{accept:'application/json'}})
+      .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status); return r.json();})
+      .then(function(j){
+        var rows = (j.recent || []).filter(function(x){return day(x.time) === date;});
+        document.getElementById('d-region').textContent = j.regionLabel || (c && c.lastRegion) || '已脱敏';
+        document.getElementById('d-note').textContent = (j.redaction || '数据已脱敏。') + (rows.length ? '' : ' 这一天没有保留的逐次记录，下面展示最近 8 次。');
+        var show = (rows.length ? rows : (j.recent || [])).slice(0, 8);
+        document.getElementById('d-recent').innerHTML = show.length ? show.map(function(x){
+          return '<div class="recent-row"><span>'+esc(dt(x.time))+'</span><b>'+esc(stateLabel[x.ok?'ok':'down'])+'</b><span>'+esc(ms(x.ms))+'</span><span>'+esc(x.region || '已脱敏')+'</span></div>';
+        }).join('') : '<p style="color:var(--dim);font-size:12px">没有逐次记录。</p>';
+      })
+      .catch(function(){
+        document.getElementById('d-note').textContent = '逐次记录暂时读取失败；上方的按天聚合仍然有效。';
+      });
+  }
+
+  function closeDrawer(){drawer.classList.remove('open');backdrop.classList.remove('open');document.querySelectorAll('.bar.active').forEach(function(x){x.classList.remove('active');});}
+  document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+  backdrop.addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function(e){if(e.key === 'Escape') closeDrawer();});
+
+  function load(){
+    fetch('/status/api/summary', {cache:'no-store', headers:{accept:'application/json'}})
+      .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return r.json();})
+      .then(render)
+      .catch(function(){
+        document.getElementById('overall').className = 'overall bad';
+        document.getElementById('overall-text').textContent = '状态接口暂时不可用';
+        document.getElementById('overall-stamp').textContent = '稍后自动重试';
+        document.getElementById('components').innerHTML = '<div class="empty">状态数据读取失败。页面会在 60 秒后重试。</div>';
+      });
+  }
+  load();
+  setInterval(load, 60000);
+})();
+</script>
+</body></html>

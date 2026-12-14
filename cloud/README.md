@@ -48,6 +48,20 @@ sudo -u c2h6o /opt/yara/bin/python /opt/c2h6o-cloud/worker.py
 
 建表在下发首次启动时自动执行（`samples` / `rule_catalog`）。
 
+## 邮件：验证码发信与反馈收信
+
+`/etc/c2h6o/cloud.env` 分两组：
+
+- `C2H6O_SMTP_*`：注册验证、管理员审核、反馈处理结果。DNShe 的 465 端口是隐式 TLS，`Mailer` 用 MailKit 而不是 `System.Net.Mail`。
+- `C2H6O_IMAP_*`：反馈邮箱。`MailInbox` 每 `C2H6O_IMAP_POLL_SECONDS` 秒拉一次最近 100 封，按 `Message-ID` 去重，写入 `feedback(kind='mail')`，后台“反馈”页显示为“邮件”。
+
+补充约定：
+
+- DNShe 要求 `MAIL FROM` 与登录邮箱一致；用 `feedback-...` 的凭据不能冒充 `c2h6o@v.cd` 发信（会返回 553）。
+- 邮件正文优先取 `text/plain`；只有 HTML 时去掉标签和 script，附件只提示、不入库。
+- `Reply-To` 指向 `C2H6O_IMAP_USER`，用户直接回复会回到反馈邮箱；`List-Unsubscribe` 仍指向发件箱，避免退订请求混进反馈。
+- IMAP 账号的客户端凭据只放 env，权限 600，不写仓库。
+
 ## 规则包签名
 
 私钥只在离线机器上，服务器只有公钥和签好的 manifest。
@@ -161,6 +175,30 @@ if (r.Known && r.Tier == "block") { /* 走本地阻断流程 */ }
 IP 通道（`https://154.219.110.51/`）同样托管这份官网，但用的是自签证书，浏览器会提示风险——它是给客户端 API 走的，不是给人看的。
 
 改官网：直接改 `cloud/site/index.html`，`scp` 到 `/srv/c2h6o-site/`，`chown www-data:www-data`，不用 reload nginx（静态文件即时生效）。
+
+### URL 不带 `.html`
+
+对外地址统一是 `/docs`、`/download` 这种，磁盘上仍然是 `*.html`。nginx 负责两件事（`cloud/deploy/ops/nginx-proxy.conf`）：
+
+- 无后缀路径 `try_files $uri.html`，把 `/docs` 映射到 `/docs.html`
+- 旧地址 `/docs.html` 301 到 `/docs`，外部引用和书签不会断
+
+所以**页面里写链接一律用 `/docs`**，不要再写 `/docs.html`。协作编辑器改的还是 `*.html` 文件，不受影响。
+
+`/download` 是页面，`/download/` 才是受控下载接口，两者靠精确匹配分开。
+
+### 活动页：跨年、春节这类临时页面
+
+`cloud/site/events/` 下放活动页，首页 `try_files /events/active.html /index.html`：
+
+```bash
+cp cloud/site/events/_template.html cloud/site/events/spring.html   # 写
+./scripts/set-event.sh spring                                      # 上线到首页
+./scripts/set-event.sh --off                                       # 下线，恢复默认首页
+```
+
+预览不占用首页：`/event/spring`。脚本加 `--deploy=root@<vps>` 会同步到服务器。
+换活动只是换一个文件，不改全站、不 reload nginx。
 
 ## 云端静态分析（static-1.0）
 

@@ -60,6 +60,24 @@
   .who b{display:block;color:#e2e8f0;font-size:13px}
   .who button{margin-top:9px;width:100%;padding:7px;background:#1e293b;color:#9fb0c6;font-size:12px;border-radius:7px}
   .who button:hover{background:#334155;color:#fff}
+  .who button.sub{background:transparent;border:1px solid #1e293b}
+  .who button.sub:hover{background:#1e293b;border-color:#334155}
+
+  .mini{padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:12px;color:#374151}
+  .mini:hover{border-color:#9db9ee;color:var(--blue);background:var(--blue-soft)}
+
+  .dlg-mask{position:fixed;inset:0;background:rgba(15,23,41,.46);display:none;align-items:center;justify-content:center;z-index:90;backdrop-filter:blur(2px)}
+  .dlg-mask.on{display:flex}
+  .dlg{width:400px;max-width:calc(100vw - 32px);background:#fff;border-radius:14px;padding:22px 22px 14px;box-shadow:0 24px 60px rgba(15,23,41,.28)}
+  .dlg h3{margin:0 0 6px;font-size:16px}
+  .dlg .tip{color:var(--mut);font-size:12.5px;line-height:1.65;margin-bottom:14px}
+  .dlg label{display:block;margin-bottom:10px;font-size:12.5px;color:#374151}
+  .dlg label span{display:block;margin-bottom:5px;color:var(--mut)}
+  .dlg input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;outline:none}
+  .dlg input:focus{border-color:#9db9ee;box-shadow:0 0 0 3px var(--blue-soft)}
+  .dlg .err{min-height:16px;font-size:12px;color:var(--red);margin:2px 0 4px}
+  .dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+  .dlg .acts .pri{width:auto;padding:8px 16px;font-size:13px;border-radius:8px}
 
   main{padding:22px 26px 60px;max-width:1400px}
   .head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
@@ -340,10 +358,12 @@
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
       <a href="#security" data-view="security">安全扫描</a>
+      <a href="/admin-workshop">协作审核 ↗</a>
     </nav>
     <div class="who">
       <b id="who-name">—</b>
       <span id="who-role"></span>
+      <button id="btn-pass" class="sub" type="button">改密码</button>
       <button id="btn-logout" type="button">退出</button>
     </div>
   </aside>
@@ -630,6 +650,21 @@
     <div class="cmap-b" id="cmap-body"></div>
   </div>
 </div>
+<div class="dlg-mask" id="pw-mask">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+    <h3 id="pw-title">修改我的密码</h3>
+    <div class="tip" id="pw-tip">改完其它设备上的登录会被踢掉，这一台不受影响。</div>
+    <label id="pw-old-box"><span>旧密码</span><input id="pw-old" type="password" autocomplete="current-password" placeholder="当前密码"></label>
+    <label><span>新密码</span><input id="pw-new" type="password" autocomplete="new-password" placeholder="至少 10 位"></label>
+    <label><span>再输一次</span><input id="pw-new2" type="password" autocomplete="new-password" placeholder="重复新密码"></label>
+    <div class="err" id="pw-err"></div>
+    <div class="acts">
+      <button class="ghost" id="pw-cancel" type="button">取消</button>
+      <button class="pri" id="pw-save" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
 <script src="/assets/captcha.js?v=9"></script>
 <script>
 (function () {
@@ -777,6 +812,7 @@
 
   /* ---------------- 视图 ---------------- */
   document.querySelectorAll('nav a').forEach(function (a) {
+    if (!a.dataset.view) return; // 外链页面（例如协作审核）不参与 SPA 视图切换
     a.onclick = function (e) { e.preventDefault(); show(a.dataset.view); };
   });
 
@@ -831,10 +867,12 @@
         return '<tr>' +
           '<td style="white-space:nowrap;color:#6b7688">#' + f.id + '</td>' +
           '<td style="white-space:nowrap">' + (done ? '<span class="tag ok">已处理</span>' : '<span class="tag warn">待处理</span>') + '</td>' +
-          '<td>' + ({appeal:'解封申诉',bug:'问题反馈',other:'其他'}[f.kind] || f.kind) + '</td>' +
-          '<td style="font-family:ui-monospace,Consolas,monospace;font-size:12px">' + esc(f.ip || '') + '</td>' +
+          '<td>' + ({appeal:'解封申诉',bug:'问题反馈',other:'其他',mail:'邮件'}[f.kind] || f.kind) + '</td>' +
+          '<td style="font-family:ui-monospace,Consolas,monospace;font-size:12px">' + esc(f.kind === 'mail' ? '邮件' : (f.ip || '')) + '</td>' +
           '<td>' + who + '</td>' +
-          '<td style="max-width:420px;white-space:normal;line-height:1.65">' + esc(f.body || '') +
+          '<td style="max-width:420px;white-space:normal;line-height:1.65">' +
+              (f.subject ? '<div style="font-size:12px;color:#475569;margin-bottom:4px">主题：' + esc(f.subject) + '</div>' : '') +
+              esc(f.body || '') +
               (f.note ? '<div style="font-size:11.5px;color:#6b7688;margin-top:4px">备注：' + esc(f.note) + '</div>' : '') + '</td>' +
           '<td style="white-space:nowrap;font-size:11.5px;color:#6b7688">' + rel(f.createdAt) + '</td>' +
           '<td style="white-space:nowrap">' +
@@ -842,7 +880,7 @@
             '<button class="mini danger" data-fbdel="' + f.id + '">删除</button>' +
           '</td></tr>';
       }).join('') || '<tr><td colspan="8" style="text-align:center;color:#6b7688;padding:26px">还没有人提交</td></tr>';
-      $('tb-feedback').innerHTML = '<table><thead><tr><th>编号</th><th>状态</th><th>类型</th><th>来源 IP</th><th>邮箱</th><th>内容</th><th>时间</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+      $('tb-feedback').innerHTML = '<table><thead><tr><th>编号</th><th>状态</th><th>类型</th><th>来源</th><th>邮箱</th><th>内容</th><th>时间</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
     }).catch(function (e) { $('tb-feedback').innerHTML = '<div style="padding:20px;color:#b4453f">' + esc(e.message) + '</div>'; });
   }
 
@@ -1736,17 +1774,24 @@
     var q = ($('q-account').value || '').trim();
     api('/admin/api/accounts?q=' + encodeURIComponent(q)).then(function (j) {
       if (!j.items.length) { $('tb-accounts').innerHTML = '<div class="empty">没有账号</div>'; return; }
-      var h = '<table><thead><tr><th>邮箱</th><th>昵称</th><th>状态</th><th>注册</th><th>最近登录</th></tr></thead><tbody>';
+      var h = '<table><thead><tr><th>邮箱</th><th>昵称</th><th>状态</th><th>注册</th><th>最近登录</th><th>操作</th></tr></thead><tbody>';
       j.items.forEach(function (a) {
         h += '<tr><td>' + esc(a.email) + '</td><td>' + esc(a.name || '—') + '</td>' +
           '<td>' + (a.status === 'active' ? '<span class="badge clean">正常</span>' :
             '<span class="badge unknown">' + esc(a.status) + '</span>') + '</td>' +
           '<td class="mono" style="font-size:12px">' + esc(a.createdAt) + '</td>' +
-          '<td class="mono" style="font-size:12px">' + esc(a.lastLogin) + '</td></tr>';
+          '<td class="mono" style="font-size:12px">' + esc(a.lastLogin) + '</td>' +
+          '<td><button class="mini" type="button" data-pw="' + esc(a.id) + '" data-mail="' + esc(a.email) + '">重置密码</button></td></tr>';
       });
       $('tb-accounts').innerHTML = h + '</tbody></table>';
     });
   }
+
+  $('tb-accounts').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pw]');
+    if (!b) return;
+    openPw('reset', { id: b.getAttribute('data-pw'), email: b.getAttribute('data-mail') });
+  });
   $('q-account').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadAccounts(); });
 
   function loadOrders() {
@@ -1978,6 +2023,55 @@
     $('who-role').textContent = j.role === 'super' ? '超级管理员' : '管理员';
     show('overview');
   }
+
+  // ---- 改密码：self = 改自己的，reset = 超管重置开放平台账号
+  var pwMode = 'self', pwTarget = null;
+  function openPw(mode, target) {
+    pwMode = mode; pwTarget = target || null;
+    $('pw-mask').classList.add('on');
+    $('pw-err').textContent = ''; $('pw-err').style.color = '';
+    $('pw-old').value = ''; $('pw-new').value = ''; $('pw-new2').value = '';
+    if (mode === 'self') {
+      $('pw-title').textContent = '修改我的密码';
+      $('pw-tip').textContent = '改完其它设备上的登录会被踢掉，这一台不受影响。';
+      $('pw-old-box').style.display = '';
+      setTimeout(function () { $('pw-old').focus(); }, 30);
+    } else {
+      $('pw-title').textContent = '重置开放平台账号密码';
+      $('pw-tip').textContent = '给 ' + target.email + ' 设一个新密码，改完它所有的登录会立即失效。';
+      $('pw-old-box').style.display = 'none';
+      setTimeout(function () { $('pw-new').focus(); }, 30);
+    }
+  }
+  function closePw() { $('pw-mask').classList.remove('on'); }
+
+  $('btn-pass').addEventListener('click', function () { openPw('self'); });
+  $('pw-cancel').addEventListener('click', closePw);
+  $('pw-mask').addEventListener('click', function (e) { if (e.target === $('pw-mask')) closePw(); });
+
+  $('pw-save').addEventListener('click', function () {
+    var err = $('pw-err'), nw = $('pw-new').value, nw2 = $('pw-new2').value;
+    err.style.color = '';
+    if (nw.length < 10) { err.textContent = '新密码至少 10 位'; return; }
+    if (nw !== nw2) { err.textContent = '两次输入不一样'; return; }
+    var path = pwMode === 'self'
+      ? '/admin/api/password'
+      : '/admin/api/accounts/' + encodeURIComponent(pwTarget.id) + '/password';
+    var body = pwMode === 'self'
+      ? { oldPassword: $('pw-old').value, newPassword: nw }
+      : { newPassword: nw };
+    var btn = $('pw-save');
+    btn.disabled = true; btn.textContent = '保存中…';
+    api(path, { method: 'POST', body: body }).then(function () {
+      err.style.color = 'var(--green)';
+      err.textContent = pwMode === 'self' ? '已保存，下次用新密码登录' : '已重置，对方需要重新登录';
+      btn.disabled = false; btn.textContent = '保存';
+      setTimeout(function () { closePw(); if (pwMode !== 'self') loadAccounts(); }, 900);
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = '保存';
+      err.textContent = e.message || '保存失败';
+    });
+  });
 
   api('/admin/api/me').then(function (j) {
     if (j.ok) enter({ username: j.username, role: j.role, email: j.email });

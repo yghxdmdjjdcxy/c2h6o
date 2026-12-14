@@ -5,9 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C2H6O · 执行门禁与端点安全</title>
 <meta name="description" content="C2H6O 是 Windows 端点安全产品：用户态执行门禁、YARA 规则、PE 模型、云端哈希库、静态分析与沙箱复核共同判定，规则包签名更新。">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
+<script>try{var d=new Date();if(d.getMonth()===11&&d.getDate()===13)document.documentElement.className+=' d1213';}catch(e){}</script>
 </head>
 <body>
+<a class="memorial" id="memorial-1213" href="/memorial" aria-label="12月13日 古城沦丧，进入纪念页">
+  <div class="wrap memorial-inner">
+    <span class="memorial-k">今日 · 12·13</span>
+    <span class="memorial-t">古城沦丧</span>
+    <span class="memorial-s">1937 · 南京</span>
+    <span class="memorial-go">进入纪念页 →</span>
+  </div>
+</a>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/">
     <span class="mark">C</span>
@@ -15,14 +24,14 @@
   </a>
   <nav class="nav-links">
     <a class="on" href="/">概览</a>
-    <a href="/features.html">能力</a>
-    <a href="/console.html">界面</a>
-    <a href="/docs.html">文档</a><a href="/open.html">开放平台</a>
-    <a href="/changelog.html">更新</a>
+    <a href="/features">能力</a>
+    <a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a>
+    <a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a>
   </nav>
   <div class="nav-cta">
-    <a class="btn ghost" href="/docs.html">接入云查</a>
-    <a class="btn primary" href="/download.html">下载</a>
+    <a class="btn ghost" href="/docs">接入云查</a>
+    <a class="btn primary" href="/download">下载</a>
   </div>
 </div></header>
 
@@ -43,8 +52,8 @@
       <h1>先问清楚，<br><em>再放行</em>。</h1>
       <p class="lede">C2H6O 在进程启动前拦一道。规则、PE 模型、发布者签名、云端哈希与静态分析、沙箱行为一起投票——只有高置信结果才阻断，其余降级为复核或记录。不误杀系统更新，也不放过已知样本。</p>
       <div class="cta">
-        <a class="btn primary" href="/download.html">下载安装包</a>
-        <a class="btn ghost" href="/features.html">看判定逻辑 →</a>
+        <a class="btn primary" href="/download">下载安装包</a>
+        <a class="btn ghost" href="/features">看判定逻辑 →</a>
       </div>
       <div class="facts">
         <div class="fact"><b>五路证据</b>规则 / 模型 / 结构 / 云端 / 沙箱</div>
@@ -52,31 +61,34 @@
         <div class="fact"><b>签名更新</b>ECDSA P-256 验签</div>
       </div>
     </div>
-    <div style="position:relative">
-      <div class="window">
-        <div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">C2H6O · 控制台</div></div>
-        <div class="body">
-          <div class="rail"><span class="on">⌂</span><span>◈</span><span>▤</span><span>⛨</span><span>⚙</span></div>
-          <div class="pane">
-            <div class="status-card">
-              <div class="shield">✓</div>
-              <div style="flex:1"><h3>设备已受保护</h3><p>服务在线 · 规则 2026.11.28 · 云端可达</p></div>
-              <span class="chip clean">实时</span>
-            </div>
-            <div class="events">
-              <div class="ev"><span class="t">23:41:07</span><span class="n"><b>powershell.exe</b> 编码命令启动</span><span class="chip block">阻断 94</span></div>
-              <div class="ev"><span class="t">23:39:52</span><span class="n"><b>setup_x64.tmp</b> 未签名 · 结构异常</span><span class="chip sandbox">沙箱 60</span></div>
-              <div class="ev"><span class="t">23:36:18</span><span class="n"><b>chrome_update.exe</b> 可信发布者</span><span class="chip clean">放行</span></div>
-              <div class="ev"><span class="t">23:31:44</span><span class="n"><b>invoice_2026.pdf.exe</b> 云端已收录</span><span class="chip block">阻断 93</span></div>
-              <div class="ev"><span class="t">23:28:02</span><span class="n"><b>tool.exe</b> 仅 PE 异常</span><span class="chip observe">记录</span></div>
-            </div>
-          </div>
-        </div>
+    <div class="hero-shot">
+      <div class="shot-frame">
+        <div class="shot-bar"><div class="dots"><i></i><i></i><i></i></div><div class="name">C2H6O · 控制台 / 首页</div></div>
+        <img src="/assets/ui-home.png" alt="C2H6O 控制台首页：设备已受保护，右侧为实时事件与判定结果" width="1770" height="1140" fetchpriority="high" decoding="async">
       </div>
       <div class="float-badge">云端判定 <b>known / malicious / block 90</b></div>
     </div>
   </div>
 </div>
+
+<div class="trustbar"><div class="wrap">
+  <div class="trust-item"><span class="dot"></span><b>云端在线</b><span class="mono">c2h6o-antivirus.ccwu.cc</span></div>
+  <div class="trust-item"><b>v0.6.1</b><span>Windows 10 / 11 · 64 位</span></div>
+  <div class="trust-item"><b>纯用户态</b><span>不装内核驱动</span></div>
+  <div class="trust-item"><b>ECDSA P-256</b><span>规则包验签</span></div>
+  <div class="trust-item"><b>双通道</b><span>域名 + IP 指纹钉死</span></div>
+</div></div>
+
+<section class="memorial-band" aria-label="南京大屠杀死难者国家公祭日">
+  <div class="wrap memorial-band-inner">
+    <div class="mb-date">1937.12.13</div>
+    <div class="mb-copy">
+      <h2>古城沦丧</h2>
+      <p>南京大屠杀死难者国家公祭日。三十万以上同胞遇难，铭记历史，守护和平。</p>
+    </div>
+    <a class="mb-link" href="/memorial">进入纪念页 <span>→</span></a>
+  </div>
+</section>
 
 <section class="pad hair" id="why"><div class="wrap">
   <div class="sec-head">
@@ -102,7 +114,7 @@
       <h2>六层防护，各管一段</h2>
       <p>每层都能单独关掉用于排障，也能切到审计模式只记录不拦截。</p>
     </div>
-    <a class="btn ghost" href="/features.html">详细说明 →</a>
+    <a class="btn ghost" href="/features">详细说明 →</a>
   </div>
   <div class="grid g3">
     <div class="card"><h3>进程执行</h3><p>拦截可疑链式启动与注入；命中策略时挂起进程等待判定，超时按预设动作处理。</p></div>
@@ -120,6 +132,39 @@
     <div class="stat"><small>规则签名</small><b>P-256</b><span>ECDSA · SHA-256</span></div>
     <div class="stat"><small>云端入口</small><b>2 条</b><span>域名 + IP 指纹钉死</span></div>
     <div class="stat"><small>断网行为</small><b>不变</b><span>云查失败按"无意见"处理</span></div>
+  </div>
+</div></section>
+
+<section class="pad tight hair" id="pipeline"><div class="wrap">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">DECISION PIPELINE</div>
+      <h2>五路证据，最后只出一个动作</h2>
+      <p>不是谁分高就听谁的。证据互相矛盾时，交沙箱复核；只有高置信组合才直接阻断。</p>
+    </div>
+    <span class="chip">可审计 · 可回滚</span>
+  </div>
+  <div class="pipeline">
+    <div class="pipe-box">
+      <div class="k">Evidence / 证据</div>
+      <div class="pipe-src">
+        <span>YARA 规则</span><span>PE 模型</span><span>结构特征</span><span>云端哈希</span><span>沙箱行为</span>
+      </div>
+      <p style="color:var(--muted);font-size:12.5px;line-height:1.7;margin:12px 0 0">每路独立打分，带上来源与版本号，方便回查。</p>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-box pipe-verdict">
+      <div class="k">Verdict / 判定</div>
+      <b>malicious<br>suspicious / clean</b>
+      <p>冲突时优先沙箱；可信签名与已知良好哈希会把结论往下压。</p>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-box pipe-action">
+      <div class="k">Action / 动作</div>
+      <b>阻断 · 沙箱 · 记录 · 放行</b>
+      <p>audit 模式下 block 一律降级为记录，先保证可用性。</p>
+      <div class="chips"><span>block</span><span>sandbox</span><span>observe</span><span>clean</span></div>
+    </div>
   </div>
 </div></section>
 
@@ -155,47 +200,23 @@
       <h2>长这样</h2>
       <p>控制台只做三件事：看状态、处理待决项、翻日志。没有广告位，没有"一键加速"。</p>
     </div>
-    <a class="btn ghost" href="/console.html">看全部界面 →</a>
+    <a class="btn ghost" href="/console">看全部界面 →</a>
   </div>
-  <div class="grid g2">
-    <div class="window">
-      <div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">拦截确认</div></div>
-      <div class="pane" style="min-height:250px">
-        <div style="display:flex;gap:12px;align-items:center">
-          <div class="shield" style="background:var(--danger-bg);color:var(--danger);box-shadow:none;border-color:var(--danger-line)">!</div>
-          <div><h3 style="font-size:16px">这个程序想启动</h3><p style="color:var(--muted);font-size:12.5px">invoice_2026.pdf.exe · C:\Users\admin\Downloads</p></div>
-        </div>
-        <div style="margin-top:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12px">
-          <div class="ev" style="grid-template-columns:1fr 80px"><span class="n">云端哈希库</span><span class="chip block">已知恶意</span></div>
-          <div class="ev" style="grid-template-columns:1fr 80px"><span class="n">规则 C2H6O_Ps_Download_Cradle</span><span class="chip block">high 95</span></div>
-          <div class="ev" style="grid-template-columns:1fr 80px"><span class="n">模型分</span><span class="chip sandbox">72</span></div>
-          <div class="ev" style="grid-template-columns:1fr 80px"><span class="n">发布者签名</span><span class="chip">无签名</span></div>
-        </div>
-        <div style="display:flex;gap:10px;margin-top:16px">
-          <span class="btn primary" style="padding:8px 16px">阻断</span>
-          <span class="btn ghost" style="padding:8px 16px">放行一次</span>
-          <span class="btn ghost" style="padding:8px 16px">信任</span>
-        </div>
+  <div class="shot-grid">
+    <a class="shot-card" href="/console">
+      <img src="/assets/ui-home.png" alt="C2H6O 控制台首页：设备状态、实时事件与阻断结果" width="1770" height="1140" decoding="async">
+      <div class="cap">
+        <div><h3>首页：设备已受保护</h3><p>服务、驱动、规则版本、待决项都在一屏里，不藏二级菜单。</p></div>
+        <span class="arrow">↗</span>
       </div>
-    </div>
-    <div class="window">
-      <div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">云查详情</div></div>
-      <div class="pane" style="min-height:250px">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <div><h3 style="font-size:16px">样本详情</h3><p class="mono" style="color:var(--dim);font-size:11.5px;margin-top:4px">275a021b…f651fd0f</p></div>
-          <span class="chip block">malicious · 90</span>
-        </div>
-        <div style="margin-top:16px;display:grid;gap:8px;font-size:12.5px;color:var(--muted)">
-          <div style="display:flex;justify-content:space-between"><span>首次出现</span><span class="mono">2026-11-28 14:06</span></div>
-          <div style="display:flex;justify-content:space-between"><span>最近一次</span><span class="mono">23:41:07</span></div>
-          <div style="display:flex;justify-content:space-between"><span>来源</span><span>agent 回传</span></div>
-          <div style="display:flex;justify-content:space-between"><span>规则版本</span><span class="mono">2026.11.28.r1</span></div>
-        </div>
-        <div style="margin-top:16px;padding:12px;border:1px dashed var(--line-2);border-radius:10px;font-size:12px;color:var(--dim)">
-          沙箱行为：进程创建 3 次 · 外联 2 个域名 · 注册表写入 HKCU\Run
-        </div>
+    </a>
+    <a class="shot-card" href="/console">
+      <img src="/assets/ui-scan.png" alt="C2H6O 控制台查杀页：扫描进度、命中列表与风险分" width="1652" height="1120" decoding="async">
+      <div class="cap">
+        <div><h3>查杀：命中与风险分</h3><p>恶意、可疑、规则/模型标记分开计数，点进去能看到判定理由。</p></div>
+        <span class="arrow">↗</span>
       </div>
-    </div>
+    </a>
   </div>
 </div></section>
 
@@ -229,8 +250,8 @@
       <p>安装包走 Inno Setup，卸载会一并移除服务与程序目录。纯用户态运行，装完即用，不需要重启。</p>
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <a class="btn primary" href="/download.html">下载正式版</a>
-      <a class="btn ghost" href="/docs.html">看接入文档</a>
+      <a class="btn primary" href="/download">下载正式版</a>
+      <a class="btn ghost" href="/docs">看接入文档</a>
     </div>
   </div>
 </div></section>
@@ -251,11 +272,11 @@
       <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
       <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
     </div>
-    <div><h4>产品</h4><a href="/features.html">能力</a><a href="/console.html">界面</a><a href="/changelog.html">更新日志</a></div>
-    <div><h4>开发</h4><a href="/docs.html">云查 API</a><a href="/docs.html#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
-    <div><h4>服务</h4><a href="/healthz">服务状态</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
   </div>
-  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:c2h6o@v.cd">来信 c2h6o@v.cd</a><span class="mono">rules 2026.11.28 · cloud online</span></div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
 </div></footer>
 <script src="/assets/status.js" defer></script>
 </body></html>

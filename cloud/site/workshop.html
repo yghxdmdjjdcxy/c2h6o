@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作修改 · C2H6O</title>
+<meta name="description" content="C2H6O 站点协作修改：防复制编辑、自动保存、沙箱校验、超级管理员复核后发布。">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .ws-wrap{max-width:1460px;margin:0 auto;padding:22px 22px 60px}
+  .ws-top{display:flex;justify-content:space-between;gap:18px;align-items:flex-end;flex-wrap:wrap;margin:8px 0 16px}
+  .ws-top h1{font-size:26px;letter-spacing:-.02em}.ws-top p{color:var(--muted);font-size:12.5px;margin-top:4px}
+  .ws-top .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .pill{font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:#fff}
+  .pill.guest{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+  .pill.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok)}
+  .ws-grid{display:grid;grid-template-columns:220px minmax(0,1fr) 330px;gap:12px;align-items:start}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.03);overflow:hidden}
+  .panel-head{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .panel-head h3{font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;font-weight:650}
+  .files{padding:6px}
+  .file{display:flex;width:100%;text-align:left;border:1px solid transparent;background:transparent;border-radius:9px;padding:8px 9px;cursor:pointer;gap:8px;align-items:center}
+  .file:hover{background:var(--bg-soft)}.file.on{background:var(--accent-soft);border-color:var(--accent-line)}
+  .file .dot{width:7px;height:7px;border-radius:50%;background:#d0d5dd;flex:none}.file .dot.draft{background:var(--accent)}.file .dot.validated{background:var(--ok)}.file .dot.needs_fix{background:var(--danger)}.file .dot.submitted{background:var(--warn)}
+  .file .nm{font-size:12.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .file .lb{display:block;font-size:10.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .history{padding:8px;border-top:1px solid var(--line);max-height:220px;overflow:auto}
+  .history button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:11.5px;color:var(--muted)}
+  .history button:hover{background:var(--bg-soft)}.history b{display:block;color:var(--text);font-weight:600;font-size:11.5px}
+  .editor-panel{min-height:640px;display:flex;flex-direction:column}
+  .editor-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:#fbfcff;flex-wrap:wrap}
+  .editor-bar .fn{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--text);font-weight:600}
+  .editor-bar .path{font-size:10.5px;color:var(--dim);font-family:ui-monospace,Consolas,monospace}
+  .editor-bar .spacer{flex:1}
+  .save-state{font-size:11.5px;color:var(--dim);white-space:nowrap}.save-state.dirty{color:var(--warn)}.save-state.saved{color:var(--ok)}.save-state.bad{color:var(--danger)}
+  .editor-wrap{position:relative;display:flex;flex:1;min-height:520px;background:#fbfcff}
+  .lines{margin:0;padding:16px 8px 16px 12px;width:52px;flex:none;text-align:right;color:#a6b1c2;font:12.5px/22px ui-monospace,Consolas,monospace;
+    background:#f7f9fd;border-right:1px solid var(--line);overflow:hidden;user-select:none;white-space:pre}
+  textarea#editor{flex:1;width:100%;min-height:520px;resize:none;border:0;outline:0;padding:16px 18px;background:transparent;
+    color:#172033;font:13px/22px ui-monospace,Consolas,"Liberation Mono",monospace;tab-size:2;white-space:pre;overflow:auto;caret-color:var(--accent)}
+  textarea#editor::selection{background:#cfe0ff}
+  .editor-foot{display:flex;gap:14px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--dim);background:#fff}
+  .editor-foot b{color:var(--muted);font-weight:600}
+  .watermark{position:absolute;right:16px;bottom:14px;font-size:10px;color:#c1cad8;pointer-events:none;letter-spacing:.08em}
+  .side-body{padding:14px}
+  .status-card{display:block;border:1px solid var(--line);border-radius:12px;padding:13px;background:linear-gradient(180deg,#f8fbff,#fff)}
+  .status-card .no{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim)}
+  .status-card .st{font-size:16px;font-weight:700;margin:4px 0 3px}
+  .status-card .desc{font-size:11.5px;color:var(--muted);line-height:1.6}
+  .status-card.locked{background:#fffaf0;border-color:var(--warn-line)}.status-card.done{background:var(--ok-bg);border-color:var(--ok-line)}
+  .kv{display:grid;grid-template-columns:74px 1fr;gap:7px 10px;margin-top:13px;font-size:11.5px}
+  .kv .k{color:var(--dim)}.kv .v{color:var(--muted);word-break:break-word}
+  .check-list{margin-top:12px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+  .check{display:flex;gap:7px;align-items:start;font-size:11px;line-height:1.5;color:var(--muted)}
+  .check .i{width:14px;flex:none;font-weight:700}.check.ok .i{color:var(--ok)}.check.bad .i{color:var(--danger)}
+  .check .n{color:var(--text)}.check .d{display:block;color:var(--dim);font-size:10.5px}
+  .btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  .btns .btn{justify-content:center;width:100%}
+  .btn[disabled]{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .email-box{margin-top:12px}
+  .email-box label{display:block;font-size:11px;color:var(--dim);margin-bottom:5px}
+  .email-box input{width:100%;border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;font-size:12px;outline:0;background:#fff;color:var(--text)}
+  .email-box input:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+  .note{font-size:10.5px;color:var(--dim);line-height:1.6;margin-top:12px}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#0f1729;color:#fff;border-radius:10px;padding:10px 16px;font-size:12.5px;
+    opacity:0;pointer-events:none;transition:.22s;z-index:90;max-width:90vw;box-shadow:0 16px 36px rgba(16,24,40,.22)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .notif-btn{position:relative}.notif-btn .count{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:999px;background:var(--danger);color:#fff;font-size:10px;padding:0 4px;margin-left:5px}
+  .notif-panel{position:fixed;top:74px;right:22px;width:min(390px,92vw);max-height:70vh;background:#fff;border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 24px 60px rgba(16,24,40,.2);z-index:80;overflow:auto;display:none}
+  .notif-panel.open{display:block}
+  .notif-panel .head{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;border-bottom:1px solid var(--line);font-size:12px;font-weight:650}
+  .notif-item{padding:11px 15px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}.notif-item:last-child{border-bottom:0}
+  .notif-item b{display:block;color:var(--text);font-size:12px;margin-bottom:2px}.notif-item .t{color:var(--dim);font-size:10.5px;margin-top:3px}
+  .empty-editor{display:grid;place-items:center;height:100%;min-height:520px;text-align:center;color:var(--muted);padding:30px}
+  .empty-editor h3{font-size:18px;margin-bottom:6px}.empty-editor p{font-size:12.5px;max-width:340px}
+  @media(max-width:1120px){.ws-grid{grid-template-columns:190px minmax(0,1fr)}.side{grid-column:1/-1}.side .panel{display:grid;grid-template-columns:1fr 1fr;gap:0}.side .panel-head{grid-column:1/-1}.side .side-body{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.side .email-box{margin-top:0}}
+  @media(max-width:760px){.ws-wrap{padding:14px 12px 40px}.ws-grid{grid-template-columns:1fr}.files{display:flex;overflow:auto;gap:4px}.file{min-width:150px}.editor-panel{min-height:520px}.editor-wrap{min-height:420px}textarea#editor{min-height:420px;font-size:12px}.side .panel{display:block}.side .side-body{display:block}.notif-panel{right:12px;top:66px}}
+  @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a>
+    <a class="on" href="/workshop">协作修改</a>
+  </nav>
+  <div class="nav-cta"><a class="btn ghost" href="/thanks">鸣谢</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="ws-wrap">
+  <div class="ws-top">
+    <div><h1>协作修改</h1><p id="identity-line">正在确认身份…</p></div>
+    <div class="actions">
+      <span class="pill" id="identity-pill">访客</span>
+      <button class="btn ghost" id="btn-open-no" type="button">打开修改号</button>
+      <button class="btn ghost notif-btn" id="btn-notif" type="button">通知<span class="count" id="notif-count" hidden>0</span></button>
+      <a class="btn ghost" href="/things">服务状态</a>
+      <a class="btn ghost" href="/">返回官网</a>
+    </div>
+  </div>
+
+  <div class="ws-grid">
+    <aside class="panel">
+      <div class="panel-head"><h3>可编辑文件</h3><span class="pill" style="font-size:10px;padding:2px 7px">10 个</span></div>
+      <div class="files" id="files"><div class="skeleton" style="height:180px"></div></div>
+      <div class="panel-head" style="border-top:1px solid var(--line)"><h3>我的修改</h3></div>
+      <div class="history" id="history"><div style="padding:8px;color:var(--dim);font-size:11px">加载中…</div></div>
+    </aside>
+
+    <main class="panel editor-panel">
+      <div class="editor-bar">
+        <span class="fn" id="cur-file">未选择文件</span>
+        <span class="path" id="cur-path">从左侧选一个文件开始</span>
+        <span class="spacer"></span>
+        <span class="save-state" id="save-state">—</span>
+      </div>
+      <div class="editor-wrap" id="editor-wrap">
+        <pre class="lines" id="lines">1</pre>
+        <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="站点文件编辑器"></textarea>
+        <div class="watermark" id="watermark">协作区 · 禁止复制</div>
+      </div>
+      <div class="editor-foot"><span>字符 <b id="char-count">0</b></span><span>行 <b id="line-count">1</b></span><span>修订 <b id="rev-count">—</b></span><span>自动保存 <b>1.2s</b></span><span style="color:var(--danger)">禁止复制 / 剪切</span></div>
+    </main>
+
+    <aside class="panel side">
+      <div class="panel-head"><h3>状态与校验</h3><span class="pill" id="cloud-pill" style="font-size:10px;padding:2px 7px">未保存</span></div>
+      <div class="side-body">
+        <div>
+          <div class="status-card" id="status-card">
+            <div class="no" id="change-no">还没有修改号</div>
+            <div class="st" id="status-text">选择文件开始</div>
+            <div class="desc" id="status-desc">编辑内容会自动保存到服务器和云盘；提交前会经过静态闸和沙箱校验。</div>
+          </div>
+          <div class="kv">
+            <div class="k">修改号</div><div class="v mono" id="kv-no">—</div>
+            <div class="k">文件</div><div class="v mono" id="kv-file">—</div>
+            <div class="k">修订</div><div class="v" id="kv-rev">—</div>
+            <div class="k">云盘</div><div class="v" id="kv-cloud">—</div>
+            <div class="k">校验</div><div class="v" id="kv-val">—</div>
+          </div>
+          <div class="check-list" id="checks"><div class="check"><span class="i">·</span><span>保存后自动送入沙箱。</span></div></div>
+          <div class="btns">
+            <button class="btn primary" id="btn-submit" type="button" disabled>提交给超级管理员</button>
+            <button class="btn ghost" id="btn-validate" type="button" disabled>重新校验</button>
+          </div>
+          <div class="email-box" id="email-box">
+            <label for="email">接收结果通知的邮箱（访客可选）</label>
+            <input id="email" type="email" maxlength="160" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="note">防复制只作用于本编辑器：可以选中、可以改，但复制/剪切会被拦截并记录。关闭页面后草稿仍在云端，下次从“我的修改”继续。</div>
+        </div>
+        <div>
+          <div class="status-card" style="background:#fff">
+            <div class="no">流程</div>
+            <div class="st" style="font-size:14px">保存 → 静态闸 → 沙箱 → 复核</div>
+            <div class="desc">每次保存先检查恶意代码与敏感信息；通过后写入 Cloudrive。提交后超级管理员会在后台试用，通过才发布到生产站点。</div>
+          </div>
+          <div style="margin-top:12px;border:1px dashed var(--line-2);border-radius:10px;padding:10px;font-size:10.5px;color:var(--dim);line-height:1.7">
+            修改号是找回草稿的唯一凭据。未登录时请记下它；同一浏览器也会保留记录。
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="notif-panel" id="notif-panel">
+  <div class="head"><span>协作通知</span><button class="btn ghost" id="btn-read" type="button" style="padding:4px 8px;font-size:10.5px">全部已读</button></div>
+  <div id="notif-list"><div class="notif-item">加载中…</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var state = {
+    csrf: '', identity: null, files: [], changes: [], current: null,
+    dirty: false, lastSaved: '', saving: false, pending: false, poll: null, pollCount: 0,
+    creating: false, locked: false
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var editor = $('editor'), lines = $('lines');
+
+  function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function toast(msg, bad){
+    var el = $('toast'); el.textContent = msg; el.style.background = bad ? '#b42318' : '#0f1729';
+    el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(function(){el.classList.remove('show');}, 2200);
+  }
+  function api(path, opts){
+    opts = opts || {};
+    opts.headers = opts.headers || {};
+    opts.headers['accept'] = 'application/json';
+    if (opts.body) opts.headers['content-type'] = 'application/json';
+    if (state.csrf) opts.headers['X-C2H6O-WS'] = state.csrf;
+    opts.credentials = 'same-origin';
+    return fetch(path, opts).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(j){
+        if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; e.data = j; throw e; }
+        return j;
+      });
+    });
+  }
+  function setSave(text, cls){var el=$('save-state');el.textContent=text;el.className='save-state '+(cls||'');}
+  function setCloud(text, cls){var el=$('cloud-pill');el.textContent=text;el.className='pill '+(cls||'');}
+  function statusLabel(s){return {draft:'草稿',validating:'沙箱校验中',validated:'自动校验通过',needs_fix:'需要修改',submitted:'等待复核',approved:'已通过，待发布',rejected:'未通过',deployed:'已发布'}[s]||s||'—';}
+  function statusClass(s){return (s==='submitted'||s==='approved')?'locked':(s==='deployed')?'done':'';}
+  function isLocked(s){return s==='submitted'||s==='approved'||s==='deployed';}
+  function safeJson(v){if(!v)return null;if(typeof v==='object')return v;try{return JSON.parse(v);}catch(e){return null;}}
+
+  function syncLines(){
+    var n = editor.value.split('\n').length;
+    var out = [];
+    for (var i=1;i<=n;i++) out.push(i);
+    lines.textContent = out.join('\n');
+    $('line-count').textContent = n;
+    $('char-count').textContent = editor.value.length;
+    lines.scrollTop = editor.scrollTop;
+  }
+  editor.addEventListener('scroll', function(){ lines.scrollTop = editor.scrollTop; });
+  editor.addEventListener('input', function(){
+    if (state.locked) return;
+    state.dirty = true; setSave('待保存', 'dirty'); syncLines(); scheduleSave();
+  });
+  editor.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault(); saveNow();
+    }
+  });
+
+  ['copy','cut'].forEach(function(ev){
+    editor.addEventListener(ev, function(e){
+      e.preventDefault(); toast('协作区禁止复制 / 剪切', true);
+      if (state.current) api('/workshop/api/change/' + state.current.id + '/copy-event', {method:'POST'}).catch(function(){});
+    });
+  });
+  editor.addEventListener('contextmenu', function(e){ e.preventDefault(); toast('协作区禁止右键复制', true); });
+  editor.addEventListener('dragstart', function(e){ e.preventDefault(); toast('协作区禁止拖拽内容', true); });
+  document.addEventListener('copy', function(e){
+    if (e.target === editor || (e.target && e.target.closest && e.target.closest('#editor-wrap'))) {
+      e.preventDefault(); toast('协作区禁止复制', true);
+    }
+  });
+
+  var saveTimer = null;
+  function scheduleSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1200); }
+
+  function renderChecks(checks){
+    var box = $('checks');
+    if (!checks || !checks.length) { box.innerHTML = '<div class="check"><span class="i">·</span><span>保存后自动送入沙箱。</span></div>'; return; }
+    box.innerHTML = checks.map(function(c){
+      return '<div class="check '+(c.ok?'ok':'bad')+'"><span class="i">'+(c.ok?'✓':'✕')+'</span><span><span class="n">'+esc(c.name)+'</span><span class="d">'+esc(c.detail||'')+'</span></span></div>';
+    }).join('');
+  }
+
+  function renderCurrent(){
+    var c = state.current;
+    state.locked = c ? isLocked(c.status) : false;
+    editor.readOnly = state.locked;
+    editor.style.background = state.locked ? '#f8fafc' : 'transparent';
+    $('cur-file').textContent = c ? c.filePath.split('/').pop() : '未选择文件';
+    $('cur-path').textContent = c ? c.filePath : '从左侧选一个文件开始';
+    $('watermark').textContent = c ? ('禁止复制 · ' + c.changeNo) : '协作区 · 禁止复制';
+    $('change-no').textContent = c ? c.changeNo : '还没有修改号';
+    $('status-text').textContent = c ? statusLabel(c.status) : '选择文件开始';
+    $('status-desc').textContent = c
+      ? (c.status === 'submitted' ? '已提交，等待超级管理员试用与复核；结果会出现在通知和邮箱里。'
+        : c.status === 'deployed' ? '已经发布到生产站点。'
+        : c.status === 'needs_fix' ? '静态闸或沙箱要求继续调整；改完保存后会重新校验。'
+        : '编辑内容会自动保存到服务器与 Cloudrive；提交前会经过静态闸和沙箱。')
+      : '编辑内容会自动保存到服务器和云盘；提交前会经过静态闸和沙箱校验。';
+    $('status-card').className = 'status-card ' + (c ? statusClass(c.status) : '');
+    $('kv-no').textContent = c ? c.changeNo : '—';
+    $('kv-file').textContent = c ? c.filePath : '—';
+    $('kv-rev').textContent = c ? ('r' + c.revision) : '—';
+    $('kv-cloud').textContent = c && c.lastCloud ? c.lastCloud : '—';
+    $('kv-val').textContent = c ? statusLabel(c.status) : '—';
+    $('rev-count').textContent = c ? ('r' + c.revision) : '—';
+    $('btn-submit').disabled = !c || c.status !== 'validated';
+    $('btn-validate').disabled = !c || state.locked;
+    $('email-box').style.display = (state.identity && state.identity.loggedIn) ? 'none' : 'block';
+    var v = c ? safeJson(c.validation) : null;
+    if (v && v.checks) renderChecks(v.checks);
+    else if (c && c.status === 'validating') renderChecks([{name:'沙箱校验中',ok:true,detail:'worker 正在排队执行。'}]);
+    else renderChecks(null);
+    renderFiles();
+    renderHistory();
+  }
+
+  function renderFiles(){
+    var byPath = {};
+    (state.changes || []).forEach(function(c){ if(!byPath[c.filePath] || c.updatedAt > byPath[c.filePath].updatedAt) byPath[c.filePath] = c; });
+    $('files').innerHTML = (state.files || []).map(function(f){
+      var c = byPath[f.path];
+      var on = state.current && state.current.filePath === f.path ? ' on' : '';
+      var dot = c ? '<span class="dot '+esc(c.status)+'"></span>' : '<span class="dot"></span>';
+      return '<button type="button" class="file'+on+'" data-path="'+esc(f.path)+'">'+dot+
+        '<span style="min-width:0"><span class="nm">'+esc(f.path.split('/').pop())+'</span><span class="lb">'+esc(f.label)+'</span></span></button>';
+    }).join('');
+    $('files').querySelectorAll('.file').forEach(function(btn){
+      btn.addEventListener('click', function(){ chooseFile(btn.dataset.path); });
+    });
+  }
+
+  function renderHistory(){
+    var box = $('history');
+    if (!state.changes || !state.changes.length) { box.innerHTML = '<div style="padding:8px;color:var(--dim);font-size:11px">还没有修改。选一个文件开始。</div>'; return; }
+    box.innerHTML = state.changes.map(function(c){
+      var on = state.current && state.current.id === c.id ? ' style="background:var(--accent-soft)"' : '';
+      return '<button type="button" data-id="'+esc(c.id)+'"'+on+'><b>'+esc(c.changeNo)+'</b>'+esc(c.filePath)+' · '+esc(statusLabel(c.status))+'</button>';
+    }).join('');
+    box.querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ openChange(b.dataset.id); }); });
+  }
+
+  function fillEditor(content){
+    editor.value = content || ''; state.lastSaved = editor.value; state.dirty = false;
+    syncLines(); setSave('已加载', 'saved');
+  }
+
+  function openChange(id){
+    if (!id) return;
+    clearTimeout(saveTimer); clearInterval(state.poll);
+    api('/workshop/api/change/' + encodeURIComponent(id)).then(function(j){
+      state.current = j;
+      state.current.lastCloud = '';
+      fillEditor(j.content || '');
+      setSave(isLocked(j.status) ? '只读' : '已加载', isLocked(j.status) ? '' : 'saved');
+      renderCurrent();
+      if (j.status === 'validating') startPoll();
+    }).catch(function(e){ toast(e.message || '打开失败', true); });
+  }
+
+  function openByNo(no){
+    no = String(no || '').trim().toUpperCase();
+    if (!no) return;
+    var found = (state.changes || []).find(function(c){return String(c.changeNo).toUpperCase() === no;});
+    if (found) { openChange(found.id); return; }
+    api('/workshop/api/change/by-no/' + encodeURIComponent(no)).then(function(j){ openChange(j.id); })
+      .catch(function(e){ toast(e.message || '修改号不存在', true); });
+  }
+
+  function chooseFile(path){
+    if (state.creating) return;
+    if (state.dirty && !confirm('当前修改还没保存，切换文件会丢失未保存内容。继续？')) return;
+    var existing = (state.changes || []).filter(function(c){return c.filePath === path;})
+      .sort(function(a,b){return String(b.updatedAt).localeCompare(String(a.updatedAt));})[0];
+    if (existing) { openChange(existing.id); return; }
+    state.creating = true;
+    api('/workshop/api/change', {method:'POST', body: JSON.stringify({
+      filePath: path, title: '修改 ' + path, email: $('email').value.trim()
+    })}).then(function(j){
+      state.current = j; state.current.lastCloud = '';
+      state.changes.unshift({id:j.id, changeNo:j.changeNo, filePath:j.filePath, title:j.title, status:'draft', statusText:'草稿', revision:1, updatedAt:new Date().toISOString()});
+      fillEditor(j.content || '');
+      setSave('新草稿', 'saved'); renderCurrent();
+      toast('已创建 ' + j.changeNo);
+    }).catch(function(e){ toast(e.message || '创建失败', true); })
+      .finally(function(){ state.creating = false; });
+  }
+
+  function saveNow(){
+    if (!state.current || state.saving || state.locked) return Promise.resolve();
+    if (!state.dirty && editor.value === state.lastSaved) return Promise.resolve();
+    var content = editor.value;
+    state.saving = true; setSave('保存中…', '');
+    return api('/workshop/api/change/' + state.current.id + '/save', {method:'POST', body: JSON.stringify({
+      content: content, email: $('email').value.trim()
+    })}).then(function(j){
+      state.lastSaved = content; state.dirty = editor.value !== content;
+      state.current.revision = j.revision; state.current.status = 'draft';
+      state.current.lastCloud = j.cloud;
+      state.current.validation = null;
+      setSave('已保存 r' + j.revision, 'saved');
+      setCloud(j.cloud === 'ok' ? '云盘已存' : (j.cloud === 'disabled' ? '云盘未配置' : '云盘 ' + j.cloud), j.cloud === 'ok' ? 'ok' : '');
+      $('kv-cloud').textContent = j.cloud;
+      $('kv-rev').textContent = 'r' + j.revision; $('rev-count').textContent = 'r' + j.revision;
+      if (j.checks) renderChecks(j.checks);
+      renderHistory();
+      if (j.cloud !== 'ok') toast('草稿已存数据库，但云盘镜像返回：' + j.cloud, true);
+      if (!state.dirty) return validateNow();
+    }).catch(function(e){
+      if (e.status === 422 && e.data && e.data.checks) {
+        renderChecks(e.data.checks); setSave('静态检查未通过', 'bad'); toast('没有保存：内容未通过静态安全校验', true);
+      } else {
+        setSave('保存失败', 'bad'); toast(e.message || '保存失败', true);
+      }
+    }).finally(function(){
+      state.saving = false;
+      if (state.pending) { state.pending = false; scheduleSave(); }
+      else if (state.dirty) scheduleSave();
+    });
+  }
+
+  function validateNow(){
+    if (!state.current || state.locked) return;
+    api('/workshop/api/change/' + state.current.id + '/validate', {method:'POST'}).then(function(){
+      state.current.status = 'validating'; renderCurrent(); setSave('沙箱校验中', ''); startPoll();
+    }).catch(function(e){ toast(e.message || '校验请求失败', true); });
+  }
+
+  function startPoll(){
+    clearInterval(state.poll); state.pollCount = 0;
+    state.poll = setInterval(function(){
+      if (!state.current) return;
+      state.pollCount++;
+      api('/workshop/api/change/' + state.current.id + '/status').then(function(j){
+        state.current.status = j.status; state.current.validation = j.validation;
+        state.current.reviewNote = j.reviewNote;
+        if (j.status === 'validated') { clearInterval(state.poll); $('btn-submit').disabled = false; setSave('校验通过', 'saved'); }
+        else if (j.status === 'needs_fix') { clearInterval(state.poll); $('btn-submit').disabled = true; setSave('需要修改', 'bad'); }
+        else if (j.status === 'submitted') { clearInterval(state.poll); setSave('已提交', ''); }
+        renderCurrent();
+        if (state.pollCount > 80) { clearInterval(state.poll); setSave('校验超时', 'bad'); }
+      }).catch(function(){ if (state.pollCount > 10) { clearInterval(state.poll); setSave('状态读取失败', 'bad'); } });
+    }, 1800);
+  }
+
+  function submitNow(){
+    if (!state.current || state.current.status !== 'validated') return;
+    if (!confirm('提交后内容会进入超级管理员复核，期间不能继续覆盖。确定提交？')) return;
+    api('/workshop/api/change/' + state.current.id + '/submit', {method:'POST'}).then(function(j){
+      state.current.status = 'submitted'; state.current.changeNo = j.changeNo || state.current.changeNo;
+      renderCurrent(); setSave('已提交', ''); toast('已提交，修改号 ' + state.current.changeNo);
+      loadBootstrap();
+    }).catch(function(e){ toast(e.message || '提交失败', true); });
+  }
+
+  function loadNotifications(){
+    api('/workshop/api/notifications').then(function(j){
+      var list = j.items || [];
+      $('notif-list').innerHTML = list.length ? list.map(function(n){
+        return '<div class="notif-item"><b>'+esc(n.title)+'</b>'+esc(n.body)+'<div class="t">'+esc(n.changeNo)+' · '+esc(new Date(n.createdAt).toLocaleString('zh-CN',{hour12:false}))+'</div></div>';
+      }).join('') : '<div class="notif-item">还没有通知。</div>';
+      var unread = list.filter(function(n){return !n.readAt;}).length;
+      $('notif-count').textContent = unread; $('notif-count').hidden = unread === 0;
+    }).catch(function(){});
+  }
+
+  function loadBootstrap(){
+    api('/workshop/api/bootstrap').then(function(j){
+      state.csrf = j.csrf; state.identity = j.identity; state.files = j.files || []; state.changes = j.changes || [];
+      $('identity-line').textContent = j.identity.loggedIn
+        ? (j.identity.name + ' · ' + (j.identity.admin ? (j.identity.super ? '超级管理员' : '管理员') : '登录账号'))
+        : ('访客模式 · 修改号会作为找回凭据。' + (j.unread ? ' 有 ' + j.unread + ' 条未读通知。' : ''));
+      var pill = $('identity-pill'); pill.textContent = j.identity.loggedIn ? (j.identity.admin ? '管理员' : '已登录') : '访客';
+      pill.className = 'pill ' + (j.identity.loggedIn ? 'ok' : 'guest');
+      $('notif-count').textContent = j.unread || 0; $('notif-count').hidden = !j.unread;
+      var savedEmail = '';
+      try { savedEmail = localStorage.getItem('c2h6o_ws_email') || ''; } catch(e) {}
+      if (!j.identity.loggedIn && savedEmail) $('email').value = savedEmail;
+      renderFiles(); renderHistory();
+      if (!state.current) {
+        var q = new URLSearchParams(location.search).get('change');
+        if (q) {
+          var hit = state.changes.find(function(c){return String(c.changeNo).toUpperCase() === String(q).toUpperCase();});
+          if (hit) openChange(hit.id);
+          else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)) openChange(q);
+          else openByNo(q);
+        }
+        else if (state.changes.length) openChange(state.changes[0].id);
+        else { renderCurrent(); setSave('等待选择文件', ''); }
+      }
+    }).catch(function(e){ toast('加载失败：' + (e.message || '网络错误'), true); });
+  }
+
+  $('btn-submit').addEventListener('click', submitNow);
+  $('btn-open-no').addEventListener('click', function(){ var no = prompt('输入修改号，例如 CHG-20261207-AB12'); if (no) openByNo(no); });
+  $('btn-validate').addEventListener('click', function(){ saveNow().then(function(){ if (state.current && !state.locked) validateNow(); }); });
+  $('email').addEventListener('change', function(){ try { localStorage.setItem('c2h6o_ws_email', $('email').value.trim()); } catch(e) {} });
+  $('btn-notif').addEventListener('click', function(){ $('notif-panel').classList.toggle('open'); loadNotifications(); });
+  $('btn-read').addEventListener('click', function(){
+    api('/workshop/api/notifications/read', {method:'POST'}).then(function(){ $('notif-count').hidden = true; loadNotifications(); }).catch(function(){});
+  });
+  document.addEventListener('click', function(e){
+    var p = $('notif-panel');
+    if (p.classList.contains('open') && !p.contains(e.target) && e.target.id !== 'btn-notif' && !e.target.closest('#btn-notif')) p.classList.remove('open');
+  });
+  window.addEventListener('beforeunload', function(e){ if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  syncLines(); renderCurrent(); loadBootstrap();
+  setInterval(loadNotifications, 30000);
+})();
+</script>
+</body></html>

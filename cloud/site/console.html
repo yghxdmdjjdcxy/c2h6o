@@ -3,12 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>界面 · C2H6O</title>
 <meta name="description" content="C2H6O 控制台界面：主控台、待决项、隔离区、规则与云查设置。">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
 </head><body>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
-  <nav class="nav-links"><a href="/">概览</a><a href="/features.html">能力</a><a class="on" href="/console.html">界面</a><a href="/docs.html">文档</a><a href="/open.html">开放平台</a><a href="/changelog.html">更新</a></nav>
-  <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a class="on" href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
 </div></header>
 
 <div class="statusline" id="svc-status" data-state="ok">
@@ -20,39 +20,16 @@
   </div>
 </div>
 
-<div class="wrap" style="padding-top:64px">
+<section class="page-hero"><div class="wrap">
   <div class="eyebrow">INTERFACE</div>
-  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">三屏就够用</h1>
+  <h1 style="margin-top:12px">三屏就够用</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">控制在"今天有没有事、这条要不要处理、出事能不能恢复"三个问题上，其余都收进日志。</p>
-</div>
+
+  <div class="page-meta"><span><b>3 屏</b>主界面</span><span><b>实拍</b>非示意图</span><span><b>WPF</b>Windows 桌面</span></div></div></section>
 
 <section class="pad"><div class="wrap">
-  <div class="window" style="max-width:980px;margin:0 auto">
-    <div class="bar"><div class="dot-set"><i></i><i></i><i></i></div><div class="title">C2H6O 控制台 · 主界面</div></div>
-    <div class="body" style="min-height:430px">
-      <div class="rail"><span class="on">⌂</span><span>◈</span><span>▤</span><span>⛨</span><span>⚙</span></div>
-      <div class="pane" style="padding:22px">
-        <div class="status-card" style="padding:20px">
-          <div class="shield" style="width:52px;height:52px;font-size:22px">✓</div>
-          <div style="flex:1"><h3 style="font-size:18px">设备已受保护</h3><p style="font-size:12.5px">服务在线 · 实时防护开启 · 规则 2026.11.28 · 云端可达</p></div>
-          <div style="display:flex;gap:8px;flex-direction:column;align-items:flex-end">
-            <span class="chip clean">实时</span><span class="chip">审计模式</span>
-          </div>
-        </div>
-        <div style="display:flex;gap:12px;margin-top:16px">
-          <div class="window" style="flex:1;box-shadow:none"><div class="pane" style="padding:14px"><div style="color:var(--dim);font-size:11px">今日拦截</div><div style="font-size:26px;margin-top:4px">4</div></div></div>
-          <div class="window" style="flex:1;box-shadow:none"><div class="pane" style="padding:14px"><div style="color:var(--dim);font-size:11px">沙箱复核</div><div style="font-size:26px;margin-top:4px">2</div></div></div>
-          <div class="window" style="flex:1;box-shadow:none"><div class="pane" style="padding:14px"><div style="color:var(--dim);font-size:11px">隔离文件</div><div style="font-size:26px;margin-top:4px">1</div></div></div>
-          <div class="window" style="flex:1;box-shadow:none"><div class="pane" style="padding:14px"><div style="color:var(--dim);font-size:11px">待处理</div><div style="font-size:26px;margin-top:4px;color:var(--warn)">1</div></div></div>
-        </div>
-        <div class="events" style="margin-top:16px">
-          <div class="ev"><span class="t">23:41</span><span class="n"><b>powershell.exe</b> · 编码命令 · 父进程 WINWORD.EXE</span><span class="chip block">阻断</span></div>
-          <div class="ev"><span class="t">23:39</span><span class="n"><b>setup_x64.tmp</b> · 已签名但命中高危规则</span><span class="chip sandbox">沙箱</span></div>
-          <div class="ev"><span class="t">23:31</span><span class="n"><b>invoice_2026.pdf.exe</b> · 云端已知恶意</span><span class="chip block">阻断</span></div>
-          <div class="ev"><span class="t">23:28</span><span class="n"><b>tool.exe</b> · 仅 PE 结构异常</span><span class="chip observe">记录</span></div>
-        </div>
-      </div>
-    </div>
+  <div class="shot-frame" style="max-width:1040px;margin:0 auto">
+    <img src="/assets/ui-home.png" alt="C2H6O 控制台主界面实拍：设备已受保护、今日拦截、沙箱复核、隔离文件与待处理计数，下方是实时事件流" width="1770" height="1140">
   </div>
   <p style="text-align:center;color:var(--dim);font-size:12px;margin-top:14px">主界面：状态、当日统计、事件流。状态卡永远只显示一句话结论。</p>
 </div></section>
@@ -113,6 +90,17 @@
   <p style="text-align:center;color:var(--dim);font-size:12px;margin-top:14px">设置项少到能一眼看完，是刻意的。</p>
 </div></section>
 
-<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="/changelog.html">更新日志 →</a></div></div></footer>
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
 <script src="/assets/status.js" defer></script>
 </body></html>

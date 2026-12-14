@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>未来 · C2H6O</title>
+<meta name="description" content="C2H6O 的欠账清单：还没做的内核门禁、代码签名、沙箱队列，以及明确不做的事。">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
+<style>
+  .hero-future{display:grid;grid-template-columns:1.12fr .88fr;gap:52px;align-items:center;padding:44px 0 34px}
+  .hero-future h1{font-size:clamp(30px,3.2vw,40px);line-height:1.22;letter-spacing:-.028em}
+  .hero-future h1 em{
+    font-style:normal;background:linear-gradient(100deg,#1f6feb,#5aa0ff 60%,#1758c4);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero-future .lede{margin-top:14px;max-width:540px;color:var(--muted);font-size:15px}
+  .signature{margin-top:22px;font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:10px}
+  .signature .line{width:26px;height:1px;background:var(--line-2)}
+
+  .ledger{position:relative;background:linear-gradient(180deg,#ffffff,#f8fbff);border:1px solid var(--line);
+    border-radius:20px;padding:8px 22px 18px;box-shadow:0 18px 46px rgba(16,24,40,.09)}
+  .ledger::before{content:"";position:absolute;inset:-1px;border-radius:20px;pointer-events:none;
+    background:radial-gradient(320px 120px at 90% 0%,rgba(31,111,235,.10),transparent 70%)}
+  .ledger-top{display:flex;align-items:center;justify-content:space-between;padding:16px 0 12px;border-bottom:1px solid var(--line)}
+  .ledger-top b{font-size:12px;letter-spacing:.18em;color:var(--dim);font-weight:650}
+  .ledger-top span{font-size:11px;color:var(--dim);font-family:ui-monospace,Consolas,monospace}
+  .lrow{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px dashed var(--line)}
+  .lrow:last-of-type{border-bottom:0}
+  .lrow .no{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--dim);width:22px}
+  .lrow .name{flex:1;font-size:14px;font-weight:550;color:var(--text)}
+  .st{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+  .st.doing{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+  .st.todo{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  .st.none{color:var(--dim);background:#fff}
+  .ledger-foot{padding-top:14px;font-size:11px;color:var(--dim);font-family:ui-monospace,Consolas,monospace;display:flex;justify-content:space-between}
+
+  .debt{display:grid;grid-template-columns:54px 1fr;gap:20px;padding:26px 0;border-top:1px solid var(--line);align-items:start}
+  .debt .idx{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim);padding-top:4px}
+  .debt h3{font-size:19px;margin:0 0 8px}
+  .debt p{color:var(--muted);font-size:14px;max-width:720px}
+  .debt h3 .st{font-size:11px;vertical-align:3px;margin-left:9px}
+
+  .plain{display:grid;gap:10px;margin-top:16px}
+  .plain .row{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);
+    border-radius:12px;background:#fff;font-size:13.5px;color:var(--muted)}
+  .plain .row b{color:var(--text);font-weight:600;flex:0 0 auto}
+  .plain .row.no b{color:var(--danger)}
+
+  .sign-block{margin:44px 0 0;padding:20px 22px;border-left:3px solid var(--accent-line);
+    background:var(--bg-soft);border-radius:0 12px 12px 0;color:var(--muted);font-size:13px;line-height:1.85}
+  .sign-block b{color:var(--text)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+
+  @media(max-width:980px){
+    .hero-future{grid-template-columns:1fr;gap:34px;padding:52px 0 40px}
+    .debt{grid-template-columns:1fr;gap:8px}
+    .debt .idx{padding-top:0}
+    .debt .st{justify-self:start}
+  }
+  @media(max-width:680px){
+    .site-head{background:#fff}
+    .site-head .nav{height:58px}
+    .site-head .logo small{display:none}
+    .site-head .nav-cta{display:none}
+    .hero-future{padding:40px 0 32px}
+  }
+</style>
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a class="on" href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="hero-future">
+    <div>
+      <div class="eyebrow">ROADMAP · 写于 2026-12-11</div>
+      <h1>还差得远，<br><em>但方向没歪</em>。</h1>
+      <p class="lede">这一页不是愿景，是欠账。写在这里的都还没做完；做完了我就把它从这页删掉，挪进更新日志。所以它越短，说明进展越快。</p>
+      <div class="signature"><span class="line"></span><span>ROOT 写的，不是市场部写的</span></div>
+    </div>
+
+    <div class="ledger">
+      <div class="ledger-top"><b>未结清</b><span>0 / 3</span></div>
+      <div class="lrow"><span class="no">01</span><span class="name">进程创建前拦截</span><span class="st none">未开始</span></div>
+      <div class="lrow"><span class="no">02</span><span class="name">安装包与驱动签名</span><span class="st todo">待办</span></div>
+      <div class="lrow"><span class="no">03</span><span class="name">沙箱投递队列</span><span class="st doing">在做</span></div>
+      <div class="ledger-foot"><span>last update</span><span>2026-12-11 22:40</span></div>
+    </div>
+  </div>
+</div>
+
+<section class="pad"><div class="wrap">
+  <div class="eyebrow">01 · 三笔正经欠账</div>
+  <h2 style="margin-top:10px;font-size:clamp(24px,3vw,32px)">先把窟窿堵上，再谈功能</h2>
+
+  <div class="debt">
+    <div class="idx">01</div>
+    <div>
+      <h3>把门禁挪进内核 <span class="st none">未开始</span></h3>
+      <p>现在「先问再放行」发生在用户态：进程已经起来了，我们只是把它挂住等结论。要真正做到起来之前就拒，得挂进程创建回调，驱动还得过签名和 WHQL。磁盘侧已经有过滤驱动，进程创建这一刀还没有。</p>
+    </div>
+  </div>
+
+  <div class="debt">
+    <div class="idx">02</div>
+    <div>
+      <h3>给包签名 <span class="st todo">待办</span></h3>
+      <p>0.6.1 还是「未知发布者」。EV 证书、驱动签名、安装包与更新包统一签一遍，顺便把自动更新也接进这条签名链。这既是体验问题，也是钓鱼防线——没签名，用户只能靠哈希判断真假。</p>
+    </div>
+  </div>
+
+  <div class="debt">
+    <div class="idx">03</div>
+    <div>
+      <h3>沙箱从本机搬到队列 <span class="st doing">在做</span></h3>
+      <p>现在沙箱跑在一台 Win10 测试机上，便宜 KVM 没有嵌套虚拟化。下一步是投递队列加快照池：样本进来排队，跑完自动回滚，结论按哈希缓存，重复样本不再跑第二遍。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad" style="padding-top:0"><div class="wrap">
+  <div class="split" style="align-items:start">
+    <div>
+      <div class="eyebrow">02 · 还在想</div>
+      <h2 style="margin-top:10px;font-size:22px">想，但没定</h2>
+      <div class="plain">
+        <div class="row"><b>增量规则包</b><span>现在每次整包换。要做差分得先有稳定的规则 ID 体系。</span></div>
+        <div class="row"><b>客户端自保护</b><span>服务被停、驱动被卸载时怎么自证。做不好就是给自己挖坑。</span></div>
+        <div class="row"><b>macOS / Linux</b><span>想做，但没有时间表，所以不写进任何承诺。</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="eyebrow">03 · 明确不做</div>
+      <h2 style="margin-top:10px;font-size:22px">不做的事也写清楚</h2>
+      <div class="plain">
+        <div class="row no"><b>全家桶</b><span>浏览器插件、密码管理、清理加速，一概不做。这不是能力边界，是注意力边界。</span></div>
+        <div class="row no"><b>卖样本</b><span>云端样本库只对内做判定，不对外提供下载。</span></div>
+        <div class="row no"><b>零误杀话术</b><span>不敢保证。能做到的是把不确定的降级成复核，而不是假装确定。</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad" style="padding-top:0"><div class="wrap">
+  <div class="cta-band">
+    <div>
+      <h2>哪条该提前？</h2>
+      <p>排期看实际需要，不看这页写得漂亮。顺序不对，去仓库开个 issue 骂我。</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <a class="btn primary" href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">去提 issue</a>
+      <a class="btn ghost" href="/changelog">已做完的 →</a>
+    </div>
+  </div>
+
+  <div class="sign-block">
+    <b>— ROOT</b> · 2026-12-11<br>
+    这页会随版本改，别当合同。上面三条里，能给出时间表的那天，我会把日期写在这行下面；给不出就继续留空。
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/future">未来</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
+<script src="/assets/status.js" defer></script>
+</body></html>

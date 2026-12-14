@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鸣谢 · C2H6O</title>
+<meta name="description" content="C2H6O 的公开鸣谢名单：参与站点协作修改、审核与测试的人。">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .thanks-hero{position:relative;overflow:hidden;padding:74px 0 46px;background:linear-gradient(180deg,#f7faff,#fff 78%)}
+  .thanks-hero:after{content:"";position:absolute;right:-160px;top:-160px;width:460px;height:460px;border-radius:50%;
+    background:radial-gradient(circle,rgba(31,111,235,.12),transparent 68%);pointer-events:none}
+  .thanks-hero h1{font-size:clamp(32px,4vw,48px);margin:14px 0 16px}
+  .thanks-hero h1 em{font-style:normal;color:var(--accent)}
+  .thanks-hero p{max-width:700px;color:var(--muted);font-size:16px}
+  .thanks-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:28px}
+  .thanks-stats .fact b{font-size:22px}
+  .person-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .person{position:relative;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;
+    box-shadow:0 1px 2px rgba(16,24,40,.03);opacity:0;transform:translateY(12px);
+    animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+  .person:hover{border-color:var(--accent-line);box-shadow:0 14px 32px rgba(31,111,235,.1);transform:translateY(-2px)}
+  .person .avatar{width:46px;height:46px;border-radius:14px;background:linear-gradient(145deg,#e8f0ff,#f7faff);
+    border:1px solid var(--accent-line);display:grid;place-items:center;color:var(--accent);font-weight:750;font-size:18px}
+  .person h3{font-size:16.5px;margin:14px 0 4px}
+  .person .role{color:var(--accent);font-size:12.5px;font-weight:650;letter-spacing:.02em}
+  .person .note{color:var(--muted);font-size:13px;margin-top:10px;line-height:1.7;min-height:44px}
+  .person .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+  .person .meta a{color:var(--accent)}
+  .empty{padding:34px;border:1px dashed var(--line-2);border-radius:var(--radius);text-align:center;color:var(--muted);background:#fafbff}
+  .skeleton{height:150px;border-radius:var(--radius);background:linear-gradient(100deg,#f4f7fb 20%,#fff 40%,#f4f7fb 60%);background-size:220% 100%;animation:shimmer 1.2s infinite}
+  .how{border:1px solid var(--accent-line);background:linear-gradient(120deg,#eef5ff,#fff 65%);border-radius:20px;padding:28px;display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
+  .how h2{font-size:24px}.how p{color:var(--muted);font-size:13.5px;margin-top:6px}
+  @keyframes rise{to{opacity:1;transform:none}}
+  @keyframes shimmer{to{background-position:-120% 0}}
+  @media(max-width:900px){.person-grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:620px){.person-grid{grid-template-columns:1fr}.thanks-hero{padding:52px 0 34px}}
+  @media(prefers-reduced-motion:reduce){.person{opacity:1;transform:none;animation:none}.skeleton{animation:none}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a>
+    <a class="on" href="/thanks">鸣谢</a>
+  </nav>
+  <div class="nav-cta"><a class="btn ghost" href="/things">服务状态</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="thanks-hero"><div class="wrap">
+  <div class="eyebrow">THANKS · PEOPLE BEHIND THE GATE</div>
+  <h1>谢谢把这里<br><em>变得更好</em>的人。</h1>
+  <p>这个项目不是一个人的作品。有人改页面，有人找漏洞，有人在深夜帮忙试安装包，也有人只留下了一句“这里不对”。只要改动通过审核并发布，名字就会留在这里。</p>
+  <div class="thanks-stats">
+    <div class="fact"><b id="stat-manual">—</b>公开鸣谢</div>
+    <div class="fact"><b id="stat-authors">—</b>协作修改者</div>
+    <div class="fact"><b>透明</b>只展示通过复核的修改</div>
+  </div>
+</div></div>
+
+<section class="pad tight"><div class="wrap">
+  <div class="sec-head">
+    <div><div class="eyebrow">CONTRIBUTORS</div><h2>鸣谢名单</h2><p>按贡献方式与时间排列。这里不排名，只记录。</p></div>
+    <a class="btn ghost" href="/workshop">参与站点修改 →</a>
+  </div>
+  <div id="manual-grid" class="person-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+
+  <div class="sec-head" style="margin-top:56px">
+    <div><div class="eyebrow">REVIEWED CHANGES</div><h2>通过复核的修改</h2><p>来自协作区。每一条都经过静态闸、沙箱自动校验和超级管理员试用。</p></div>
+  </div>
+  <div id="author-grid" class="person-grid"></div>
+  <div id="empty" class="empty" hidden>还没有公开记录。第一条通过复核的修改会出现在这里。</div>
+</div></section>
+
+<section class="pad tight"><div class="wrap">
+  <div class="how">
+    <div><div class="eyebrow">HOW IT WORKS</div><h2>名字是怎么进来的</h2>
+      <p>在协作区改站点文件 → 静态检查 → 沙箱自动校验 → 超级管理员试用 → 发布。发布成功后自动进入这份名单。</p></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn primary" href="/workshop">去协作区</a><a class="btn ghost" href="/things">看服务状态</a></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/workshop">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/things">服务状态</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">thanks · public list</span></div>
+</div></footer>
+
+<script>
+(function () {
+  function esc(s){return String(s == null ? '' : s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function initial(name){var s=String(name||'?').trim();return s ? s.slice(0,1) : '?';}
+  function safeHref(h){h=String(h||'');return (h.charAt(0)==='/' || h.indexOf('mailto:')===0) ? h : '';}
+  function card(name, role, note, meta, href, delay){
+    var safe = safeHref(href);
+    var a = safe ? '<a href="'+esc(safe)+'">'+esc(meta)+'</a>' : '<span>'+esc(meta)+'</span>';
+    return '<article class="person" style="animation-delay:'+delay+'ms">'+
+      '<div class="avatar">'+esc(initial(name))+'</div>'+
+      '<h3>'+esc(name)+'</h3><div class="role">'+esc(role||'贡献者')+'</div>'+
+      '<p class="note">'+esc(note||'留下了一条让站点更稳的修改。')+'</p>'+
+      '<div class="meta"><span>'+esc(name?'感谢':'')+'</span>'+a+'</div></article>';
+  }
+  fetch('/thanks/api/list', {cache:'no-store', headers:{accept:'application/json'}})
+    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(j){
+      var manual = (j && j.manual) || [];
+      var authors = (j && j.authors) || [];
+      document.getElementById('stat-manual').textContent = manual.length;
+      document.getElementById('stat-authors').textContent = authors.length;
+      var mg = document.getElementById('manual-grid');
+      if (!manual.length) {
+        mg.innerHTML = '<div class="empty" style="grid-column:1/-1">名单还在等第一批名字。<a href="/workshop" style="color:var(--accent)">去协作区留下一条修改 →</a></div>';
+      } else {
+        mg.innerHTML = manual.map(function(x,i){ return card(x.name, x.role, x.note, x.link ? '主页 / 链接' : '公开鸣谢', x.link, i*60); }).join('');
+      }
+      var ag = document.getElementById('author-grid');
+      if (!authors.length) {
+        ag.innerHTML = '<div class="empty" style="grid-column:1/-1">还没有通过复核的协作修改。通过后会自动出现在这里。</div>';
+      } else {
+        ag.innerHTML = authors.map(function(x,i){
+          return card(x.name, '站点协作修改', '通过了 '+x.changes+' 次修改，最近一次 '+x.changeNo+'。', x.changes+' 次通过', '/workshop', i*60);
+        }).join('');
+      }
+    })
+    .catch(function(){
+      document.getElementById('manual-grid').innerHTML = '<div class="empty" style="grid-column:1/-1">名单暂时读取失败，稍后再试。</div>';
+      document.getElementById('author-grid').innerHTML = '';
+    });
+})();
+</script>
+</body></html>

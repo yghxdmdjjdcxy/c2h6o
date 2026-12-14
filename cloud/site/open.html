@@ -259,26 +259,132 @@ body.guest .navgroup.user-only{display:none}
 body.guest #guest-tip{display:flex}
 #guest-tip .sp{flex:1}
 @media(max-width:900px){
-  .topbar{display:flex}
+  .topbar{display:flex;top:66px;height:52px}
   .side{transform:translateX(-100%);transition:.2s;box-shadow:var(--shadow-lg)}
+  body.nav-open::after{top:66px}
   body.nav-open .side{transform:none}
   body.nav-open::after{content:"";position:fixed;inset:0;background:rgba(15,23,41,.35);z-index:25}
   .main{margin-left:0;padding-top:78px}
   .wrap{padding:0 16px}
 }
+@media(max-width:640px){
+  .topbar{top:60px}
+  #app .side{top:60px;height:calc(100vh - 60px)}
+  body.nav-open::after{top:60px}
+}
+/* ===== 官网壳：开放平台并入主站 ===== */
+:root{--c-primary:#1f6feb;--c-primary-hover:#1758c4;--c-primary-soft:#e8f0ff;--c-bg:#f6f8fc;--c-card:#fff;--c-border:#e4e9f2;--c-border-soft:#eef2f8;--c-text:#0f1729;--c-text-muted:#56637a;--c-text-dim:#8a97ac;--c-tint:#f2f6fc;--c-success:#067647;--c-success-soft:#ecfdf3;--c-warning:#b54708;--c-warning-soft:#fffaeb;--c-danger:#d92d20;--c-danger-soft:#fef3f2}
+.ops-head{position:sticky;top:0;z-index:60;background:rgba(255,255,255,.9);backdrop-filter:blur(16px);border-bottom:1px solid var(--c-border)}
+.ops-head .wrap{max-width:1160px;margin:0 auto;padding:0 28px;display:flex;align-items:center;justify-content:space-between;height:66px;gap:24px}
+.ops-logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;color:var(--c-text);text-decoration:none;font-size:15px}
+.ops-logo .mk{width:27px;height:27px;border-radius:8px;background:linear-gradient(145deg,#2f7cf0,#1758c4);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(31,111,235,.25)}
+.ops-logo small{display:block;color:var(--c-text-dim);font-size:10px;letter-spacing:.16em;font-weight:500}
+.ops-nav{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ops-nav a{color:var(--c-text-muted);font-size:13.5px;padding:6px 12px;border-radius:8px;text-decoration:none}
+.ops-nav a:hover{color:var(--c-text);background:var(--c-tint)}
+.ops-nav a.on{color:var(--c-primary);background:var(--c-primary-soft)}
+.ops-cta{display:flex;gap:10px;align-items:center}
+.ops-cta .btn{padding:9px 16px;border-radius:9px;font-size:13px}
+#auth{min-height:calc(100vh - 66px);display:flex;flex-direction:column;background:
+  radial-gradient(60% 50% at 18% 0%,rgba(31,111,235,.07),transparent 70%),
+  radial-gradient(40% 40% at 92% 20%,rgba(120,180,255,.12),transparent 70%),#fff}
+.ops-auth{flex:1;display:flex;align-items:center;padding:58px 0 70px}
+.ops-auth .wrap{max-width:1120px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:1.08fr .92fr;gap:64px;align-items:center}
+.ops-pitch .eyebrow{font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-primary);font-weight:700}
+.ops-pitch h1{font-size:clamp(36px,4.4vw,54px);letter-spacing:-.035em;line-height:1.14;margin:16px 0 18px}
+.ops-pitch h1 em{font-style:normal;color:var(--c-primary)}
+.ops-pitch .lede{color:var(--c-text-muted);font-size:16px;line-height:1.82;max-width:560px}
+.ops-pitch .points{list-style:none;padding:0;margin:24px 0 24px;display:grid;gap:10px}
+.ops-pitch .points li{display:flex;gap:10px;align-items:flex-start;font-size:13.3px;color:var(--c-text-muted);line-height:1.65}
+.ops-pitch .points li:before{content:"✓";flex:none;width:18px;height:18px;border-radius:50%;background:var(--c-success-soft);color:#0b6b41;display:grid;place-items:center;font-size:10.5px;font-weight:700;margin-top:2px}
+.ops-pitch .points b{color:var(--c-text);font-weight:650}
+.ops-code{background:#0f1729;border:1px solid #1f2c44;border-radius:14px;overflow:hidden;box-shadow:0 18px 40px rgba(15,23,41,.16);max-width:560px}
+.ops-code .bar{display:flex;align-items:center;gap:8px;padding:9px 13px;background:#131d31;border-bottom:1px solid #22304a;color:#8798b5;font-size:11px;letter-spacing:.05em}
+.ops-code .dots{display:flex;gap:5px}
+.ops-code .dots i{width:8px;height:8px;border-radius:50%;background:#2d3b55}
+.ops-code pre{margin:0;padding:15px 17px;font:12px/1.8 var(--mono);color:#dbe7ff;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.ops-code .s{color:#9cdcfe}
+.ops-meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px;color:var(--c-text-dim);font-size:12.3px}
+.ops-meta b{color:var(--c-text);font-weight:650;margin-right:4px}
+.auth-card{width:100%;max-width:430px;background:#fff;border:1px solid var(--c-border);border-radius:18px;padding:28px 28px 24px;box-shadow:0 26px 64px rgba(16,24,40,.10),0 2px 6px rgba(16,24,40,.04)}
+.auth-card h1{font-size:22px;margin-bottom:6px}
+.auth-card .sub{color:var(--c-text-muted);font-size:13.3px;margin-bottom:22px}
+.auth-card .tabs{margin-bottom:20px}
+.auth-card .field input{background:#fff}
+.auth-card .auth-foot{margin-top:20px}
+.guest-hero{display:none;padding:40px 0 30px;border-bottom:1px solid var(--c-border);margin-bottom:22px}
+body.guest .guest-hero{display:block}
+.guest-hero .eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-primary);font-weight:700}
+.guest-hero h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;margin:12px 0 12px}
+.guest-hero p{color:var(--c-text-muted);font-size:14.5px;line-height:1.8;max-width:720px}
+.guest-hero .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.guest-hero .ops-meta{margin-top:18px}
+body.guest .side{display:none}
+body.guest .main{margin-left:0}
+#app{min-height:calc(100vh - 66px)}
+#app .side{top:66px;height:calc(100vh - 66px)}
+#app .side .head{display:none}
+#app .side nav{padding-top:18px}
+#app .main{padding-top:26px}
+@media(max-width:900px){#app .main{padding-top:78px} .topbar .brand{display:none}}
+.ops-foot{background:#f6f8fc;border-top:1px solid var(--c-border);padding:42px 0 48px;color:var(--c-text-dim);font-size:12.5px}
+.ops-foot .wrap{max-width:1160px;margin:0 auto;padding:0 28px}
+.ops-foot .cols{display:grid;grid-template-columns:1.5fr repeat(3,1fr);gap:30px}
+.ops-foot h4{color:var(--c-text);font-size:13px;margin:0 0 10px;font-weight:650}
+.ops-foot a{display:block;color:var(--c-text-muted);padding:3px 0;text-decoration:none}
+.ops-foot a:hover{color:var(--c-primary)}
+.ops-foot .note{margin-top:28px;border-top:1px solid var(--c-border);padding-top:18px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:980px){
+  .ops-auth .wrap{grid-template-columns:1fr;gap:34px}
+  .auth-card{max-width:520px}
+  .ops-pitch h1{font-size:clamp(32px,6vw,44px)}
+  .ops-foot .cols{grid-template-columns:1fr 1fr}
+  .ops-nav{display:none}
+}
+@media(max-width:640px){
+  .ops-head .wrap{height:60px;padding:0 18px}
+  .ops-cta .btn.ghost{display:none}
+  .ops-auth{padding:34px 0 46px}
+  .ops-auth .wrap{padding:0 18px}
+  .ops-pitch .lede{font-size:14.5px}
+  .ops-code pre{font-size:11px}
+  .auth-card{padding:22px 20px 20px}
+  .ops-foot .cols{grid-template-columns:1fr}
+  .ops-foot{padding:32px 0 38px}
+  .ops-foot .note{flex-direction:column;gap:6px}
+}
 </style>
 </head><body>
 
+<header class="ops-head"><div class="wrap">
+  <a class="ops-logo" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a>
+  <nav class="ops-nav">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a class="on" href="/open">开放平台</a><a href="/changelog">更新</a>
+  </nav>
+  <div class="ops-cta"><a class="btn ghost" href="/docs">接口文档</a><a class="btn primary" href="/download">下载客户端</a></div>
+</div></header>
+
 <!-- ============ 未登录 ============ -->
 <div id="auth">
-  <div class="auth-top">
-    <a class="brand" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a>
-    <div class="links">
-      <a href="/docs.html">接口文档</a>
-      <a href="/">回官网</a>
+  <main class="ops-auth"><div class="wrap">
+    <div class="ops-pitch">
+      <div class="eyebrow">OPEN PLATFORM · C2H6O CLOUD</div>
+      <h1>把云查杀，<br><em>接进你自己的软件。</em></h1>
+      <p class="lede">一次 HTTPS 请求，查哈希、传样本、拿判定。控制台管 Key、看用量、翻日志；接口按 Bearer 鉴权，免费额度够把流程跑通。</p>
+      <ul class="points">
+        <li><b>POST /v1/lookup</b><span>按 SHA-256 查库，返回 verdict / tier / score</span></li>
+        <li><b>POST /v1/samples</b><span>推二进制，202 后轮询分析结果</span></li>
+        <li><b>控制台</b><span>API Key、调用日志、用量趋势、额度兑换</span></li>
+      </ul>
+      <div class="ops-code">
+        <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>curl · /v1/lookup</span></div>
+        <pre>curl -s https://c2h6o-antivirus.ccwu.cc/v1/lookup \
+  -H <span class="s">"Authorization: Bearer c2h6o_sk_xxx"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{"sha256":"e3b0c442..."}'</span></pre>
+      </div>
+      <div class="ops-meta"><span><b>443</b>HTTPS</span><span><b>/v1</b>统一前缀</span><span><b>Bearer</b>鉴权</span></div>
     </div>
-  </div>
-  <div class="auth-wrap">
     <div class="auth-card">
       <h1 id="auth-title">登录开放平台</h1>
       <p class="sub" id="auth-sub">管理你的 API Key，查看调用量与日志。</p>
@@ -340,10 +446,10 @@ body.guest #guest-tip{display:flex}
 
       <div class="auth-foot">
         注册即表示同意合理使用接口，别拿来刷。<br>
-        有问题发信到 <span style="color:var(--c-text-muted)">c2h6o@v.cd</span>
+        有问题发信到 <span style="color:var(--c-text-muted)">feedback-c2h6o@v.cd</span>
       </div>
     </div>
-  </div>
+  </div></main>
 </div>
 
 <!-- ============ 后台 ============ -->
@@ -397,6 +503,17 @@ body.guest #guest-tip{display:flex}
 
   <main class="main">
     <div class="wrap">
+
+      <section class="guest-hero" id="guest-hero">
+        <div class="eyebrow">OPEN PLATFORM</div>
+        <h1>先查一下，再决定。</h1>
+        <p>不登录也能拖一个文件、粘一个 SHA-256，看看云端怎么判。要管 Key、看日志、查用量，再登录。</p>
+        <div class="cta">
+          <button class="btn primary" id="btn-signin-hero">登录 / 注册</button>
+          <a class="btn ghost" href="/docs">看接口文档 →</a>
+        </div>
+        <div class="ops-meta"><span><b>v1</b>API</span><span><b>64 MB</b>单文件</span><span><b>免费</b>每周额度</span></div>
+      </section>
 
       <div id="guest-tip">
         <span>当前是游客模式：样本检测和接口文档可以直接用，登录后才能管 Key、看调用日志。</span>
@@ -627,6 +744,10 @@ body.guest #guest-tip{display:flex}
       <!-- 文档 -->
       <section class="panel" id="p-docs">
         <div class="phead"><div><h1>接口文档</h1><p>所有接口都在 <code class="mono">/v1</code> 下，Bearer 鉴权。</p></div></div>
+        <div class="card" style="margin-bottom:16px;border-color:var(--c-primary-soft);background:var(--c-primary-soft)"><div class="bd" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <div style="flex:1;min-width:240px"><b style="font-size:13px">不想写 HTTP？</b><p style="font-size:12.5px;color:var(--c-text-muted);margin-top:4px">下载 Windows 单文件 EXE：应用直接调用读退出码，或在本机起 HTTP 桥。不需要装运行时。</p></div>
+          <a class="btn primary sm" href="/dl/tools/c2h6o-scan-0.1.0-win64.zip?v=0.1.0-3">下载 c2h6o-scan.exe</a>
+        </div></div>
         <div class="docgrid">
           <div>
             <div class="card" style="margin-bottom:16px" id="doc-auth"><div class="bd">
@@ -665,7 +786,7 @@ body.guest #guest-tip{display:flex}
                 <tr><th style="width:90px">状态</th><th>含义</th><th>怎么处理</th></tr>
                 <tr><td>401</td><td>没带 Key / Key 无效</td><td>检查 Authorization 头，或到控制台重建</td></tr>
                 <tr><td>403</td><td>Key 已撤销</td><td>换一枚生效中的 Key</td></tr>
-                <tr><td>413</td><td>样本超过 64 MB</td><td>先压缩，或只查哈希</td></tr>
+                <tr><td>413</td><td>样本超过 24 MB</td><td>先压缩，或只查哈希</td></tr>
                 <tr><td>429</td><td>月度额度用尽 / 请求过快</td><td>看响应里的 used 与 quota，退避重试</td></tr>
                 <tr><td>5xx</td><td>云端临时故障</td><td>指数退避重试，持续失败来信</td></tr>
               </table>
@@ -679,7 +800,7 @@ body.guest #guest-tip{display:flex}
             <a href="#doc-lookup">POST /v1/lookup</a>
             <a href="#doc-samples">POST /v1/samples</a>
             <a href="#doc-errors">错误码</a>
-            <a href="/docs.html" style="margin-top:8px;display:block">完整 API 文档 →</a>
+            <a href="/docs" style="margin-top:8px;display:block">完整 API 文档 →</a>
           </div>
         </div>
       </section>
@@ -718,6 +839,19 @@ body.guest #guest-tip{display:flex}
     </div>
   </main>
 </div>
+
+<footer class="ops-foot"><div class="wrap">
+  <div class="cols">
+    <div>
+      <a class="ops-logo" href="/" style="margin-bottom:10px"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a>
+      <p style="max-width:320px;line-height:1.8">把云端查杀接进你自己的软件。哈希查询、样本上传、判定与日志，都走同一个 <code class="mono">/v1</code>。</p>
+    </div>
+    <div><h4>产品</h4><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/download">下载</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/changelog">更新日志</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/things">服务状态</a><a href="/memorial">12·13 纪念</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信支持</a></div>
+  </div>
+  <div class="note"><span>© 2026 C2H6O Project</span><span class="mono">v1 · rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
 
 <div id="toasts"></div>
 
@@ -1682,7 +1816,7 @@ body.guest #guest-tip{display:flex}
       });
       Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-pay]'), function (b) {
         b.onclick = function () {
-          alert('在线支付还没接入。\n订单号：' + b.getAttribute('data-pay') + '\n\n可以先用兑换码入账，或来信 c2h6o@v.cd 人工处理。');
+          alert('在线支付还没接入。\n订单号：' + b.getAttribute('data-pay') + '\n\n可以先用兑换码入账，或来信 feedback-c2h6o@v.cd 人工处理。');
         };
       });
       Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-copy-order]'), function (b) {
@@ -1910,6 +2044,7 @@ body.guest #guest-tip{display:flex}
     $('s-quota').textContent = '登录后可查看用量';
     $('btn-signin').onclick = openAuth;
     $('btn-signin2').onclick = openAuth;
+    var hb = $('btn-signin-hero'); if (hb) hb.onclick = openAuth;
     var tab = (location.hash || '#scan').slice(1);
     if (tab !== 'scan' && tab !== 'docs') tab = 'scan';
     go(tab);
@@ -1919,7 +2054,7 @@ body.guest #guest-tip{display:flex}
   if (q.get('verified') === '1') {
     authTab('login');
     msg($('msg-login'), 'ok', '邮箱验证成功，登录吧。');
-    history.replaceState(null, '', '/open.html');
+    history.replaceState(null, '', '/open');
   }
 
   bindScan();

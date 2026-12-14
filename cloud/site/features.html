@@ -3,12 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>能力 · C2H6O</title>
 <meta name="description" content="C2H6O 的六层防护、判定链路、沙箱复核与回滚设计。">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
 </head><body>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
-  <nav class="nav-links"><a href="/">概览</a><a class="on" href="/features.html">能力</a><a href="/console.html">界面</a><a href="/docs.html">文档</a><a href="/open.html">开放平台</a><a href="/changelog.html">更新</a></nav>
-  <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
+  <nav class="nav-links"><a href="/">概览</a><a class="on" href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
 </div></header>
 
 <div class="statusline" id="svc-status" data-state="ok">
@@ -20,11 +20,12 @@
   </div>
 </div>
 
-<div class="wrap" style="padding-top:64px">
+<section class="page-hero"><div class="wrap">
   <div class="eyebrow">CAPABILITIES</div>
-  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">防护是分层做出来的</h1>
+  <h1 style="margin-top:12px">防护是分层做出来的</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">下面这些不是功能清单，是每条链路上真跑起来的逻辑：谁在什么时机介入、拿到什么证据、失败时怎么退。</p>
-</div>
+
+  <div class="page-meta"><span><b>6 层</b>防护</span><span><b>4 路</b>本地证据</span><span><b>5 路</b>云端证据</span><span><b>用户态</b>不装内核驱动</span></div></div></section>
 
 <section class="pad"><div class="wrap">
   <div class="split">
@@ -104,6 +105,17 @@ verdict: malicious · 证据链闭合</pre>
   </div>
 </div></section>
 
-<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
 <script src="/assets/status.js" defer></script>
 </body></html>

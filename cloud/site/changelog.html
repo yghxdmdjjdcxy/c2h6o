@@ -3,12 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>更新日志 · C2H6O</title>
 <meta name="description" content="C2H6O 版本与云端规则包更新记录。">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
 </head><body>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
-  <nav class="nav-links"><a href="/">概览</a><a href="/features.html">能力</a><a href="/console.html">界面</a><a href="/docs.html">文档</a><a href="/open.html">开放平台</a><a class="on" href="/changelog.html">更新</a></nav>
-  <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a class="on" href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
 </div></header>
 
 <div class="statusline" id="svc-status" data-state="ok">
@@ -20,14 +20,30 @@
   </div>
 </div>
 
-<div class="wrap" style="padding-top:64px">
+<section class="page-hero"><div class="wrap">
   <div class="eyebrow">CHANGELOG</div>
-  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">更新日志</h1>
+  <h1 style="margin-top:12px">更新日志</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">只记录会被用户感知到的变化。规则包版本由 CI 按日期自动生成，与客户端版本分开。</p>
-</div>
+
+  <div class="page-meta"><span><b>0.6.1</b>最新版本</span><span><b>2026-12-12</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
 
 <section class="pad"><div class="wrap">
-  <div class="grid" style="gap:18px">
+  <div class="grid changelog-list" style="gap:18px">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.1：可疑文件的三段式复核</h3><span class="chip clean">2026-12-12</span></div>
+      <p style="margin-top:10px">实时防护拦下可疑文件后不再只丢一个结果框。命中中间区时，控制台依次给出三步：<b>已拦截，正在复核</b>（本地判定 → 沙箱行为复核 → 云端查询）→ <b>正在送往云端</b>（服务端上报真实已上传字节，不编百分比）→ <b>沙箱没给出结论</b>（倒计时关闭，可打开隔离区、复制哈希或查看判定详情）。上传只递交文件本体，不带本机路径和进程信息；云端查询未开启或文件超出上限时直接走人工确认，确认前保持阻止。安装包与在线组件同步升到 0.6.1。</p>
+      <div class="meta">0.6.1 · cloud check · upload progress</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.0：命中历史可查，安装包换新标</h3><span class="chip clean">2026-12-11</span></div>
+      <p style="margin-top:10px">实时防护拦下的东西现在会留档：服务端把每次阻断与扫描命中写进 <code class="inline">C:\C2H6O\data\history.jsonl</code>，带名字、来源、路径、SHA-256、判定与评分，同一文件十分钟内只留一条，最多两千条，超出自动裁旧。控制台新增「历史」页，按名字、路径、文件名或哈希检索，倒序看最近 200 条——<b>只可查，不提供导出或下载</b>，服务端也没有这类接口。同期扫描结果里的命中行改成显示威胁名而不是文件名。安装包侧：在线安装器与离线包升到 0.6.0，在线安装器换用新的蓝色盾牌标（窗口内 logo 与 exe 图标同源），版本号显示在左侧品牌栏底部。</p>
+      <div class="meta">0.6.0 · history · installer logo</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.9：威胁命名规则 v1，名字可反查</h3><span class="chip clean">2026-12-11</span></div>
+      <p style="margin-top:10px">实时防护的告警不再自己拼威胁名。新增命名规则 v1：名字固定写成 <code class="inline">&lt;平台&gt;:C2H6O.&lt;类别&gt;.&lt;证据&gt;!&lt;源&gt;</code>，证据只取引擎真实给出的签名条目、规则 ID、哈希库记录、模型版本或云查判定，拿不到就写“启发式判定 · 无签名字样（评分 N）”。Defender 抓到的样本用它自己的名字原样透传，不加我们的前缀。同时修掉一个老问题：Defender 退出码 2 以前一律当“查到病毒”，可引擎被停用、权限不足也返回 2，会把干净文件说成恶意；现在必须拿到它写出的威胁名才算命中。规则说明见 <a href="/naming" style="color:var(--accent)">/naming.html</a>，同一页可以逐段解读名字，也可以凭 API Key 查一个 SHA-256 的云端判定。</p>
+      <div class="meta">0.5.9 · naming v1 · defender exit code</div>
+    </div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.5.7：控制台交互修整，扫描更稳</h3><span class="chip clean">2026-12-07</span></div>
       <p style="margin-top:10px">把控制台几处长期别扭的地方修了：标题栏拖动和双击最大化重新做命中测试，工作区最大化后不再留一条空白；确认框改成应用内对话框，不再弹系统 MessageBox；策略页显示策略服务实际状态，而不是猜。扫描侧按 SHA-256 去重，已判定良好的文件写入缓存，VSS 快照失败时把错误码直接显示出来。云端管理后台同日上线「安全扫描」，可以爬官网公开页面做被动体检，漏洞清单能直接导给同学修。</p>
@@ -82,6 +98,17 @@
   <p style="color:var(--dim);font-size:12.5px;margin-top:22px">规则包版本示例：<code class="inline">2026.11.28.r1</code>，由 CI 以 UTC 日期 + 运行号生成，天然单调递增。</p>
 </div></section>
 
-<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
 <script src="/assets/status.js" defer></script>
 </body></html>

@@ -3,12 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>下载 · C2H6O</title>
 <meta name="description" content="C2H6O 安装包下载、校验与安装步骤。">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
 </head><body>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
-  <nav class="nav-links"><a href="/">概览</a><a href="/features.html">能力</a><a href="/console.html">界面</a><a href="/docs.html">文档</a><a href="/open.html">开放平台</a><a href="/changelog.html">更新</a></nav>
-  <div class="nav-cta"><a class="btn ghost" href="/docs.html">接入云查</a><a class="btn primary" href="/download.html">下载</a></div>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
 </div></header>
 
 <div class="statusline" id="svc-status" data-state="ok">
@@ -20,21 +20,22 @@
   </div>
 </div>
 
-<div class="wrap" style="padding-top:64px">
+<section class="page-hero"><div class="wrap">
   <div class="eyebrow">DOWNLOAD</div>
-  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">下载与安装</h1>
+  <h1 style="margin-top:12px">下载与安装</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">一个安装包，包含策略服务与控制台，纯用户态运行。卸载时一并移除服务与程序目录，不会留在系统里。</p>
-</div>
+
+  <div class="page-meta"><span><b>0.6.1</b>当前版本</span><span><b>Windows 10/11</b>64 位</span><span><b>2 MB</b>在线安装器</span><span><b>115 MB</b>离线全量包</span></div></div></section>
 
 <section class="pad"><div class="wrap">
   <div class="cta-band">
     <div>
-      <h2 style="font-size:24px">C2H6O 0.5.7</h2>
-      <p>Windows 10 20H1+ / Windows 11 · 64 位 · 在线安装器 1.9 MB（推荐，安装时联网拉组件）· 离线全量包 94 MB（自带运行时与 Sandboxie，装的时候不联网）</p>
+      <h2 style="font-size:24px">C2H6O 0.6.1</h2>
+      <p>Windows 10 20H1+ / Windows 11 · 64 位 · 在线安装器 2.0 MB（推荐，安装时联网拉组件）· 离线全量包 115 MB（自带运行时与 Sandboxie，装的时候不联网）</p>
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       <a class="btn primary" href="#" id="btn-download" data-kind="online">下载在线安装器</a>
-      <a class="btn ghost" href="#" id="btn-download-offline" data-kind="offline">离线全量包 94 MB</a>
+      <a class="btn ghost" href="#" id="btn-download-offline" data-kind="offline">离线全量包 115 MB</a>
       <a class="btn ghost" href="#verify">先看校验</a>
     </div>
   </div>
@@ -72,19 +73,19 @@ https://c2h6o-antivirus.ccwu.cc/defs/defs.sig</pre>
       <h3>校验安装包</h3>
       <p>下载后先核对 SHA-256，再运行。哈希与发布记录不一致就说明文件被改过。</p>
       <p style="margin-top:8px">安装包自己也会查：启动时向 <code class="inline">/verify.txt</code> 取对应哈希比对自身，对不上直接停下并提示重新下载。</p>
-      <p style="margin-top:12px;font-size:13px;color:var(--muted)">在线安装器 · C2H6O-Online-0.5.7.exe · 1,967,146 字节</p>
-      <pre style="margin-top:6px">565b0bf1a3878c01e6d8ee3f265055a8c0014679f30c09f8edb968b2b894b183</pre>
-      <p style="margin-top:12px;font-size:13px;color:var(--muted)">离线全量包 · C2H6O-Setup-0.5.7.exe · 98,549,658 字节</p>
-      <pre style="margin-top:6px">818c14e94b4c5498244e84f05bc8675baac9caeafa16c267f1ec0d28809e7616</pre>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">在线安装器 · C2H6O-Online-0.6.1.exe · 2,001,239 字节</p>
+      <pre style="margin-top:6px">0a5e4b838444669a7728edb4e4b73c8169ec786334a02f72c7e872a7a90419cb</pre>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">离线全量包 · C2H6O-Setup-0.6.1.exe · 120,177,517 字节</p>
+      <pre style="margin-top:6px">3ed0923fb07148dc33796ad7b208aa7b08d13f53979f5f60d4020f118339c099</pre>
     </div>
     <div class="card">
       <h3>在 PowerShell 里核对</h3>
-      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Online-0.5.7.exe -Algorithm SHA256
+      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Online-0.6.1.exe -Algorithm SHA256
 
 <span class="c"># 或</span>
-certutil -hashfile C2H6O-Online-0.5.7.exe SHA256
+certutil -hashfile C2H6O-Online-0.6.1.exe SHA256
 
-<span class="c"># 离线全量包同理，把文件名换成 C2H6O-Setup-0.5.7.exe</span></pre>
+<span class="c"># 离线全量包同理，把文件名换成 C2H6O-Setup-0.6.1.exe</span></pre>
       <p style="color:var(--dim);font-size:12.5px;margin-top:10px">签名尚未接入公有 CA，安装时 Windows 可能提示"未知发布者"。</p>
     </div>
   </div>
@@ -110,7 +111,18 @@ certutil -hashfile C2H6O-Online-0.5.7.exe SHA256
   <p style="color:var(--muted);max-width:720px;margin-top:12px">卸载器会停止服务、删除程序目录；隔离区文件与日志默认保留在 <code class="inline">C:\C2H6O\data</code>，需要手动清理。服务删除后如果报"标记为删除"，重启一次再装即可。</p>
 </div></section>
 
-<footer><div class="wrap"><div class="foot-note" style="border-top:0"><a href="mailto:c2h6o@v.cd">来信 c2h6o@v.cd</a><span>© 2026 C2H6O Project</span><a href="/docs.html">云查 API →</a></div></div></footer>
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/memorial">12·13 纪念</a><a href="/things">服务状态</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
 <script src="/assets/status.js" defer></script>
 <script src="/assets/captcha.js?v=9"></script>
 <script>
@@ -118,7 +130,7 @@ certutil -hashfile C2H6O-Online-0.5.7.exe SHA256
   var tip = document.getElementById('dl-msg');
   var buttons = [
     { el: document.getElementById('btn-download'), kind: 'online', label: '下载在线安装器' },
-    { el: document.getElementById('btn-download-offline'), kind: 'offline', label: '离线全量包 94 MB' }
+    { el: document.getElementById('btn-download-offline'), kind: 'offline', label: '离线全量包 115 MB' }
   ].filter(function (b) { return b.el; });
   if (!buttons.length) return;
 

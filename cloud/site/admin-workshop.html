@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作审核 · C2H6O Admin</title>
+<meta name="description" content="C2H6O 后台协作审核：试用、校验、通过或驳回站点协作修改。">
+<style>
+  :root{
+    --bg:#f5f7fb;--panel:#fff;--line:#e4e9f2;--line2:#d6dde9;--text:#0f1729;--muted:#56637a;--dim:#8a97ac;
+    --accent:#1f6feb;--accent2:#1758c4;--accent-soft:#e8f0ff;--accent-line:#c3d8ff;
+    --ok:#067647;--ok-bg:#ecfdf3;--ok-line:#abefc6;--warn:#b54708;--warn-bg:#fffaeb;--warn-line:#fedf89;
+    --danger:#d92d20;--danger-bg:#fef3f2;--danger-line:#fecdca;--radius:14px;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 10px 28px rgba(16,24,40,.07);
+  }
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}button,input,textarea,select{font:inherit}
+  .shell{display:grid;grid-template-columns:360px minmax(0,1fr);min-height:100vh}
+  aside{background:#0f1729;color:#c7d2e0;padding:18px 14px;display:flex;flex-direction:column;min-height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;border-bottom:1px solid #1e293b}
+  .brand .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,#2f7cf0,#1758c4);display:grid;place-items:center;font-weight:800;color:#fff}
+  .brand b{display:block;color:#fff;font-size:14px}.brand small{display:block;color:#8a97ac;font-size:10px;letter-spacing:.14em}
+  .side-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 8px 8px}
+  .side-top h2{font-size:11px;color:#8a97ac;letter-spacing:.08em;text-transform:uppercase;margin:0}
+  .side-top a{font-size:10.5px;color:#93c5fd}
+  .filters{display:flex;gap:4px;flex-wrap:wrap;padding:0 6px 10px}
+  .filters button{border:1px solid #243247;background:#141f31;color:#9fb0c7;border-radius:7px;padding:4px 8px;font-size:10.5px;cursor:pointer}
+  .filters button.on{background:#1e293b;color:#fff;border-color:#334155}
+  .list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:0 4px 10px}
+  .item{border:1px solid transparent;background:transparent;border-radius:9px;padding:9px 10px;cursor:pointer;text-align:left;color:#c7d2e0;width:100%}
+  .item:hover{background:#162236}.item.on{background:#1e293b;border-color:#334155}
+  .item .no{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#93c5fd}
+  .item .file{font-size:12px;color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .sub{display:flex;gap:6px;justify-content:space-between;font-size:10px;color:#8a97ac;margin-top:3px}
+  .who{padding:10px 8px 0;border-top:1px solid #1e293b;font-size:11px;color:#8a97ac;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .who b{color:#fff;font-size:11.5px}
+
+  main{padding:22px 26px 60px;min-width:0}
+  .top{display:flex;justify-content:space-between;gap:14px;align-items:end;flex-wrap:wrap;margin-bottom:16px}
+  .top h1{font-size:24px;margin:0;letter-spacing:-.02em}.top p{color:var(--muted);font-size:12px;margin:5px 0 0}
+  .top-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-size:12px;font-weight:650;cursor:pointer;background:#fff;color:var(--text)}
+  .btn.primary{background:var(--accent);color:#fff}.btn.primary:hover{background:var(--accent2)}
+  .btn.ghost{border-color:var(--line2)}.btn.ghost:hover{border-color:var(--accent-line);color:var(--accent)}
+  .btn.ok{background:var(--ok);color:#fff}.btn.warn{background:var(--warn);color:#fff}.btn.danger{background:var(--danger);color:#fff}
+  .btn[disabled]{opacity:.45;cursor:not-allowed}
+  .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 1px 2px rgba(16,24,40,.03);overflow:hidden}
+  .empty{padding:50px 30px;text-align:center;color:var(--muted)}
+  .empty h3{font-size:17px;margin-bottom:6px}.empty p{font-size:12.5px;max-width:420px;margin:0 auto}
+  .detail-head{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:start}
+  .detail-head h2{font-size:19px;margin:0}.detail-head .meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:7px;font-size:11.5px;color:var(--muted)}
+  .badge{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);background:#fff;white-space:nowrap}
+  .badge.submitted{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  .badge.validated,.badge.approved{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
+  .badge.needs_fix,.badge.rejected{color:var(--danger);border-color:var(--danger-line);background:var(--danger-bg)}
+  .badge.deployed{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+  .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 14px;background:#fbfcff}
+  .tabs button{border:0;background:transparent;padding:10px 12px;font-size:12px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:650}
+  .tab-pane{display:none;padding:16px 18px}.tab-pane.on{display:block}
+  .code{white-space:pre-wrap;word-break:break-word;font:11.5px/1.65 ui-monospace,Consolas,"Liberation Mono",monospace;background:#0f1729;color:#d7e3f4;border-radius:10px;padding:14px;max-height:520px;overflow:auto;margin:0}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two h4{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:0 0 7px}
+  .preview{width:100%;height:520px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .checks{display:flex;flex-direction:column;gap:6px}.check{display:flex;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:12px;background:#fff}
+  .check.ok{border-color:var(--ok-line);background:var(--ok-bg)}.check.bad{border-color:var(--danger-line);background:var(--danger-bg)}
+  .check .i{font-weight:750;color:var(--ok)}.check.bad .i{color:var(--danger)}.check .n{font-weight:650}.check .d{display:block;color:var(--muted);font-size:11px}
+  .review-box{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fafbff}
+  .review-box h4{font-size:12px;margin:0 0 8px}.review-box textarea{width:100%;min-height:70px;border:1px solid var(--line2);border-radius:8px;padding:9px 10px;font-size:12px;resize:vertical;outline:0}
+  .review-box textarea:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+  .review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .revisions{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted)}
+  .rev-row{display:flex;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+  .contrib{margin-top:20px}.contrib h3{font-size:16px;margin:0 0 4px}.contrib p{color:var(--muted);font-size:12px;margin:0 0 12px}
+  .contrib-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:760px}
+  .contrib-form input,.contrib-form textarea{width:100%;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:12px;outline:0;background:#fff}
+  .contrib-form textarea{grid-column:1/-1;min-height:58px;resize:vertical}
+  .contrib-form .full{grid-column:1/-1}
+  .contrib-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .contrib-list span{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;background:#fff;color:var(--muted)}
+  .notif-panel{position:fixed;top:70px;right:22px;width:min(390px,92vw);max-height:70vh;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);z-index:50;display:none;overflow:auto}
+  .notif-panel.open{display:block}.notif-panel .h{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:650;font-size:12px}
+  .notif-item{padding:10px 14px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}.notif-item b{display:block;color:var(--text);font-size:12px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:#0f1729;color:#fff;border-radius:9px;padding:9px 14px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:80}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .gate{max-width:440px;margin:14vh auto;padding:0 20px;text-align:center}.gate h1{font-size:24px;margin-bottom:8px}.gate p{color:var(--muted);font-size:13px;margin-bottom:16px}
+  @media(max-width:980px){.shell{grid-template-columns:1fr}aside{min-height:auto}.list{max-height:260px}.two{grid-template-columns:1fr}.contrib-form{grid-template-columns:1fr}}
+  @media(max-width:620px){main{padding:16px 12px 40px}.detail-head{padding:13px}.tab-pane{padding:12px}.tabs{padding:0 8px}.top h1{font-size:20px}}
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate" style="display:none">
+  <h1>需要管理员登录</h1>
+  <p>协作审核只对已登录的管理员开放；发布操作仅限超级管理员。</p>
+  <a class="btn primary" href="/admin">去登录后台</a>
+</div>
+
+<div class="shell" id="app" style="display:none">
+  <aside>
+    <div class="brand"><div class="mark">C</div><div><b>C2H6O</b><small>ADMIN · WORKSHOP</small></div></div>
+    <div class="side-top"><h2>协作修改</h2><a href="/admin">返回后台 ↗</a></div>
+    <div class="filters" id="filters">
+      <button data-status="" class="on">全部</button><button data-status="submitted">待复核</button>
+      <button data-status="validated">已校验</button><button data-status="needs_fix">需修改</button>
+      <button data-status="deployed">已发布</button>
+    </div>
+    <div class="list" id="list"><div style="padding:12px;color:#8a97ac;font-size:11px">加载中…</div></div>
+    <div class="who"><span id="who-name">—</span><button class="btn ghost" id="btn-notif" style="padding:4px 8px;font-size:10.5px">通知</button></div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div><h1>协作审核</h1><p>先试用预览，再决定是否发布。只有超级管理员能写生产站点。</p></div>
+      <div class="top-actions">
+        <a class="btn ghost" href="/admin#security">安全扫描</a>
+        <a class="btn ghost" href="/workshop" target="_blank" rel="noopener">打开协作区 ↗</a>
+      </div>
+    </div>
+
+    <div class="card" id="detail">
+      <div class="empty"><h3>选一条修改</h3><p>左侧列表会显示所有人提交的站点修改、自动校验结果与当前状态。</p></div>
+    </div>
+
+    <section class="contrib">
+      <div class="card" style="padding:18px">
+        <h3>鸣谢名单</h3>
+        <p>手工加入的人会出现在 <a href="/thanks" target="_blank" style="color:var(--accent)">/thanks</a>；通过复核的协作修改者会自动进入名单。</p>
+        <div class="contrib-form">
+          <input id="c-name" placeholder="名字 / 昵称" maxlength="40">
+          <input id="c-role" placeholder="角色，例如 测试 / 前端 / 安全" maxlength="40">
+          <input id="c-link" class="full" placeholder="站内链接或 mailto:（可空）" maxlength="200">
+          <textarea id="c-note" placeholder="一句鸣谢说明" maxlength="300"></textarea>
+          <div class="full"><button class="btn primary" id="btn-add-contrib" type="button">加入鸣谢名单</button></div>
+        </div>
+        <div class="contrib-list" id="contrib-list"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="notif-panel" id="notif-panel">
+  <div class="h"><span>管理员通知</span><button class="btn ghost" id="btn-read" style="padding:4px 8px;font-size:10.5px">全部已读</button></div>
+  <div id="notif-list"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var state = { me:null, list:[], current:null, status:'', tab:'preview' };
+  var $ = function(id){return document.getElementById(id);};
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function toast(msg,bad){var e=$('toast');e.textContent=msg;e.style.background=bad?'#b42318':'#0f1729';e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('show');},2400);}
+  function api(path,opts){
+    opts=opts||{};opts.credentials='same-origin';opts.headers=opts.headers||{};opts.headers.accept='application/json';
+    if(opts.body)opts.headers['content-type']='application/json';
+    return fetch(path,opts).then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok){var e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}return j;});});
+  }
+  function badge(s){return '<span class="badge '+esc(s)+'">'+esc(statusLabel(s))+'</span>';}
+  function statusLabel(s){return {draft:'草稿',validating:'沙箱校验中',validated:'自动校验通过',needs_fix:'需要修改',submitted:'等待复核',approved:'已通过，待发布',rejected:'未通过',deployed:'已发布'}[s]||s||'—';}
+  function fmt(v){if(!v)return '—';try{return new Date(v).toLocaleString('zh-CN',{hour12:false});}catch(e){return String(v);}}
+
+  function loadMe(){
+    api('/admin/api/me').then(function(j){
+      state.me=j;$('app').style.display='';$('gate').style.display='none';
+      $('who-name').textContent=(j.username||j.email)+' · '+(j.role==='super'?'超级管理员':'管理员');
+      loadList();loadContrib();loadNotifs();
+    }).catch(function(){$('gate').style.display='';$('app').style.display='none';});
+  }
+
+  function loadList(status){
+    state.status=status||'';
+    api('/admin/api/workshop'+(state.status?('?status='+encodeURIComponent(state.status)):'')).then(function(j){
+      state.list=j.items||[];
+      $('list').innerHTML=state.list.length?state.list.map(function(x){
+        return '<button type="button" class="item '+(state.current&&state.current.id===x.id?'on':'')+'" data-id="'+esc(x.id)+'">'+
+          '<div class="no">'+esc(x.changeNo)+(x.unread?' · 未读':'')+'</div>'+
+          '<div class="file">'+esc(x.filePath)+'</div>'+
+          '<div class="sub"><span>'+esc(x.author||'匿名')+'</span><span>'+esc(statusLabel(x.status))+'</span></div></button>';
+      }).join(''):'<div style="padding:12px;color:#8a97ac;font-size:11px">没有符合条件的修改。</div>';
+      $('list').querySelectorAll('.item').forEach(function(b){b.addEventListener('click',function(){loadDetail(b.dataset.id);});});
+    }).catch(function(e){toast(e.message||'列表读取失败',true);});
+  }
+
+  function loadDetail(id){
+    api('/admin/api/workshop/'+encodeURIComponent(id)).then(function(j){
+      state.current=j;
+      if(!j.validation && j.status==='validated') { /* worker 可能刚写完 */ }
+      renderDetail();
+      loadList(state.status);
+    }).catch(function(e){toast(e.message||'详情读取失败',true);});
+  }
+
+  function renderDetail(){
+    var c=state.current;
+    if(!c){$('detail').innerHTML='<div class="empty"><h3>选一条修改</h3><p>左侧列表会显示所有人提交的站点修改。</p></div>';return;}
+    var v=null;try{v=c.validation?JSON.parse(c.validation):null;}catch(e){}
+    var checks=(v&&v.checks)||[];
+    var canReview=state.me&&state.me.role==='super'&&c.status==='submitted';
+    var tabs=[['preview','预览'],['diff','源码对照'],['checks','校验结果'],['history','修订历史']];
+    $('detail').innerHTML=
+      '<div class="detail-head"><div><h2>'+esc(c.changeNo)+' · '+esc(c.filePath)+'</h2>'+
+      '<div class="meta"><span>'+esc(c.author||'匿名')+' · '+esc(c.authorKind)+'</span><span>修订 r'+esc(c.revision)+'</span>'+
+      '<span>提交 '+esc(fmt(c.submittedAt))+'</span>'+(c.authorEmail?'<span>'+esc(c.authorEmail)+'</span>':'')+'</div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+badge(c.status)+'</div></div>'+
+      '<div class="tabs">'+tabs.map(function(t){return '<button type="button" data-tab="'+t[0]+'" class="'+(state.tab===t[0]?'on':'')+'">'+t[1]+'</button>';}).join('')+'</div>'+
+      '<div class="tab-pane '+(state.tab==='preview'?'on':'')+'" id="tab-preview"><iframe class="preview" id="preview-frame" sandbox="" title="预览"></iframe>'+
+      '<p style="color:var(--dim);font-size:11px;margin:8px 0 0">预览在无脚本沙箱中运行；提交的 JavaScript 不会执行。相对资源以站点根解析。</p></div>'+
+      '<div class="tab-pane '+(state.tab==='diff'?'on':'')+'" id="tab-diff"><div class="two"><div><h4>当前生产文件</h4><pre class="code">'+esc(c.original||'')+'</pre></div><div><h4>提交内容</h4><pre class="code">'+esc(c.content||'')+'</pre></div></div></div>'+
+      '<div class="tab-pane '+(state.tab==='checks'?'on':'')+'" id="tab-checks">'+
+        (checks.length?'<div class="checks">'+checks.map(function(x){return '<div class="check '+(x.ok?'ok':'bad')+'"><span class="i">'+(x.ok?'✓':'✕')+'</span><span><span class="n">'+esc(x.name)+'</span><span class="d">'+esc(x.detail||'')+'</span></span></div>';}).join('')+'</div>':'<div class="empty" style="padding:24px"><p>还没有校验结果。保存后会进入沙箱队列。</p></div>')+
+        (v&&v.engine?'<p style="color:var(--dim);font-size:11px;margin-top:10px">引擎 '+esc(v.engine)+' · '+esc(v.durationMs||'—')+' ms · '+esc(fmt(v.checkedAt))+'</p>':'')+
+      '</div>'+
+      '<div class="tab-pane '+(state.tab==='history'?'on':'')+'" id="tab-history"><div class="revisions">'+
+        (c.revisions||[]).map(function(r){return '<div class="rev-row"><span>r'+esc(r.revision)+' · '+esc(r.validationStatus)+'</span><span class="mono" style="font-size:10px">'+esc(String(r.sha256||'').slice(0,16))+'…</span><span>'+esc(fmt(r.createdAt))+'</span></div>';}).join('')+
+      '</div></div>'+
+      '<div style="padding:0 18px 18px"><div class="review-box"><h4>复核意见</h4><textarea id="review-note" placeholder="写给作者看：哪里还需要改，或为什么通过。">'+esc(c.reviewNote||'')+'</textarea>'+
+      '<div class="review-actions">'+
+        '<button class="btn ok" id="btn-approve-deploy" '+(canReview?'':'disabled')+'>通过并发布</button>'+
+        '<button class="btn ghost" id="btn-approve" '+(canReview?'':'disabled')+'>通过，暂不发布</button>'+
+        '<button class="btn warn" id="btn-fix" '+(canReview?'':'disabled')+'>要求修改</button>'+
+        '<button class="btn danger" id="btn-reject" '+(canReview?'':'disabled')+'>拒绝</button>'+
+      '</div>'+(state.me&&state.me.role!=='super'?'<p style="color:var(--dim);font-size:11px;margin:8px 0 0">当前账号不是超级管理员，只能查看。</p>':'')+
+      '</div></div>';
+
+    $('detail').querySelectorAll('.tabs button').forEach(function(b){b.addEventListener('click',function(){state.tab=b.dataset.tab;renderDetail();});});
+    var frame=$('preview-frame');
+    if(frame) frame.srcdoc=previewDoc(c.content||'');
+    $('btn-approve-deploy').addEventListener('click',function(){review('approve',true);});
+    $('btn-approve').addEventListener('click',function(){review('approve',false);});
+    $('btn-fix').addEventListener('click',function(){review('request_changes',false);});
+    $('btn-reject').addEventListener('click',function(){review('reject',false);});
+  }
+
+  function previewDoc(content){
+    if(/<head[^>]*>/i.test(content)) return content.replace(/<head([^>]*)>/i,'<head$1><base href="/">');
+    return '<base href="/">'+content;
+  }
+
+  function review(action,deploy){
+    if(!state.current)return;
+    var note=$('review-note')?$('review-note').value.trim():'';
+    if((action==='request_changes'||action==='reject')&&!note){toast('请先写复核意见，再要求修改或拒绝',true);return;}
+    var label=action==='approve'?(deploy?'通过并发布':'通过但暂不发布'):action==='reject'?'拒绝':'要求修改';
+    if(!confirm('确认“'+label+'” '+state.current.changeNo+'？'))return;
+    api('/admin/api/workshop/'+state.current.id+'/review',{method:'POST',body:JSON.stringify({action:action,deploy:deploy,note:note})})
+      .then(function(j){toast('已处理：'+statusLabel(j.status));loadDetail(state.current.id);loadList(state.status);})
+      .catch(function(e){toast(e.message||'复核失败',true);});
+  }
+
+  function loadNotifs(){
+    api('/admin/api/workshop/notifications').then(function(j){
+      var items=j.items||[];
+      $('notif-list').innerHTML=items.length?items.map(function(n){return '<div class="notif-item"><b>'+esc(n.title)+'</b>'+esc(n.body)+'<div style="color:var(--dim);font-size:10px;margin-top:3px">'+esc(n.changeNo)+' · '+esc(fmt(n.createdAt))+'</div></div>';}).join(''):'<div class="notif-item">还没有通知。</div>';
+    }).catch(function(){});
+  }
+  function loadContrib(){
+    api('/thanks/api/list').then(function(j){
+      var names=(j.manual||[]).map(function(x){return x.name;}).concat((j.authors||[]).map(function(x){return x.name;}));
+      $('contrib-list').innerHTML=names.length?names.map(function(n){return '<span>'+esc(n)+'</span>';}).join(''):'<span style="border:0;padding-left:0;color:var(--dim)">还没有公开名单</span>';
+    }).catch(function(){});
+  }
+
+  $('filters').querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click',function(){
+      $('filters').querySelectorAll('button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');loadList(b.dataset.status);
+    });
+  });
+  $('btn-notif').addEventListener('click',function(){$('notif-panel').classList.toggle('open');loadNotifs();});
+  $('btn-read').addEventListener('click',function(){api('/admin/api/workshop/notifications/read',{method:'POST'}).then(function(){loadNotifs();}).catch(function(){});});
+  document.addEventListener('click',function(e){var p=$('notif-panel');if(p.classList.contains('open')&&!p.contains(e.target)&&!e.target.closest('#btn-notif'))p.classList.remove('open');});
+  $('btn-add-contrib').addEventListener('click',function(){
+    var name=$('c-name').value.trim();if(!name){toast('先填名字',true);return;}
+    api('/admin/api/workshop/contributors',{method:'POST',body:JSON.stringify({
+      name:name,role:$('c-role').value.trim(),note:$('c-note').value.trim(),link:$('c-link').value.trim()
+    })}).then(function(){toast('已加入鸣谢名单');$('c-name').value='';$('c-role').value='';$('c-note').value='';$('c-link').value='';loadContrib();})
+      .catch(function(e){toast(e.message||'添加失败',true);});
+  });
+
+  loadMe();
+})();
+</script>
+</body></html>

@@ -190,9 +190,12 @@ public sealed class SecurityScanService
         Enqueue(baseUri, 0);
         foreach (var page in new[]
                  {
-                     "index.html", "features.html", "download.html", "changelog.html",
-                     "docs.html", "open.html", "console.html", "admin.html",
-                     "banned.html", "blocked.html",
+                     // 站点对外是无后缀 URL（见 cloud/deploy/ops/nginx-proxy.conf），
+                     // 这里按真实对外地址入队；带 .html 的旧地址由 nginx 301 到这些路径。
+                     "features", "download", "changelog",
+                     "docs", "open", "console", "admin",
+                     "thanks", "things", "workshop", "admin-workshop",
+                     "memorial", "banned", "blocked",
                  })
         {
             Enqueue(new Uri(baseUri, page), 0);

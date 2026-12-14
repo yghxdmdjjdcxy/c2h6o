@@ -1,0 +1,33 @@
+# 活动页：跨年、春节这类临时页面
+
+站点对外已经是无后缀 URL（`/download`、`/docs`），所以换活动页只是换一个文件，**不用改全站、不用重做页面、不用 reload nginx**。
+
+## 目录约定
+
+```
+events/
+  active.html      正在生效的活动页；存在就接管首页 /
+  newyear.html     跨年示例
+  _template.html   新活动页从这份复制
+```
+
+## 三个动作
+
+1. **写**：`cp events/_template.html events/spring.html`，改标题和正文。
+   站内链接写 `/download`、`/docs` 这种，不要写 `.html`。
+2. **预览**：`https://c2h6o-antivirus.ccwu.cc/event/spring`，只影响这个地址，首页不变。
+3. **上线 / 下线**：
+
+```bash
+./scripts/set-event.sh spring     # 复制成 active.html，首页立即变成活动页
+./scripts/set-event.sh --off      # 删掉 active.html，首页立即恢复默认
+```
+
+脚本默认改 `cloud/site/events/`。加 `--deploy root@<vps>` 会同时推到服务器上的 `/srv/c2h6o-site/events/`。
+
+## 规则
+
+- `/event` 永远指向当前活动页；没有活动页时 302 回首页。
+- 首页 `try_files /events/active.html /index.html`：文件在就用活动页，不在就用 `index.html`，不会 404。
+- 活动页里的相对链接要指回正式页（`/features` 等），否则用户进来出不去。
+- `events/` 不参与协作编辑器白名单，改活动页仍然走仓库提交。
