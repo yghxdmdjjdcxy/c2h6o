@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>中秋 · 一封邮件的标注版 · 2027.09.15 · C2H6O</title>
-<meta name="description" content="以一封中秋礼品卡钓鱼邮件为例，逐处标注破绽：发件域、主题、正文、附件、链接。">
+<title>中秋 · 一条规则的标注版 · 2027.09.15 · C2H6O</title>
+<meta name="description" content="以一条进程镂空规则为例，标注五处决定它可靠不可靠的地方：描述、字符串、字节片段、条件组合、体积上限。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--ma-bg:#faf7f1;--ma-ink:#1a1712;--ma-2:#5d574c;--ma-3:#8f8879;--ma-line:#e6dfd1;
-  --ma-gold:#8a6a2f;--ma-red:#b4432c;--ma-card:#fffdf9}
+  --ma-gold:#8a6a2f;--ma-red:#b4432c;--ma-card:#fffdf9;
+  --ma-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
 body{background:var(--ma-bg)}
 .ma{max-width:1080px;margin:0 auto;padding:0 32px}
 .ma-hero{padding:70px 0 8px;position:relative}
@@ -16,30 +17,32 @@ body{background:var(--ma-bg)}
   background:radial-gradient(circle,rgba(196,164,104,.20),rgba(196,164,104,0) 68%);z-index:-1}
 .ma-k{font-size:11.5px;letter-spacing:.18em;color:var(--ma-gold);font-weight:650}
 .ma-hero h1{font-size:clamp(30px,4.4vw,46px);line-height:1.2;letter-spacing:-.015em;margin:16px 0 14px;color:var(--ma-ink)}
-.ma-hero p{max-width:600px;color:var(--ma-2);font-size:15px;line-height:1.9}
+.ma-hero p{max-width:640px;color:var(--ma-2);font-size:15px;line-height:1.9}
 .ma-body{display:grid;grid-template-columns:1fr 392px;gap:34px;margin:44px 0 0;align-items:start}
 .mail{border:1px solid var(--ma-line);border-radius:14px;background:var(--ma-card);overflow:hidden;
   box-shadow:0 22px 44px -38px rgba(90,72,40,.55)}
 .mail-top{padding:18px 22px;border-bottom:1px solid var(--ma-line);background:#fff}
 .mail-top .row{display:flex;gap:10px;font-size:12.5px;color:var(--ma-2);line-height:1.9}
-.mail-top .row span:first-child{width:52px;color:var(--ma-3);flex:0 0 52px}
-.mail-top .row b{color:var(--ma-ink);font-weight:600}
-.mail-sub{padding:18px 22px 4px;font-size:19px;color:var(--ma-ink);letter-spacing:.01em;line-height:1.5}
-.mail-body{padding:10px 22px 24px;font-size:13.5px;line-height:2.05;color:#3f3a31}
-.mail-body p{margin:0 0 14px}
-.att{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--ma-line);border-radius:8px;
-  padding:8px 13px;background:#f6f2e9;font-size:12.5px;color:var(--ma-2)}
-.att i{width:22px;height:15px;border:1.5px solid var(--ma-3);border-radius:2px;display:block}
-.mk{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
-  background:var(--ma-red);color:#fff;font-size:11px;font-weight:700;vertical-align:2px;margin:0 3px;
-  font-family:var(--mono,monospace)}
+.mail-top .row span:first-child{width:62px;color:var(--ma-3);flex:0 0 62px}
+.mail-top .row b{color:var(--ma-ink);font-weight:600;font-family:var(--ma-mono);font-size:12px}
+.mail-sub{padding:16px 22px 12px;font-size:17px;color:var(--ma-ink);letter-spacing:.01em;line-height:1.5;
+  font-family:var(--ma-mono);border-bottom:1px solid var(--ma-line)}
+.code{margin:0;padding:16px 22px 22px;font-family:var(--ma-mono);font-size:12.4px;line-height:1.95;
+  color:#3f3a31;white-space:pre;overflow-x:auto}
+.code .k{color:#8a5a1f}
+.code .s{color:#2f6b4f}
+.code .h{color:#8f8879}
+.code .c{color:#9a9184}
+.mk{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;
+  background:var(--ma-red);color:#fff;font-size:10.5px;font-weight:700;vertical-align:1px;margin-left:6px;
+  font-family:var(--ma-mono)}
 .notes{border-top:2px solid var(--ma-ink);padding-top:18px}
 .notes h2{font-size:12px;letter-spacing:.16em;color:var(--ma-3);margin:0 0 14px;font-weight:650}
 .notes ol{list-style:none;margin:0;padding:0;counter-reset:nn}
 .notes li{counter-increment:nn;position:relative;padding:0 0 15px 26px;font-size:13px;line-height:1.85;color:var(--ma-2)}
 .notes li:before{content:counter(nn);position:absolute;left:0;top:2px;width:17px;height:17px;border-radius:50%;
   background:#f0e7d5;color:var(--ma-gold);font-size:10.5px;font-weight:700;display:flex;align-items:center;
-  justify-content:center;font-family:var(--mono,monospace)}
+  justify-content:center;font-family:var(--ma-mono)}
 .notes li b{display:block;color:var(--ma-ink);font-size:13.5px;margin-bottom:2px;font-weight:650}
 .verdict{margin-top:18px;padding:14px 16px;border-radius:10px;background:#fdf5f2;border:1px solid #f0d9d1;
   font-size:12.8px;line-height:1.85;color:#7c3a28}
@@ -73,52 +76,58 @@ body{background:var(--ma-bg)}
 <div class="ma">
   <div class="ma-hero">
     <div class="ma-k">2027.09.15 · 八月十五 · 中秋</div>
-    <h1>这封邮件写得很客气，<br>五处全是破绽。</h1>
-    <p>把中秋礼品卡做成一封钓鱼邮件，是这几年最稳定的模板之一。下面这封是常见版本的还原，标注了五处可以一眼看穿的地方。</p>
+    <h1>一条规则靠不靠得住，<br>看五处就知道。</h1>
+    <p>规则写得越宽，命中越多，误报也越多。下面是一条在用的进程镂空规则，五处标注是它敢上线的理由——每一处都能解释自己为什么这么写。</p>
   </div>
 
   <div class="ma-body">
     <div class="mail">
       <div class="mail-top">
-        <div class="row"><span>发件人</span><span><b>行政部 · 节日福利</b> &lt;welfare@c2h6o-hr-notice.com<span class="mk">1</span></span></div>
-        <div class="row"><span>收件人</span><span>undisclosed-recipients</span></div>
-        <div class="row"><span>时间</span><span>2027-09-14 21:47</span></div>
+        <div class="row"><span>规则</span><span><b>proc_hollowing_inject</b></span></div>
+        <div class="row"><span>命名空间</span><span><b>engine/behavior/pe</b></span></div>
+        <div class="row"><span>依据</span><span>沙箱观察到的行为组合，不是单个样本</span></div>
       </div>
-      <div class="mail-sub">【节日福利】中秋礼品卡已发放，请于今日内领取<span class="mk">2</span></div>
-      <div class="mail-body">
-        <p>各位同事：</p>
-        <p>中秋将至，公司为每位员工准备了一张 500 元礼品卡，请点击下方链接完成领取。系统将在今晚 24:00 关闭登记入口，逾期不再补发。<span class="mk">3</span></p>
-        <p>领取入口：<b>hxxps://c2h6o-hr-notice.com/gift/card?id=***</b><span class="mk">4</span></p>
-        <p>如无法打开，可下载附件中的「中秋福利说明.docx」查看步骤。<span class="mk">5</span></p>
-        <p><span class="att"><i></i>中秋福利说明.docx.exe · 1.2 MB</span></p>
-        <p style="color:#8f8879;font-size:12px;margin-top:18px">本邮件由系统自动发送，请勿回复。</p>
-      </div>
+      <div class="mail-sub">rule proc_hollowing_inject</div>
+      <pre class="code"><span class="k">meta:</span>
+  author = <span class="s">"c2h6o/engine"</span>
+  desc   = <span class="s">"进程镂空后向远端进程写壳代码"</span><span class="mk">1</span>
+  level  = <span class="s">"malicious"</span>
+
+<span class="k">strings:</span>
+  $a = <span class="s">"NtUnmapViewOfSection"</span><span class="mk">2</span>
+  $b = <span class="s">"VirtualAllocEx"</span>
+  $c = <span class="h">{ 4D 5A ?? ?? 50 45 00 00 }</span><span class="mk">3</span>
+
+<span class="k">condition:</span>
+  uint16(0) == 0x5A4D and
+  2 of ($a, $b) and $c and<span class="mk">4</span>
+  filesize &lt; 5MB<span class="mk">5</span></pre>
     </div>
 
     <div class="notes">
       <h2>五处标注</h2>
       <ol>
-        <li><b>发件域不是公司域</b><span>「c2h6o-hr-notice.com」把公司名、部门名、notice 拼在一起，看起来最像真的——因为好域名不需要三段。</span></li>
-        <li><b>主题里带倒计时</b><span>「今日内领取」不给你核对的时间。真正的行政通知会留出至少一个工作日的窗口。</span></li>
-        <li><b>正文不认人</b><span>收件人是群发隐藏，正文只有「各位同事」。福利一定对应到工号或姓名。</span></li>
-        <li><b>链接的写法</b><span>这一行是把 https 写成 hxxps 后的样子——真实邮件里它就是正常的 https，看字面看不出问题。能看出来的是域名：和发件域一字不差，说明发信服务器和落地页是同一批人搭的。查询串里的 id 是给你编的号，用来统计谁点了。</span></li>
-        <li><b>双击扩展名</b><span>文件名是「说明.docx.exe」。开了「隐藏已知文件类型扩展名」的机器上，它只会显示成「中秋福利说明.docx」。</span></li>
+        <li><b>desc 写的是行为，不是文件名</b><span>描述里出现具体样本名的规则，半年后没人看得懂它到底在防什么。写行为，换一批样本也还成立。</span></li>
+        <li><b>字符串选的是 API 名</b><span>API 名跨编译器版本稳定；选报错文本、界面文案这类字符串，程序一更新就全失效。</span></li>
+        <li><b>字节片段只取头部特征</b><span>MZ 头加 PE 标记，两个通配卡住时间戳。整段匹配看起来更精确，实际上换个编译器就打不中了。</span></li>
+        <li><b>条件只描述一种行为组合</b><span>「两个 API 加一个头部特征」。想覆盖更多写入第二条规则，不要在这条里加 or——加了以后没人说得清它到底在判什么。</span></li>
+        <li><b>先卡体积，再谈特征</b><span>不加体积上限，扫描成本会随大文件线性上涨。排除法比优化匹配算法便宜得多。</span></li>
       </ol>
-      <div class="verdict"><b>结论：</b>一封同时具备「假域名 + 倒计时 + 群发 + 双扩展名」的邮件，不需要再分析内容，直接判定为恶意投递。</div>
+      <div class="verdict"><b>结论：</b>一条规则的质量不在命中率，在它误报的时候，你能说出几个理由。这五处就是五个可解释点。</div>
     </div>
   </div>
 
   <section class="ma-sec">
-    <h2>所以判定的顺序是</h2>
+    <h2>所以写一条规则的顺序是</h2>
     <div class="gate">
-      <div><b>先看发件域</b><span>和你已知的公司域逐字符比。多一个连字符、少一个字母、换成 .net，都是结论。</span></div>
-      <div><b>再看要不要你动手</b><span>要点链接、要开附件、要装东西——三件事任何一件都够停一下。</span></div>
-      <div><b>最后才看内容</b><span>写得像不像反而是最不可靠的一条。上面这封，语气比真通知还周全。</span></div>
+      <div><b>先想清楚行为</b><span>要抓的是「镂空后写入」，还是「镂空」本身？边界定不下来，条件就一定写宽。</span></div>
+      <div><b>再挑稳定的特征</b><span>API 名、导入表组合、头部字节。避开发布时间、版本号、界面文案这类会变的东西。</span></div>
+      <div><b>最后才看命中率</b><span>拿真实数据集跑一遍，看的是「多拦了什么」，不是「多拦了多少」。</span></div>
     </div>
   </section>
 
   <div class="ma-tail">
-    <p style="margin:0;max-width:600px">中秋当天与前后各一天按假期值守：规则包提前封版，云端不降级，误报走加急。节日礼盒、福利、卡券这类关键词的样本，会优先送沙箱。</p>
+    <p style="margin:0;max-width:620px">中秋当天按假期值守：规则包提前封版，云端不降级，误报走加急。节后第一件事是复核假期里新增的那几条规则，把命中多但依据弱的下掉。</p>
     <a class="btn ghost" href="/special">← 全部专题</a>
   </div>
 </div>

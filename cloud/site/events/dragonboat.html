@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>端午 · 一条短信的四步 · 2027.06.09 · C2H6O</title>
-<meta name="description" content="端午前后冒充快递与礼盒的诈骗链路：接触、建信任、转场、收割，以及一条真实短信的四步拆解。">
+<title>端午 · 一个样本的四步 · 2027.06.09 · C2H6O</title>
+<meta name="description" content="判定链路的四步：静态判定、云查、沙箱、结论与命名，以及一个样本从双击到入库的三十七秒。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--db-ink:#151a19;--db-2:#5a6260;--db-3:#8d9694;--db-line:#dfe3e1;--db-red:#b8432f;--db-grid:#eef1ef}
@@ -19,7 +19,7 @@
 .db-hero h1 em{font-style:normal;position:relative;white-space:nowrap}
 .db-hero h1 em:after{content:"";position:absolute;left:0;right:0;bottom:4px;height:10px;
   background:rgba(184,67,47,.16);z-index:-1}
-.db-hero p{max-width:600px;color:var(--db-2);font-size:15.5px;line-height:1.9}
+.db-hero p{max-width:640px;color:var(--db-2);font-size:15.5px;line-height:1.9}
 .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:52px 0 0;border:1px solid var(--db-line);
   background:#fff;border-radius:4px}
 .node{padding:26px 22px 28px;border-right:1px solid var(--db-line);position:relative}
@@ -45,12 +45,13 @@
 .steps .t{font-family:var(--mono,monospace);font-size:11.5px;color:var(--db-3);letter-spacing:.06em}
 .steps b{display:block;font-size:14.5px;color:var(--db-ink);margin:3px 0 6px}
 .steps q{display:block;quotes:none;font-size:13px;line-height:1.85;color:#4b5351;background:#f7f8f7;
-  border-left:2px solid var(--db-line);padding:10px 14px;border-radius:0 6px 6px 0;margin:0 0 7px}
+  border-left:2px solid var(--db-line);padding:10px 14px;border-radius:0 6px 6px 0;margin:0 0 7px;
+  font-family:var(--mono,monospace);font-size:12.5px}
 .steps q.red{background:#fdf6f4;border-left-color:var(--db-red)}
 .steps span{display:block;font-size:12.5px;color:var(--db-2);line-height:1.8}
 .db-tail{margin:56px 0 0;padding:24px 0 74px;border-top:1px solid var(--db-line);display:flex;
   justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center}
-.db-tail p{margin:0;max-width:620px;font-size:13.5px;color:var(--db-2);line-height:1.9}
+.db-tail p{margin:0;max-width:640px;font-size:13.5px;color:var(--db-2);line-height:1.9}
 .db-tail p b{color:var(--db-ink)}
 @media(max-width:820px){
   .db{padding:0 20px}
@@ -76,81 +77,81 @@
 <div class="db">
   <div class="db-hero">
     <div class="db-k"><i></i>2027.06.09 · 五月初五 · 端午</div>
-    <h1>骗局不看日历，<br>但会挑<em>你在等快递</em>的那天。</h1>
-    <p>端午前后礼盒、粽子、生鲜的单量一起上来，「您的快递」成了最好用的开场白。下面这条链路只有四步，每一步都有可以打断的地方。</p>
+    <h1>一个样本进来，四步，<br>然后才<em>有结论</em>。</h1>
+    <p>判定不是一次哈希比对。静态规则先给初判，云端补历史，沙箱补行为，最后才是命名和入库。这四步里任何一步都可以给出「拦」，但「放」必须四步都过。</p>
   </div>
 
   <div class="flow">
     <div class="node">
       <div class="no">STEP 01</div>
-      <h3>接触</h3>
-      <p>一条短信或一个物流状态的推送。信息里带你的姓名、真实单号后四位——这些在泄漏库里都能买到。</p>
+      <h3>静态判定</h3>
+      <p>解析 PE 结构、节区、熵、导入表、字符串与 IOC，再叠加规则命中。全程不联网，几百毫秒内出结果。</p>
     </div>
     <div class="node">
       <div class="no">STEP 02</div>
-      <h3>建信任</h3>
-      <p>「包裹破损，我们双倍赔付」。先给你一个具体的小额补偿，让你觉得对方在让步。</p>
+      <h3>云查</h3>
+      <p>只提交文件指纹，不传本体。2.5 秒超时，结果缓存 10 分钟；命中历史库就直接给结论。</p>
     </div>
     <div class="node">
       <div class="no">STEP 03</div>
-      <h3>转场</h3>
-      <p>把你从短信挪到聊天软件，再让你下一个「理赔专用」App。离开原平台，就是离开所有规则。</p>
+      <h3>沙箱</h3>
+      <p>未命中才进沙箱跑一遍：注入、镂空、下载执行、持久化、加密行为逐条记录，按组合打分。</p>
     </div>
     <div class="node last">
       <div class="no">STEP 04</div>
-      <h3>收割</h3>
-      <p>开通屏幕共享、念验证码、或者干脆让你在假界面里输一遍密码。钱和第 1 步的短信没关系了。</p>
+      <h3>结论与命名</h3>
+      <p>组合分换算成等级，输出结构化报告，按命名规则生成可引用的名字，入库并参与后续云查。</p>
     </div>
   </div>
 
   <div class="case">
     <div class="case-side">
-      <h2>一条短信的全程</h2>
-      <div class="big">37<small>分钟，从短信到转账</small></div>
-      <p>这是把多个已报告案例的共性压缩成的时间线。真实案例里，这段通常发生在 20 到 60 分钟之间——快到当事人事后回想，会觉得「我当时怎么就没停一下」。</p>
+      <h2>一个样本的全程</h2>
+      <div class="big">37<small>秒，从双击到入库</small></div>
+      <p>这是把一次真实上报按环节摊开的时间分布。绝大部分时间花在沙箱里——静态和云查加起来不到三秒，剩下三十多秒都在等行为跑完。</p>
     </div>
     <ol class="steps">
       <li>
-        <div class="t">00:00</div>
-        <b>短信到达</b>
-        <q>【中通快递】您的包裹(CZ…4417)因包装破损已退回，点击 c-express-net.top 申请赔付，24 小时内有效。</q>
-        <span>破绽在域名：真物流公司不会用连字符拼出来的短域名做赔付入口。</span>
+        <div class="t">00.00s</div>
+        <b>双击，静态引擎开始解析</b>
+        <q>pe: sections=6 entropy_max=7.91 imports=NtUnmapViewOfSection, VirtualAllocEx</q>
+        <span>这一步全在本地完成，不发出任何请求——离线也能给出第一层判断。</span>
       </li>
       <li>
-        <div class="t">00:06</div>
-        <b>点进落地页</b>
-        <q class="red">页面顶部有物流公司 logo，要求输入姓名、手机号、订单号后四位。</q>
-        <span>任何页面，只要能对上你已有的信息，就会显得像真的。这三项正好都在泄漏库里。</span>
+        <div class="t">00.31s</div>
+        <b>命中一条行为组合，不是单一特征</b>
+        <q>hit: proc_hollowing + remote_thread_inject (score 0.62)</q>
+        <span>单一特征只记一分，两条组合才升级。只靠一个 API 名就判黑，误报率会立刻失控。</span>
       </li>
       <li>
-        <div class="t">00:14</div>
-        <b>第一次转场</b>
-        <q>「系统繁忙，请添加理赔专员微信，一对一处理」</q>
-        <span class="red">这是整条链路上最该停的一步。赔付不需要加私人好友。</span>
+        <div class="t">00.42s</div>
+        <b>云查指纹，超时按未命中处理</b>
+        <q>cloud: lookup sha256=…  timeout=2.5s  result=miss → sandbox</q>
+        <span>超时不是放行。查不到就往下走一层，而不是当作干净。</span>
       </li>
       <li>
-        <div class="t">00:21</div>
-        <b>第二次转场</b>
-        <q>「为了核验身份，请下载这个理赔 App，和我们的系统对接一下」</q>
-        <span>发过来的安装包只有几百 KB，因为里面没有业务，只有屏幕共享和短信读取。</span>
+        <div class="t">00.09s</div>
+        <b>沙箱第一轮结束</b>
+        <q>sandbox: persistence=run_key  read_browser_data=true  drop=3 files</q>
+        <span>行为逐条记，权重不同：写启动项和读浏览器数据，加起来比单看任何一个都重。</span>
       </li>
       <li class="hit">
-        <div class="t">00:34</div>
-        <b>收割</b>
-        <q class="red">「您把收到的验证码念给我，我这边提交理赔单。」</q>
-        <span>验证码是唯一的边界。念出去的那一刻，账户的处置权就不在你手上了。</span>
+        <div class="t">00.31s</div>
+        <b>组合分越过阻断线</b>
+        <q class="red">verdict: malicious / block / 90  (short-circuit)</q>
+        <span>越过阈值就出结论，不必等沙箱把所有行为跑完——这也是那三十七秒能压下来的原因。</span>
       </li>
       <li class="hit">
-        <div class="t">00:37</div>
-        <b>结束</b>
-        <q>转账 4,980 元。对方头像变灰，那个 App 在 30 秒内自我删除。</q>
-        <span>这类 App 大多带自清理逻辑，删得比你反应快。</span>
+        <div class="t">00.37s</div>
+        <b>命名、入库、回写到端上</b>
+        <q>name: 家族.平台.行为组.序号  stored=true</q>
+        <span>名字一旦落库，后续同一个指纹的云查直接命中，不再进沙箱。这是第二个人比第一个人快的原因。</span>
       </li>
     </ol>
   </div>
 
   <div class="db-tail">
-    <p><b>端午的排班：</b>不放假段，工作日按平日节奏处理样本与工单。这段时间我们会额外盯一类行为——进程读取短信数据库或开启屏幕共享，属于高优先级阻断，不走「先观察」。</p>
+    <p><b>端午的排班：</b>不调休，按平日节奏签发规则。这段时间沙箱队列不清空——样本进来就跑，不攒到节后；结论出得慢的那几条会单独记下来，是下周要调的阈值。</p>
     <a class="btn ghost" href="/special">← 全部专题</a>
   </div>
 </div>
