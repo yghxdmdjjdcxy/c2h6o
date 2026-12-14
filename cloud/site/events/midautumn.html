@@ -3,46 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>中秋 · C2H6O</title>
-<meta name="description" content="中秋期间的防护提醒：企业福利邮件、月饼券回收类诈骗，以及假期值守安排。">
+<title>中秋 · 一封邮件的标注版 · 2027.09.15 · C2H6O</title>
+<meta name="description" content="以一封中秋礼品卡钓鱼邮件为例，逐处标注破绽：发件域、主题、正文、附件、链接。">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/events.css?v=20261214a">
+<style>
+:root{--ma-bg:#faf7f1;--ma-ink:#1a1712;--ma-2:#5d574c;--ma-3:#8f8879;--ma-line:#e6dfd1;
+  --ma-gold:#8a6a2f;--ma-red:#b4432c;--ma-card:#fffdf9}
+body{background:var(--ma-bg)}
+.ma{max-width:1080px;margin:0 auto;padding:0 32px}
+.ma-hero{padding:70px 0 8px;position:relative}
+.ma-hero:after{content:"";position:absolute;right:-60px;top:-40px;width:340px;height:340px;border-radius:50%;
+  background:radial-gradient(circle,rgba(196,164,104,.20),rgba(196,164,104,0) 68%);z-index:-1}
+.ma-k{font-size:11.5px;letter-spacing:.18em;color:var(--ma-gold);font-weight:650}
+.ma-hero h1{font-size:clamp(30px,4.4vw,46px);line-height:1.2;letter-spacing:-.015em;margin:16px 0 14px;color:var(--ma-ink)}
+.ma-hero p{max-width:600px;color:var(--ma-2);font-size:15px;line-height:1.9}
+.ma-body{display:grid;grid-template-columns:1fr 392px;gap:34px;margin:44px 0 0;align-items:start}
+.mail{border:1px solid var(--ma-line);border-radius:14px;background:var(--ma-card);overflow:hidden;
+  box-shadow:0 22px 44px -38px rgba(90,72,40,.55)}
+.mail-top{padding:18px 22px;border-bottom:1px solid var(--ma-line);background:#fff}
+.mail-top .row{display:flex;gap:10px;font-size:12.5px;color:var(--ma-2);line-height:1.9}
+.mail-top .row span:first-child{width:52px;color:var(--ma-3);flex:0 0 52px}
+.mail-top .row b{color:var(--ma-ink);font-weight:600}
+.mail-sub{padding:18px 22px 4px;font-size:19px;color:var(--ma-ink);letter-spacing:.01em;line-height:1.5}
+.mail-body{padding:10px 22px 24px;font-size:13.5px;line-height:2.05;color:#3f3a31}
+.mail-body p{margin:0 0 14px}
+.att{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--ma-line);border-radius:8px;
+  padding:8px 13px;background:#f6f2e9;font-size:12.5px;color:var(--ma-2)}
+.att i{width:22px;height:15px;border:1.5px solid var(--ma-3);border-radius:2px;display:block}
+.mk{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
+  background:var(--ma-red);color:#fff;font-size:11px;font-weight:700;vertical-align:2px;margin:0 3px;
+  font-family:var(--mono,monospace)}
+.notes{border-top:2px solid var(--ma-ink);padding-top:18px}
+.notes h2{font-size:12px;letter-spacing:.16em;color:var(--ma-3);margin:0 0 14px;font-weight:650}
+.notes ol{list-style:none;margin:0;padding:0;counter-reset:nn}
+.notes li{counter-increment:nn;position:relative;padding:0 0 15px 26px;font-size:13px;line-height:1.85;color:var(--ma-2)}
+.notes li:before{content:counter(nn);position:absolute;left:0;top:2px;width:17px;height:17px;border-radius:50%;
+  background:#f0e7d5;color:var(--ma-gold);font-size:10.5px;font-weight:700;display:flex;align-items:center;
+  justify-content:center;font-family:var(--mono,monospace)}
+.notes li b{display:block;color:var(--ma-ink);font-size:13.5px;margin-bottom:2px;font-weight:650}
+.verdict{margin-top:18px;padding:14px 16px;border-radius:10px;background:#fdf5f2;border:1px solid #f0d9d1;
+  font-size:12.8px;line-height:1.85;color:#7c3a28}
+.verdict b{color:var(--ma-red)}
+.ma-sec{margin:56px 0 0}
+.ma-sec h2{font-size:12px;letter-spacing:.16em;color:var(--ma-3);margin:0 0 16px;font-weight:650}
+.gate{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.gate div{border:1px solid var(--ma-line);border-radius:12px;padding:18px 20px;background:var(--ma-card)}
+.gate b{display:block;font-size:14px;color:var(--ma-ink);margin-bottom:6px}
+.gate span{font-size:12.8px;color:var(--ma-2);line-height:1.8}
+.ma-tail{margin:50px 0 0;padding:22px 0 74px;border-top:1px solid var(--ma-line);display:flex;
+  justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--ma-2)}
+@media(max-width:900px){
+  .ma{padding:0 20px}
+  .ma-body{grid-template-columns:1fr;gap:26px}
+  .gate{grid-template-columns:1fr}
+}
+</style>
 </head>
 <body>
-<header class="site-head"><div class="wrap nav">
+<header class="site-head" style="background:transparent;border-bottom:1px solid var(--ma-line)"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
   <nav class="nav-links">
     <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
     <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a>
     <a href="/future">未来</a><a href="/changelog">更新</a>
   </nav>
-  <div class="nav-cta">
-    <a class="btn ghost" href="/docs">接入云查</a>
-    <a class="btn primary" href="/download">下载</a>
-  </div>
+  <div class="nav-cta"><a class="btn ghost" href="/special">全部专题</a></div>
 </div></header>
 
-<section class="fest-hero"><div class="wrap">
-  <div class="eyebrow">2027.09.15 · 中秋</div>
-  <h1>月饼券能转手，<em>木马也能</em>。</h1>
-  <p>企业福利和月饼券回收是中秋前最常见的两个由头。前者靠一封「员工福利」邮件，后者靠一个「高价回收」的页面。</p>
-  <div class="cta">
-    <a class="btn primary" href="/download">下载安装包</a>
-    <a class="btn ghost" href="/special">全部专题 →</a>
+<div class="ma">
+  <div class="ma-hero">
+    <div class="ma-k">2027.09.15 · 八月十五 · 中秋</div>
+    <h1>这封邮件写得很客气，<br>五处全是破绽。</h1>
+    <p>把中秋礼品卡做成一封钓鱼邮件，是这几年最稳定的模板之一。下面这封是常见版本的还原，标注了五处可以一眼看穿的地方。</p>
   </div>
-</div></section>
 
-<section class="pad"><div class="wrap">
-  <div class="fest-grid">
-    <div class="fest-card"><span class="fest-k">福利</span><b>员工福利邮件</b><span>附件叫「员工福利清单.xlsx」，打开提示启用宏；正常的人事通知不会要求你改安全设置。</span></div>
-    <div class="fest-card"><span class="fest-k">券码</span><b>高价回收</b><span>回收平台要你先交保证金，或者扫码「登录领取」；扫码等于把会话交出去。</span></div>
-    <div class="fest-card"><span class="fest-k">内网</span><b>节前集中投递</b><span>放假前是钓鱼邮件的高峰，收到带附件的「假期值班表」先看发件域。</span></div>
-    <div class="fest-card"><span class="fest-k">值守</span><b>假期安排</b><span>接口不降级、规则照常签发、误报工单加急，假期期间样本复核不排队。</span></div>
+  <div class="ma-body">
+    <div class="mail">
+      <div class="mail-top">
+        <div class="row"><span>发件人</span><span><b>行政部 · 节日福利</b> &lt;welfare@c2h6o-hr-notice.com<span class="mk">1</span></span></div>
+        <div class="row"><span>收件人</span><span>undisclosed-recipients</span></div>
+        <div class="row"><span>时间</span><span>2027-09-14 21:47</span></div>
+      </div>
+      <div class="mail-sub">【节日福利】中秋礼品卡已发放，请于今日内领取<span class="mk">2</span></div>
+      <div class="mail-body">
+        <p>各位同事：</p>
+        <p>中秋将至，公司为每位员工准备了一张 500 元礼品卡，请点击下方链接完成领取。系统将在今晚 24:00 关闭登记入口，逾期不再补发。<span class="mk">3</span></p>
+        <p>领取入口：<b>hxxps://c2h6o-hr-notice.com/gift/card?id=***</b><span class="mk">4</span></p>
+        <p>如无法打开，可下载附件中的「中秋福利说明.docx」查看步骤。<span class="mk">5</span></p>
+        <p><span class="att"><i></i>中秋福利说明.docx.exe · 1.2 MB</span></p>
+        <p style="color:#8f8879;font-size:12px;margin-top:18px">本邮件由系统自动发送，请勿回复。</p>
+      </div>
+    </div>
+
+    <div class="notes">
+      <h2>五处标注</h2>
+      <ol>
+        <li><b>发件域不是公司域</b><span>「c2h6o-hr-notice.com」把公司名、部门名、notice 拼在一起，看起来最像真的——因为好域名不需要三段。</span></li>
+        <li><b>主题里带倒计时</b><span>「今日内领取」不给你核对的时间。真正的行政通知会留出至少一个工作日的窗口。</span></li>
+        <li><b>正文不认人</b><span>收件人是群发隐藏，正文只有「各位同事」。福利一定对应到工号或姓名。</span></li>
+        <li><b>链接的写法</b><span>这一行是把 https 写成 hxxps 后的样子——真实邮件里它就是正常的 https，看字面看不出问题。能看出来的是域名：和发件域一字不差，说明发信服务器和落地页是同一批人搭的。查询串里的 id 是给你编的号，用来统计谁点了。</span></li>
+        <li><b>双击扩展名</b><span>文件名是「说明.docx.exe」。开了「隐藏已知文件类型扩展名」的机器上，它只会显示成「中秋福利说明.docx」。</span></li>
+      </ol>
+      <div class="verdict"><b>结论：</b>一封同时具备「假域名 + 倒计时 + 群发 + 双扩展名」的邮件，不需要再分析内容，直接判定为恶意投递。</div>
+    </div>
   </div>
-  <div class="fest-note">内部福利不会让你在一封邮件里登录第三次。</div>
-</div></section>
 
-<footer><div class="wrap">
+  <section class="ma-sec">
+    <h2>所以判定的顺序是</h2>
+    <div class="gate">
+      <div><b>先看发件域</b><span>和你已知的公司域逐字符比。多一个连字符、少一个字母、换成 .net，都是结论。</span></div>
+      <div><b>再看要不要你动手</b><span>要点链接、要开附件、要装东西——三件事任何一件都够停一下。</span></div>
+      <div><b>最后才看内容</b><span>写得像不像反而是最不可靠的一条。上面这封，语气比真通知还周全。</span></div>
+    </div>
+  </section>
+
+  <div class="ma-tail">
+    <p style="margin:0;max-width:600px">中秋当天与前后各一天按假期值守：规则包提前封版，云端不降级，误报走加急。节日礼盒、福利、卡券这类关键词的样本，会优先送沙箱。</p>
+    <a class="btn ghost" href="/special">← 全部专题</a>
+  </div>
+</div>
+
+<footer style="border-top:1px solid var(--ma-line)"><div class="wrap">
   <div class="foot-grid">
     <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
       <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
@@ -52,6 +133,5 @@
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · midautumn</span></div>
 </div></footer>
-
 </body>
 </html>

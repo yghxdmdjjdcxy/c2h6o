@@ -3,10 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>劳动节 · C2H6O</title>
-<meta name="description" content="五一假期的防护提醒：退改签短信、低价票务站、公共网络下的下载风险与值守安排。">
+<title>劳动节 · 出行前检查单 · 2027.05.01 — 05.05 · C2H6O</title>
+<meta name="description" content="假期出行前的七项安全自查，以及退改签类短信的三条对照样本。">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/events.css?v=20261214a">
+<style>
+:root{--lb:#1f4d46;--lb-2:#3d7a6f;--lb-soft:#f1f6f4;--lb-line:#dbe6e2;--lb-sand:#f7f4ec}
+.lb{max-width:980px;margin:0 auto;padding:0 32px}
+.pass{display:grid;grid-template-columns:1fr 132px;margin:64px 0 0;border:1px solid var(--lb-line);
+  border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 18px 40px -32px rgba(31,77,70,.5)}
+.pass-main{padding:38px 40px}
+.pass-stub{position:relative;background:var(--lb-soft);border-left:1px dashed var(--lb-line);
+  display:flex;align-items:center;justify-content:center}
+.pass-stub:before,.pass-stub:after{content:"";position:absolute;left:-11px;width:20px;height:20px;
+  border-radius:50%;background:#fff;border:1px solid var(--lb-line)}
+.pass-stub:before{top:-10px}.pass-stub:after{bottom:-10px}
+.pass-stub span{writing-mode:vertical-rl;font-size:12px;letter-spacing:.32em;color:var(--lb-2)}
+.pass-k{font-size:11.5px;letter-spacing:.18em;color:var(--lb-2);font-weight:650}
+.pass h1{font-size:clamp(28px,4vw,42px);line-height:1.24;letter-spacing:-.01em;margin:14px 0 14px;color:#16211f}
+.pass h1 em{font-style:normal;color:var(--lb)}
+.pass p{margin:0;color:#5c6b67;font-size:14.5px;max-width:560px;line-height:1.85}
+.pass-meta{display:flex;gap:28px;margin-top:24px;padding-top:20px;border-top:1px solid var(--lb-line);
+  font-size:12px;color:#7d8b87;flex-wrap:wrap}
+.pass-meta b{display:block;color:#16211f;font-size:13px;letter-spacing:.02em;margin-top:3px;
+  font-family:var(--mono,monospace)}
+.lb-sec{padding:52px 0 0}
+.lb-sec>h2{font-size:12px;letter-spacing:.16em;color:var(--lb-2);font-weight:650;margin:0 0 8px}
+.lb-sec>p.sub{margin:0 0 20px;color:#6f7d79;font-size:13.5px}
+.list{border:1px solid var(--lb-line);border-radius:16px;overflow:hidden;background:#fff}
+.item{display:flex;gap:14px;padding:17px 20px;border-bottom:1px solid var(--lb-line);cursor:pointer;
+  transition:background .15s}
+.item:last-child{border-bottom:0}
+.item:hover{background:#fafcfb}
+.item input{appearance:none;width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;border-radius:6px;
+  border:1.5px solid #c3d3ce;background:#fff;cursor:pointer;position:relative;transition:.15s}
+.item input:checked{background:var(--lb);border-color:var(--lb)}
+.item input:checked:after{content:"";position:absolute;left:6px;top:2.5px;width:5px;height:10px;
+  border:solid #fff;border-width:0 2px 2px 0;transform:rotate(43deg)}
+.item .txt b{display:block;font-size:14.5px;color:#16211f;margin-bottom:3px;font-weight:650}
+.item .txt span{display:block;font-size:12.8px;color:#6f7d79;line-height:1.75}
+.item input:checked ~ .txt b{color:#8fa39d;text-decoration:line-through}
+.prog{display:flex;align-items:center;gap:14px;margin:16px 0 0;font-size:12px;color:#7d8b87}
+.prog .bar{flex:1;height:4px;border-radius:4px;background:var(--lb-line);overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:var(--lb-2);transition:width .25s}
+.prog b{font-family:var(--mono,monospace);color:var(--lb);font-size:13px}
+.sms{display:grid;gap:12px}
+.msg{border:1px solid var(--lb-line);border-radius:14px;background:#fff;padding:16px 18px;
+  font-family:var(--mono,monospace);font-size:12.8px;line-height:1.9;color:#3c4844;position:relative}
+.msg .tag{position:absolute;right:14px;top:13px;font-family:inherit;font-size:10.5px;letter-spacing:.1em;
+  padding:3px 8px;border-radius:999px}
+.msg .tag.ok{background:var(--lb-soft);color:var(--lb)}
+.msg .tag.no{background:#fdf0ee;color:#a8422f}
+.msg b{color:#16211f}
+.msg u{text-decoration:none;border-bottom:2px solid #f0c9b8;background:#fdf6f2}
+.msg-foot{padding:8px 2px 0;font-size:12.5px;color:#7d8b87;line-height:1.8}
+.tipbox{margin:44px 0 70px;padding:22px 24px;border-radius:14px;background:var(--lb-sand);
+  border:1px solid #ece5d4;color:#5c5343;font-size:13.5px;line-height:1.9}
+.tipbox b{color:#2f2b22}
+@media(max-width:720px){
+  .lb{padding:0 20px}
+  .pass{grid-template-columns:1fr;margin-top:40px}
+  .pass-stub{border-left:0;border-top:1px dashed var(--lb-line);height:64px}
+  .pass-stub:before,.pass-stub:after{left:auto;top:-11px}
+  .pass-stub:before{left:-10px}.pass-stub:after{right:-10px;left:auto;bottom:auto}
+  .pass-stub span{writing-mode:horizontal-tb;letter-spacing:.2em}
+  .pass-main{padding:26px 22px}
+}
+</style>
 </head>
 <body>
 <header class="site-head"><div class="wrap nav">
@@ -16,31 +78,64 @@
     <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a>
     <a href="/future">未来</a><a href="/changelog">更新</a>
   </nav>
-  <div class="nav-cta">
-    <a class="btn ghost" href="/docs">接入云查</a>
-    <a class="btn primary" href="/download">下载</a>
-  </div>
+  <div class="nav-cta"><a class="btn ghost" href="/special">全部专题</a><a class="btn primary" href="/download">下载</a></div>
 </div></header>
 
-<section class="fest-hero"><div class="wrap">
-  <div class="eyebrow">2027.05.01 → 05.05 · 劳动节</div>
-  <h1>放假的是人，<em>不是规则</em>。</h1>
-  <p>五天假的出行高峰，票务、酒店、退改签是最常被借用的三个壳。真正要防的不是「订不到」，是「退改签」。</p>
-  <div class="cta">
-    <a class="btn primary" href="/download">下载安装包</a>
-    <a class="btn ghost" href="/special">全部专题 →</a>
+<div class="lb">
+  <div class="pass">
+    <div class="pass-main">
+      <div class="pass-k">2027.05.01 — 05.05 · 出行前检查单</div>
+      <h1>行李可以乱，<br><em>这七项</em>别乱。</h1>
+      <p>假期是出行类诈骗的主要档期。下面这份单子不是给安全人员看的，是给要出门的人看的——七项，逐项勾完就行。</p>
+      <div class="pass-meta">
+        <span>停留时长<b>5 天</b></span>
+        <span>检查项<b>7 项</b></span>
+        <span>预计耗时<b>约 6 分钟</b></span>
+        <span>适用<b>出行 / 返乡</b></span>
+      </div>
+    </div>
+    <div class="pass-stub"><span>出行前 自查</span></div>
   </div>
-</div></section>
 
-<section class="pad"><div class="wrap">
-  <div class="fest-grid">
-    <div class="fest-card"><span class="fest-k">退改签</span><b>短信里的短链</b><span>「航班取消，点击退改」是最老也最有效的一招，落地页要卡号。真实退改不会走短信短链。</span></div>
-    <div class="fest-card"><span class="fest-k">票务</span><b>低价购票站</b><span>仿官方购票页，最后一步付款走个人收款码；域名和备案信息对不上就直接关掉。</span></div>
-    <div class="fest-card"><span class="fest-k">端侧</span><b>带出门的笔记本</b><span>公共网络下的「免费 VPN」「加速器」是主要入口，装之前先想清楚它要什么权限。</span></div>
-    <div class="fest-card"><span class="fest-k">值守</span><b>假期安排</b><span>接口不降级、规则照常签发，出行高峰期间样本复核队列优先处理。</span></div>
+  <section class="lb-sec">
+    <h2>逐项勾选</h2>
+    <p class="sub">点一下就能勾上。勾完七项，说明这次的几个常见口子都堵住了。</p>
+    <div class="list" id="list">
+      <label class="item"><input type="checkbox"><span class="txt"><b>把机票、酒店的确认单存成文件</b><span>存到本地，不要只留在短信里。真要核对时，翻得到原始订单比翻聊天记录快。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>退改签只走官方 App 或官网</b><span>短信里的链接一律不点。改签费永远由你自己在官方渠道付。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>查一遍「谁在替我收验证码」</b><span>短信转发、来电转移、代收验证码的设置，出门前全部关掉。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>公共 Wi-Fi 不做支付</b><span>机场、车站、酒店的开放网络只用来查信息。要付钱先切回移动数据。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>关掉「允许安装未知来源」</b><span>装完了就关回去。这个开关留着，等于给任何链接一次安装机会。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>把紧急联系人写进本地通讯录</b><span>别依赖云端同步。手机丢了、换机了，那串号码依然要在。</span></span></label>
+      <label class="item"><input type="checkbox"><span class="txt"><b>出发前跑一次全盘扫描</b><span>扫描比你到目的地再发现问题要好——到了酒店，你连重装的时间都没有。</span></span></label>
+    </div>
+    <div class="prog"><span>已完成</span><div class="bar"><i id="bar"></i></div><b id="cnt">0 / 7</b></div>
+  </section>
+
+  <section class="lb-sec">
+    <h2>同一个说法，三种短信</h2>
+    <p class="sub">下面三条都是「航班变动」，区别只在细节。看清楚哪一条是真的。</p>
+    <div class="sms">
+      <div class="msg"><span class="tag no">假</span>
+        【航空公司】尊敬的旅客，您乘坐的 <b>MU5731</b> 因机械故障取消。请立即登录 <u>http://m-airline-refund.top/ck</u> 办理退票，逾期视为放弃。<br>
+        客服电话 <u>400-817-xxxx</u>
+        <div class="msg-foot">破绽：域名不是航司的；「逾期视为放弃」是催你的；400 号码留给它自己打。</div>
+      </div>
+      <div class="msg"><span class="tag no">假</span>
+        【航班服务】您的航班已改期至 05-02 14:20，需补差价 <u>¥68</u>，请向 <u>个人账户</u> 转账后回传截图，我们为您出票。
+        <div class="msg-foot">破绽：改签费从不进个人账户；补差价不会用「回传截图」确认。</div>
+      </div>
+      <div class="msg"><span class="tag ok">真</span>
+        您在 <b>官方 App</b> 查看订单：航班 MU5731 状态变更，可选免费改期或全额退款，操作在订单页内完成，无需跳转。
+        <div class="msg-foot">真的那条永远不需要你离开官方 App，也不需要你把验证码念给谁听。</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tipbox">
+    <b>假期这边的安排：</b>5 天短假，接口与规则照常，样本队列不清空；误报工单当日处理，加急通道对「可信签名被拦」这类工单优先。节后第一天集中做一次规则复核。
   </div>
-  <div class="fest-note">假期前把自动更新打开，比回来再补一遍更省事。</div>
-</div></section>
+</div>
 
 <footer><div class="wrap">
   <div class="foot-grid">
@@ -52,6 +147,19 @@
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · labor</span></div>
 </div></footer>
-
+<script>
+(function(){
+  var list=document.getElementById('list');
+  if(!list)return;
+  var boxes=list.querySelectorAll('input[type=checkbox]');
+  var bar=document.getElementById('bar'),cnt=document.getElementById('cnt');
+  function sync(){
+    var n=0;for(var i=0;i<boxes.length;i++){if(boxes[i].checked)n++;}
+    bar.style.width=(n/boxes.length*100)+'%';
+    cnt.textContent=n+' / '+boxes.length;
+  }
+  list.addEventListener('change',sync);sync();
+})();
+</script>
 </body>
 </html>

@@ -3,10 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>开站满月 · C2H6O</title>
-<meta name="description" content="C2H6O 上线满一个月：静态引擎重做、一体化安装包、云查与专题站，这一月做了什么。">
+<title>开站满月 · 2026.11.28 → 12.28 · C2H6O</title>
+<meta name="description" content="C2H6O 上线第一个月：从云端上线到 0.6.2，一条按真实日期排下来的时间线。">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/events.css?v=20261214a">
+<style>
+:root{--fm-line:#e5e9f1}
+.fm{max-width:980px;margin:0 auto;padding:0 32px}
+.fm-head{padding:72px 0 40px;border-bottom:1px solid var(--fm-line)}
+.fm-k{font-size:12px;letter-spacing:.16em;color:var(--dim);font-variant-numeric:tabular-nums}
+.fm-head h1{font-size:clamp(34px,5vw,58px);line-height:1.1;letter-spacing:-.02em;margin:16px 0 18px}
+.fm-head h1 em{font-style:normal;color:var(--accent)}
+.fm-head p{max-width:640px;color:var(--muted);font-size:16px}
+.fm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--fm-line);border-bottom:1px solid var(--fm-line)}
+.fm-stat{background:#fff;padding:26px 24px}
+.fm-stat b{display:block;font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fm-stat span{display:block;margin-top:6px;font-size:12.5px;color:var(--dim)}
+.fm-sec{padding:56px 0 0}
+.fm-sec h2{font-size:13px;letter-spacing:.16em;color:var(--dim);font-weight:600;margin:0 0 26px}
+.tl{list-style:none;margin:0;padding:0 0 0 128px;position:relative}
+.tl:before{content:"";position:absolute;left:96px;top:6px;bottom:6px;width:1px;background:var(--fm-line)}
+.tl li{position:relative;padding:0 0 30px}
+.tl li:before{content:"";position:absolute;left:-32px;top:7px;width:9px;height:9px;border-radius:50%;
+  background:#fff;border:1.5px solid var(--accent)}
+.tl-date{position:absolute;left:-128px;top:0;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.tl b{display:block;font-size:16px;margin-bottom:5px;letter-spacing:.01em}
+.tl p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.8;max-width:620px}
+.tl .tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid var(--accent-line);
+  background:#eef5ff;color:var(--accent);font-size:11px;font-weight:600;vertical-align:2px}
+.debt{padding:26px 0 72px}
+.debt ul{list-style:none;margin:0;padding:0}
+.debt li{padding:14px 0 14px 26px;position:relative;color:var(--muted);font-size:14px;line-height:1.8;border-top:1px solid var(--fm-line)}
+.debt li:before{content:"—";position:absolute;left:0;color:var(--dim)}
+@media(max-width:720px){
+  .fm{padding:0 20px}
+  .fm-stats{grid-template-columns:repeat(2,1fr)}
+  .tl{padding-left:0}
+  .tl:before{display:none}
+  .tl li{padding-left:18px;border-left:1px solid var(--fm-line)}
+  .tl li:before{left:-5px}
+  .tl-date{position:static;display:block;margin-bottom:6px}
+}
+</style>
 </head>
 <body>
 <header class="site-head"><div class="wrap nav">
@@ -22,25 +59,76 @@
   </div>
 </div></header>
 
-<section class="fest-hero"><div class="wrap">
-  <div class="eyebrow">2026.11.28 → 2026.12.28 · 满月</div>
-  <h1>一个月，<em>刚够把门立住</em>。</h1>
-  <p>从 11 月 28 日第一版上线，到今天整一个月。这一个月没干别的，就是想把「先问清楚，再放行」从文档搬进真实管线里，而不是停在设计稿上。</p>
-  <div class="cta">
-    <a class="btn primary" href="/download">下载安装包</a>
-    <a class="btn ghost" href="/special">全部专题 →</a>
+<div class="fm">
+  <div class="fm-head">
+    <div class="fm-k">2026.11.28 — 2026.12.28 · 第 30 天</div>
+    <h1>三十天，从一句口号<br>到<em>一条管线</em>。</h1>
+    <p>11 月 28 日云端第一次返回 <code class="inline">malicious / block / 90</code>，今天整一个月。这一个月没有发布会，只有一条一条把「先问清楚，再放行」从 PPT 挪进真实链路。</p>
   </div>
-</div></section>
 
-<section class="pad"><div class="wrap">
-  <div class="fest-grid">
-    <div class="fest-card"><span class="fest-k">引擎</span><b>静态引擎重做</b><span>一次读盘同时算哈希和特征，规则改成编译式自动机，发布规则扩到 15 条；固定数据集上的吞吐比旧管线高一个量级。</span></div>
-    <div class="fest-card"><span class="fest-k">安装</span><b>一体化安装包</b><span>不用再手工替换服务和规则。引擎、控制台、急救工具一起进 EXE，装完就是新版本。</span></div>
-    <div class="fest-card"><span class="fest-k">云端</span><b>云查与沙箱</b><span>哈希库、规则签名更新、样本复核都跑通了，开放平台按 Bearer Key 接入，错误码和提示写在文档里。</span></div>
-    <div class="fest-card"><span class="fest-k">站点</span><b>官网与专题</b><span>无后缀 URL、专题页、协作修改、服务状态。活动页换一个文件就能上线，不用重做全站。</span></div>
+  <div class="fm-stats">
+    <div class="fm-stat"><b>30</b><span>天</span></div>
+    <div class="fm-stat"><b>9</b><span>个客户端版本</span></div>
+    <div class="fm-stat"><b>15</b><span>条发布规则</span></div>
+    <div class="fm-stat"><b>≈60×</b><span>固定数据集吞吐</span></div>
   </div>
-  <div class="fest-note">满月不是节点，是起点。下个月三件事：继续压误报、把行为链证据接进判定、把安装与回滚做成一条命令。</div>
-</div></section>
+
+  <section class="fm-sec">
+    <h2>按日期排</h2>
+    <ol class="tl">
+      <li>
+        <span class="tl-date">11.28</span>
+        <b>云端上线<span class="tag">Day 0</span></b>
+        <p>云查 API、YARA worker、Postgres + Redis 全部起来；规则包第一次签名发布。EICAR 返回 <code class="inline">malicious / block / 90</code>，客户端同日接上 <code class="inline">CloudLookup</code>：只认证书指纹、2.5 秒超时、结果缓存 10 分钟。</p>
+      </li>
+      <li>
+        <span class="tl-date">11.29</span>
+        <b>从「查库」到「会分析」</b>
+        <p>样本上传后不再只跑 YARA：解析 PE 头、节区、熵、导入表、字符串与 IOC，按注入、镂空、下载执行、持久化、勒索、反分析组合打分，输出结构化报告。<code class="inline">static-1.0</code> 就是从这天开始有的。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.06</span>
+        <b>一天补三个坑</b>
+        <p>策略通道修好同步/异步句柄错配；驱动缺席时补上用户态进程看护，快速查杀改扫真实用户目录；病毒库从安装包里拆出来，独立签名发版。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.07</span>
+        <b>控制台不再别扭</b>
+        <p>标题栏命中测试重做、确认框改应用内、策略页显示真实状态；扫描按 SHA-256 去重并缓存良好结果。管理后台同日上线「安全扫描」，能爬官网做被动体检。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.11</span>
+        <b>名字可反查，命中可查</b>
+        <p>威胁命名规则 v1 定稿：<code class="inline">平台:C2H6O.类别.证据!源</code>，证据只取引擎真实给出的一条。同天命中历史落盘，控制台多了「历史」页——只可查，不提供导出。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.12</span>
+        <b>可疑文件的三段式复核</b>
+        <p>拦下之后不再只丢一个结果框：已拦截 → 正在复核（本地 / 沙箱 / 云端）→ 上传时上报真实字节数，不编百分比 → 沙箱没结论就倒计时关闭，可看隔离区或复制哈希。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.13</span>
+        <b>引擎重做，安装包合一<span class="tag">0.6.2</span></b>
+        <p>静态链路改成一次读盘算完哈希与特征，规则改成编译式自动机，发布规则从 8 条扩到 15 条。同一天把新引擎、控制台、急救工具打进一个安装包，不再让用户手工替换文件。</p>
+      </li>
+      <li>
+        <span class="tl-date">12.28</span>
+        <b>满月</b>
+        <p>今天。站点换成无后缀地址，专题页单独成集，活动和纪念不再挤在页脚里。没有庆祝流程，只有一次例行的链接检查。</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="fm-sec debt">
+    <h2>还欠着的</h2>
+    <ul>
+      <li>误报还没压到能开「自动清除」的程度，现在默认阻断 + 复核，不擅自删文件。</li>
+      <li>行为链证据还没真正并进判定，目前只做旁路记录，权重是零。</li>
+      <li>安装与回滚还没做成一条命令，装坏了得人上去看日志。</li>
+      <li>签名证书还没下来，安装包只能靠 SHA-256 自校验，不是 EV 签名。</li>
+    </ul>
+  </section>
+</div>
 
 <footer><div class="wrap">
   <div class="foot-grid">
@@ -52,6 +140,5 @@
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · firstmonth</span></div>
 </div></footer>
-
 </body>
 </html>

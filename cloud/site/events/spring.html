@@ -3,10 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>春节值守 · C2H6O</title>
-<meta name="description" content="2027 年春节期间的防护值守：红包木马、年终奖钓鱼、抢票加速器，以及假期接口安排。">
+<title>春节值守 · 2027.02.06 — 02.20 · C2H6O</title>
+<meta name="description" content="2027 年春节：红包、年终奖、抢票、冒充领导四类话术的破绽与处理方式，以及假期值守安排。">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/events.css?v=20261214a">
+<style>
+:root{--sp-red:#a63d33;--sp-red-soft:#fdf3f1;--sp-line:#ece4e0;--sp-ink:#20191a}
+.sp{max-width:1000px;margin:0 auto;padding:0 32px}
+.sp-hero{padding:76px 0 40px;position:relative;overflow:hidden}
+.sp-hero:after{content:"丁未";position:absolute;right:20px;top:26px;font-size:190px;line-height:1;
+  color:#f6ece9;font-family:"Source Han Serif SC","Noto Serif SC",serif;z-index:-1}
+.sp-k{font-size:12px;letter-spacing:.16em;color:var(--sp-red);font-weight:600}
+.sp-hero h1{font-size:clamp(32px,4.8vw,54px);line-height:1.14;letter-spacing:-.01em;margin:16px 0 18px;color:var(--sp-ink)}
+.sp-hero h1 em{font-style:normal;color:var(--sp-red)}
+.sp-hero p{max-width:620px;color:#6b6160;font-size:16px}
+.sp-meta{display:flex;gap:26px;flex-wrap:wrap;margin-top:28px;font-size:12.5px;color:#8a7f7d}
+.sp-meta b{color:var(--sp-ink);font-weight:650;margin-right:6px}
+.sp-sec{padding:44px 0 0}
+.sp-sec>h2{font-size:13px;letter-spacing:.14em;color:#8a7f7d;font-weight:600;margin:0 0 18px}
+.sp-sec .lead{color:#5d5352;font-size:14px;margin:0 0 22px;max-width:660px}
+table.talk{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--sp-line);
+  border-radius:14px;overflow:hidden;font-size:13.5px}
+table.talk th{text-align:left;padding:12px 16px;background:var(--sp-red-soft);color:var(--sp-red);
+  font-size:11.5px;letter-spacing:.1em;font-weight:600;border-bottom:1px solid var(--sp-line)}
+table.talk td{padding:15px 16px;border-bottom:1px solid var(--sp-line);vertical-align:top;color:#4a4241;line-height:1.75}
+table.talk tr:last-child td{border-bottom:0}
+table.talk td.q{color:var(--sp-ink);font-weight:600;width:34%}
+table.talk td.q span{display:block;font-weight:400;color:#8a7f7d;font-size:12px;margin-top:4px}
+table.talk td.f{width:38%}
+table.talk td.a{color:#2f2a29;font-size:13px}
+.phases{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--sp-line);
+  border:1px solid var(--sp-line);border-radius:14px;overflow:hidden;margin-top:6px}
+.phase{background:#fff;padding:22px}
+.phase b{display:block;font-size:12px;color:var(--sp-red);letter-spacing:.08em;margin-bottom:8px}
+.phase h3{margin:0 0 8px;font-size:16px}
+.phase p{margin:0;color:#6b6160;font-size:13px;line-height:1.8}
+.sp-note{margin:34px 0 0;padding:20px 22px;border-left:3px solid var(--sp-red);background:#fdf8f6;
+  color:#5d5352;font-size:13.5px;line-height:1.9}
+.sp-note b{color:var(--sp-ink)}
+.sp-foot{padding:46px 0 74px}
+@media(max-width:760px){
+  .sp{padding:0 20px}
+  .sp-hero:after{display:none}
+  .phases{grid-template-columns:1fr}
+  table.talk,table.talk tbody,table.talk tr,table.talk td,table.talk th{display:block;width:auto}
+  table.talk th{display:none}
+  table.talk tr{padding:6px 0 14px;border-bottom:1px solid var(--sp-line)}
+  table.talk td{border:0;padding:6px 16px}
+  table.talk td:before{content:attr(data-l);display:block;font-size:11px;letter-spacing:.1em;color:#a89a97;margin-bottom:2px}
+}
+</style>
 </head>
 <body>
 <header class="site-head"><div class="wrap nav">
@@ -22,25 +67,69 @@
   </div>
 </div></header>
 
-<section class="fest-hero"><div class="wrap">
-  <div class="eyebrow">2027.02.06 → 02.20 · 丁未年</div>
-  <h1>过年那几天，<em>别让红包先到</em>。</h1>
-  <p>春节是社工高峰：假红包、假年终奖、抢票加速器。攻击不放假，判定也不该放假。</p>
-  <div class="cta">
-    <a class="btn primary" href="/download">下载安装包</a>
-    <a class="btn ghost" href="/special">全部专题 →</a>
+<div class="sp">
+  <div class="sp-hero">
+    <div class="sp-k">2027.02.06 — 02.20 · 正月初一 至 正月十五</div>
+    <h1>红包先到，<br>年就<em>没过好</em>。</h1>
+    <p>春节的恶意样本不用多高明，只要赶在你警惕心最低的那两天。下面四句话是这半个月里出现频率最高的开头，四句都能对得上破绽。</p>
+    <div class="sp-meta">
+      <span><b>15</b>天假期</span>
+      <span><b>4</b>类高频话术</span>
+      <span><b>接口</b>不降级</span>
+      <span><b>规则</b>照常签发</span>
+    </div>
   </div>
-</div></section>
 
-<section class="pad"><div class="wrap">
-  <div class="fest-grid">
-    <div class="fest-card"><span class="fest-k">红包</span><b>群里的红包链接</b><span>「新年红包」大多落在收手机号和支付信息的落地页；域名注册不满一周的，先当可疑处理。</span></div>
-    <div class="fest-card"><span class="fest-k">邮件</span><b>年终奖与工资条</b><span>附件常是带宏的表格，或者伪装成工资条的 exe；执行链会先写自启动再弹窗。</span></div>
-    <div class="fest-card"><span class="fest-k">抢票</span><b>加速器与捆绑包</b><span>加速器安装包常带静默安装、改主页、写计划任务，装完比抢不到票更麻烦。</span></div>
-    <div class="fest-card"><span class="fest-k">值守</span><b>假期安排</b><span>接口不降级、规则照常签发、误报工单加急，除夕到初七都有人在。</span></div>
+  <section class="sp-sec">
+    <h2>四句话，四个破绽</h2>
+    <p class="lead">不用记样本名，记破绽就够了。真正的红包不会让你先填卡号，真正的年终奖不会让你先关掉安全设置。</p>
+    <table class="talk">
+      <thead>
+        <tr><th>对方的说法</th><th>破绽在哪</th><th>怎么处理</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="q" data-l="说法">「新年红包，点开就领」<span>群里转发，带短链或二维码</span></td>
+          <td class="f" data-l="破绽">域名注册不满一周；短链要跳三次才落到页面上；页面第一屏就要手机号。</td>
+          <td class="a" data-l="处理">不点。群里直接问发链接的人一句「这是你发的？」——转发的人自己往往也没看过。</td>
+        </tr>
+        <tr>
+          <td class="q" data-l="说法">「你的年终奖在这张表里」<span>邮件附件，.xlsx 或 .zip</span></td>
+          <td class="f" data-l="破绽">打开提示「启用宏」；发件域和公司域名差一个字母；正文没有你的姓名，只有「员工」。</td>
+          <td class="a" data-l="处理">让 HR 在内网或工资系统里发。附件一旦要求改安全设置，就已经不是表格了。</td>
+        </tr>
+        <tr>
+          <td class="q" data-l="说法">「抢票加速，先装这个」<span>加速器、助力包、抢票脚本</span></td>
+          <td class="f" data-l="破绽">安装包带静默组件；装完主页被改、多了计划任务；要求关掉杀软「否则抢不到」。</td>
+          <td class="a" data-l="处理">只用官方 App。任何要求你关防护的安装包，本身就是要防的东西。</td>
+        </tr>
+        <tr>
+          <td class="q" data-l="说法">「我是你领导，先帮我转一笔」<span>头像对、语气急、要私聊</span></td>
+          <td class="f" data-l="破绽">只在文字里催，不肯接电话；收款方是个人；金额是个「整数但不整」的数。</td>
+          <td class="a" data-l="处理">挂掉对话，用通讯录里的号码回拨。转账前多打一次电话，比事后报案有用。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sp-sec">
+    <h2>三段节奏</h2>
+    <div class="phases">
+      <div class="phase"><b>节前 · 腊月廿三到除夕</b><h3>投递高峰</h3><p>年终奖、年会通知、返乡拼车扎堆出现。这段时间的钓鱼邮件量是平日的几倍，附件以表格和压缩包为主。</p></div>
+      <div class="phase"><b>节中 · 初一到初三</b><h3>点击高峰</h3><p>人闲下来，转发变多。红包、助力、抽奖类链接在这三天集中扩散，判断力被节日气氛稀释。</p></div>
+      <div class="phase"><b>节后 · 初四到十五</b><h3>结算高峰</h3><p>「订单异常」「退款未到账」冒出来，借的是假期客服不在的空档，让你自己去找那个假客服。</p></div>
+    </div>
+  </section>
+
+  <div class="sp-note">
+    <b>假期这边的安排：</b>云端接口不降级，限流阈值按平日；规则包与病毒库照常签发，验签失败拒绝加载而不是放行；误报工单走加急，可信签名冲突默认降级为复核。除夕到初七每天都有人在。
   </div>
-  <div class="fest-note">假期里最容易被说服的一句话是「就这一次」。点之前先看域名，再看签名。</div>
-</div></section>
+
+  <div class="sp-foot">
+    <a class="btn ghost" href="/special">← 全部专题</a>
+    <a class="btn primary" href="/download">下载安装包</a>
+  </div>
+</div>
 
 <footer><div class="wrap">
   <div class="foot-grid">
@@ -52,6 +141,5 @@
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · spring</span></div>
 </div></footer>
-
 </body>
 </html>

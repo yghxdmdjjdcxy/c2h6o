@@ -3,55 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>跨年值守 · C2H6O</title>
-<meta name="description" content="跨年期间 C2H6O 的防护值守安排：云端接口不降级，规则与病毒库照常更新。">
+<title>跨年值守 · 2026.12.31 → 2027.01.01 · C2H6O</title>
+<meta name="description" content="跨年这一晚的值守表：几点做什么、看哪些指标、出问题先动哪一步。">
+<meta name="theme-color" content="#0b0d12">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/events.css?v=20261214a">
+<style>
+:root{
+  --n-bg:#0b0d12; --n-ink:#e8e6e1; --n-2:#a9a6a0; --n-3:#6f6c67;
+  --n-line:rgba(255,255,255,.10); --n-accent:#8ab4ff;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--n-bg);color:var(--n-ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  line-height:1.8;-webkit-font-smoothing:antialiased}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(900px 500px at 20% -10%,rgba(138,180,255,.10),transparent 62%),
+    radial-gradient(700px 420px at 90% 10%,rgba(138,180,255,.05),transparent 60%)}
+.nw{position:relative;z-index:1;max-width:920px;margin:0 auto;padding:0 32px}
+.nhead{display:flex;align-items:center;justify-content:space-between;padding:26px 0;font-size:12px;letter-spacing:.18em}
+.nhead a{color:var(--n-3);text-decoration:none}
+.nhead a:hover{color:var(--n-ink)}
+.nhead b{color:#cbc7c1;font-weight:600;letter-spacing:.24em}
+.nhero{padding:34px 0 8px}
+.nhero .k{font-family:var(--mono);font-size:12px;color:var(--n-3);letter-spacing:.1em}
+.nhero h1{font-size:clamp(30px,4.4vw,46px);line-height:1.22;margin:14px 0 16px;letter-spacing:-.01em}
+.nhero h1 em{font-style:normal;color:var(--n-accent)}
+.nhero p{color:var(--n-2);max-width:620px;font-size:15px}
+.clock{display:flex;align-items:flex-end;gap:16px;margin:38px 0 8px;font-family:var(--mono);flex-wrap:wrap}
+.clock div{font-size:clamp(36px,6.4vw,60px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.clock span.unit{font-size:12px;color:var(--n-3);letter-spacing:.1em;padding-bottom:6px}
+.clock .sep{color:var(--n-3);font-size:clamp(22px,3.6vw,30px);padding-bottom:4px}
+.clock-note{font-size:12.5px;color:var(--n-3);font-family:var(--mono);margin-bottom:44px}
+.sec{margin:0 0 46px}
+.sec h2{font-size:12px;letter-spacing:.18em;color:var(--n-3);font-weight:600;margin:0 0 6px}
+.shift{list-style:none;margin:0;padding:0}
+.shift li{display:grid;grid-template-columns:74px 1fr;gap:18px;padding:16px 0;border-top:1px solid var(--n-line)}
+.shift li:last-child{border-bottom:1px solid var(--n-line)}
+.shift time{font-family:var(--mono);font-size:13px;color:var(--n-accent);padding-top:2px}
+.shift b{display:block;font-size:15px;font-weight:600;margin-bottom:3px;color:#f2f0ec}
+.shift span{display:block;color:var(--n-2);font-size:13px;line-height:1.75}
+.checks{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.check{border:1px solid var(--n-line);border-radius:12px;padding:18px;background:rgba(255,255,255,.02)}
+.check b{display:block;font-size:14px;margin-bottom:6px;color:#f2f0ec}
+.check span{font-size:12.5px;color:var(--n-2);line-height:1.7}
+.tail{display:flex;gap:18px;flex-wrap:wrap;padding:6px 0 64px;font-size:12.5px}
+.tail a{color:var(--n-2);text-decoration:none;border-bottom:1px solid var(--n-line);padding-bottom:2px}
+.tail a:hover{color:var(--n-ink);border-color:var(--n-3)}
+@media(max-width:720px){
+  .nw{padding:0 20px}
+  .checks{grid-template-columns:1fr}
+  .shift li{grid-template-columns:62px 1fr;gap:12px}
+}
+</style>
 </head>
 <body>
-<header class="site-head"><div class="wrap nav">
-  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
-  <nav class="nav-links">
-    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
-    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a>
-    <a href="/future">未来</a><a href="/changelog">更新</a>
-  </nav>
-  <div class="nav-cta">
-    <a class="btn ghost" href="/docs">接入云查</a>
-    <a class="btn primary" href="/download">下载</a>
+<div class="nw">
+  <div class="nhead">
+    <a href="/">← C2H6O</a>
+    <b>跨年值守</b>
+    <a href="/special">专题 →</a>
   </div>
-</div></header>
 
-<section class="fest-hero"><div class="wrap">
-  <div class="eyebrow">2026.12.31 → 2027.01.01 · 跨年</div>
-  <h1>跨年这一晚，<em>判定照旧</em>。</h1>
-  <p>假期里的样本不比平时少。跨年期间云端接口不降级、规则与病毒库照常签发，端上的执行门禁按原来的阈值跑，不因为放假放宽。</p>
-  <div class="cta">
-    <a class="btn primary" href="/download">下载安装包</a>
-    <a class="btn ghost" href="/special">全部专题 →</a>
+  <div class="nhero">
+    <div class="k">2026.12.31 18:00 — 2027.01.01 09:00</div>
+    <h1>这一晚没人盯着，<br>规则得<em>自己站住</em>。</h1>
+    <p>跨年是全年唯一一个「所有人同时不在」的窗口。值守表不是仪式，是给交接班用的：几点看什么，出问题先动哪一步。</p>
   </div>
-</div></section>
 
-<section class="pad"><div class="wrap">
-  <div class="fest-grid">
-    <div class="fest-card"><span class="fest-k">接口</span><b>不降级</b><span>云查、沙箱复核、样本上传三条链路保持在线，限流阈值按平日配置。</span></div>
-    <div class="fest-card"><span class="fest-k">规则</span><b>照常签发</b><span>规则包与病毒库按既定节奏更新，签名校验失败会拒绝加载而不是放行。</span></div>
-    <div class="fest-card"><span class="fest-k">误报</span><b>优先处理</b><span>假期期间的误报工单走加急通道，可信签名冲突默认降级为复核。</span></div>
-    <div class="fest-card"><span class="fest-k">状态</span><b>可自查</b><span>服务状态页实时显示云端可用性，异常会直接标在页面顶部。</span></div>
+  <div class="clock">
+    <div>23:59</div><span class="sep">→</span><div>00:00</div>
+    <span class="unit">UTC+8</span>
   </div>
-  <div class="fest-note">跨年这几天最多的不是新病毒，是「新年红包」和「年度账单」的钓鱼链接。</div>
-</div></section>
+  <div class="clock-note">跨年的这一分钟，判定链路和前一分钟没有任何区别。</div>
 
-<footer><div class="wrap">
-  <div class="foot-grid">
-    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
-      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
-    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
-    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/workshop">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
-    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信支持</a></div>
+  <section class="sec">
+    <h2>值守表</h2>
+    <ul class="shift">
+      <li><time>18:00</time><div><b>交接</b><span>云端三段链路（查哈希 / 传样本 / 取报告）各打一次真实请求；确认两个 worker 在跑、队列没有积压。</span></div></li>
+      <li><time>20:00</time><div><b>规则包封版</b><span>当晚最后一份规则包在这里签发。之后不再改动，除非出现明确误报——节日期间改规则，比不改风险更高。</span></div></li>
+      <li><time>22:00</time><div><b>告警巡检</b><span>过一遍白天的高危命中，把「已阻断但没复核完」的挑出来，别留到明年。</span></div></li>
+      <li><time>23:59</time><div><b>跨年这一分钟</b><span>不做任何变更。不升版本、不改配置、不重启服务。这一分钟只观察。</span></div></li>
+      <li><time>00:05</time><div><b>换日检查</b><span>规则包日期版本、病毒库清单、备份定时器是否正常翻页；跨天最容易暴露时区与 cron 的写法问题。</span></div></li>
+      <li><time>09:00</time><div><b>早班接手</b><span>把夜间命中、沙箱未出结论的样本、误报工单一起交出去。交接只写事实，不写「应该没事」。</span></div></li>
+    </ul>
+  </section>
+
+  <section class="sec">
+    <h2>这一晚只盯三件事</h2>
+    <div class="checks">
+      <div class="check"><b>云端可用性</b><span>查哈希超时或 5xx 时，端上按「未知」处理，不因为查不到就放行。</span></div>
+      <div class="check"><b>误报</b><span>可信签名的正常软件被拦住，优先级高于漏检，先降级为复核。</span></div>
+      <div class="check"><b>样本上传</b><span>上传只递交文件本体，不带本机路径与进程信息；超限直接转人工确认。</span></div>
+    </div>
+  </section>
+
+  <div class="tail">
+    <a href="/things">服务状态</a>
+    <a href="/docs">云查 API</a>
+    <a href="/special">全部专题</a>
   </div>
-  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · newyear</span></div>
-</div></footer>
-
+</div>
 </body>
 </html>

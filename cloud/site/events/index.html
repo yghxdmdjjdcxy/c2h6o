@@ -46,13 +46,13 @@
     <a class="sp-card" href="/event/firstmonth" data-date="2026-12-28">
       <div class="sp-kicker"><span class="sp-tag">里程碑</span><span>12.28 · 上线满月</span></div>
       <h2>开站满月</h2>
-      <p>从 11 月 28 日第一版到现在整一个月：静态引擎重做、一体化安装包、云查和专题站，把「先问清楚，再放行」搬进真实管线。</p>
+      <p>从 11 月 28 日云端上线到现在整一个月。一条按真实日期排下来的时间线，四格统计，外加一份还没做完的清单。</p>
       <span class="sp-go">看这个月做了什么 →</span>
     </a>
     <a class="sp-card" href="/event/newyear" data-date="2026-12-31">
       <div class="sp-kicker"><span class="sp-tag">活动页</span><span>12.31 → 01.01 · 跨年</span></div>
       <h2>跨年值守</h2>
-      <p>假期里样本不比平时少。跨年期间云端接口不降级、规则照常签发，端上阈值按平日跑。可用于接管首页。</p>
+      <p>深色夜间页面，主视觉是一个 23:59 → 00:00 的时钟。下面六行是这一晚的值守表：几点做什么，出问题先动哪一步。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
@@ -62,7 +62,7 @@
     <a class="sp-card" href="/event/spring" data-date="2027-02-06">
       <div class="sp-kicker"><span class="sp-tag">值守页</span><span>02.06 → 02.20 · 丁未年春节</span></div>
       <h2>春节值守</h2>
-      <p>假红包、假年终奖、抢票加速器三件套。春节是社工高峰，判定不跟着放假。</p>
+      <p>一张对照表：对方的四句话、破绽在哪、怎么处理。再加节前、节中、节后三段节奏，说明每个阶段的坑不一样。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
@@ -72,7 +72,7 @@
     <a class="sp-card" href="/event/qingming" data-date="2027-04-05">
       <div class="sp-kicker"><span class="sp-tag">值守页</span><span>04.05 · 清明</span></div>
       <h2>清明</h2>
-      <p>代客扫墓、网上祭扫登记这类站点收的是身份证照片，后面接的是冒充公检法的电话。</p>
+      <p>这一页没有卡片也没有按钮，只有窄栏、衬线和三页读得完的字：那几天哪些页面在收身份证，以及三条能立刻用的判断。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
@@ -82,7 +82,7 @@
     <a class="sp-card" href="/event/labor" data-date="2027-05-01">
       <div class="sp-kicker"><span class="sp-tag">值守页</span><span>05.01 → 05.05 · 劳动节</span></div>
       <h2>劳动节</h2>
-      <p>出行高峰，票务、酒店、退改签是最常被借用的三个壳。真正要防的不是订不到，是「退改签」。</p>
+      <p>一份能直接勾的出行检查单，七项带进度；下面三条「航班变动」短信并排放着，只有一条是真的，另两条标出了破绽。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
@@ -92,7 +92,7 @@
     <a class="sp-card" href="/event/dragonboat" data-date="2027-06-09">
       <div class="sp-kicker"><span class="sp-tag">值守页</span><span>06.09 · 端午</span></div>
       <h2>端午</h2>
-      <p>礼盒团购、快递理赔、冒充熟人下单。判断标准只有一条：谁在要你的验证码。</p>
+      <p>把骗局的四步画成一张图：接触、建信任、转场、收割。再拿一条快递理赔短信，按分钟走完这四步。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
@@ -102,14 +102,14 @@
     <a class="sp-card" href="/event/midautumn" data-date="2027-09-15">
       <div class="sp-kicker"><span class="sp-tag">值守页</span><span>09.15 · 中秋</span></div>
       <h2>中秋</h2>
-      <p>企业福利邮件和月饼券回收。前者靠一封带宏附件的「福利清单」，后者靠「高价回收」先交保证金。</p>
+      <p>一封中秋礼品卡钓鱼邮件摆在左边，五处标注摆右边：发件域、倒计时、群发、假链接、双扩展名。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
 
   <div class="fest-note" style="margin-top:32px">
-    <b>怎么换：</b>复制 <code>events/_template.html</code> 改成 <code>events/spring.html</code>，站内链接写无后缀形式；
-    先访问 <code>/event/spring</code> 预览，确认后执行 <code>./scripts/set-event.sh spring</code> 接管首页，
+    <b>怎么换：</b>每个专题都是一个独立 HTML、独立版式，互不共用结构；<code>events/_template.html</code> 只是最省事的起点。
+    站内链接一律写无后缀形式，先访问 <code>/event/spring</code> 预览，确认后 <code>./scripts/set-event.sh spring</code> 接管首页，
     <code>./scripts/set-event.sh --off</code> 下线。纪念页这类常设页面不接管首页，直接 <code>/memorial</code> 访问。
   </div>
 </div></section>
