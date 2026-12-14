@@ -4,25 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>专题与纪念 · C2H6O</title>
-<meta name="description" content="C2H6O 的专题页与纪念页集合：12·13 国家公祭日、跨年值守等活动页，按时间归档，随时可以换。">
+<meta name="description" content="C2H6O 的专题页集合：开站满月、跨年值守、春节、清明、劳动节、端午、中秋与 12·13 纪念页。">
 <link rel="stylesheet" href="/assets/site.css">
-<style>
-  .sp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-  .sp-card{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
-    border-radius:var(--radius);padding:24px;text-decoration:none;color:inherit;
-    box-shadow:0 1px 2px rgba(16,24,40,.03);transition:border-color .2s,box-shadow .2s,transform .2s}
-  .sp-card:hover{border-color:var(--accent-line);box-shadow:0 14px 32px rgba(31,111,235,.1);transform:translateY(-2px)}
-  .sp-card .sp-kicker{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);letter-spacing:.06em}
-  .sp-tag{padding:2px 8px;border-radius:999px;border:1px solid var(--line-2);font-size:11px;color:var(--muted)}
-  .sp-tag.on{border-color:var(--accent-line);background:#eef5ff;color:var(--accent)}
-  .sp-card h2{font-size:22px;margin:14px 0 8px;letter-spacing:.01em}
-  .sp-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.8}
-  .sp-card .sp-go{margin-top:auto;padding-top:18px;color:var(--accent);font-size:12.5px;letter-spacing:.04em}
-  .sp-note{margin-top:26px;padding:20px 22px;border:1px dashed var(--line-2);border-radius:var(--radius);
-    color:var(--muted);font-size:13px;line-height:1.9;background:#fafbff}
-  .sp-note code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#eef2f8;padding:1px 5px;border-radius:5px}
-  @media(max-width:760px){.sp-grid{grid-template-columns:1fr}}
-</style>
+<link rel="stylesheet" href="/assets/events.css">
 </head>
 <body>
 <header class="site-head"><div class="wrap nav">
@@ -41,31 +25,92 @@
 <section class="page-hero"><div class="wrap">
   <div class="eyebrow">SPECIAL · 专题与纪念</div>
   <h1>不常开，但一直都在。</h1>
-  <p class="lede">纪念页和活动页都收在这里，不再散落在全站页脚里。日常首页保持干净，到了该出现的日子再让它顶上来。</p>
-  <div class="page-meta"><span><b>2</b> 个专题</span><span><b>1</b> 个可接管首页</span><span><b>静态页</b> 换文件即生效</span></div>
+  <p class="lede">纪念页和节日值守页都放在这里，不散落在全站页脚。日常首页保持干净，到了日子再让它顶上来——换一个文件就行，不用重做全站。</p>
+  <div class="page-meta"><span><b>8</b> 个专题</span><span><b>1</b> 个常设纪念页</span><span><b>任意一个</b> 可接管首页</span></div>
 </div></section>
 
 <section class="pad"><div class="wrap">
+
+  <div class="sp-month">常设</div>
   <div class="sp-grid">
-    <a class="sp-card" href="/memorial">
-      <div class="sp-kicker"><span class="sp-tag">常设纪念页</span><span>1937.12.13 · 南京</span></div>
+    <a class="sp-card" href="/memorial" data-date="1937-12-13">
+      <div class="sp-kicker"><span class="sp-tag">纪念页</span><span>1937.12.13 · 南京</span></div>
       <h2>古城沦丧</h2>
       <p>南京大屠杀死难者国家公祭日。三十万以上同胞遇难。每年 12 月 13 日出现在站点头条，其余时间留在这里。</p>
       <span class="sp-go">进入纪念页 →</span>
     </a>
+  </div>
 
-    <a class="sp-card" href="/event/newyear">
-      <div class="sp-kicker"><span class="sp-tag on">活动页</span><span>2026 → 2027</span></div>
+  <div class="sp-month">2026 · 12 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/firstmonth" data-date="2026-12-28">
+      <div class="sp-kicker"><span class="sp-tag">里程碑</span><span>12.28 · 上线满月</span></div>
+      <h2>开站满月</h2>
+      <p>从 11 月 28 日第一版到现在整一个月：静态引擎重做、一体化安装包、云查和专题站，把「先问清楚，再放行」搬进真实管线。</p>
+      <span class="sp-go">看这个月做了什么 →</span>
+    </a>
+    <a class="sp-card" href="/event/newyear" data-date="2026-12-31">
+      <div class="sp-kicker"><span class="sp-tag">活动页</span><span>12.31 → 01.01 · 跨年</span></div>
       <h2>跨年值守</h2>
-      <p>假期期间云端接口不降级、规则照常签发、误报走加急。可用于接管首页，也可以只作为预告页。</p>
+      <p>假期里样本不比平时少。跨年期间云端接口不降级、规则照常签发，端上阈值按平日跑。可用于接管首页。</p>
       <span class="sp-go">查看活动页 →</span>
     </a>
   </div>
 
-  <div class="sp-note">
-    <b>新增一个专题：</b>复制 <code>events/_template.html</code> 改成 <code>events/spring.html</code>，站内链接写无后缀形式；
+  <div class="sp-month">2027 · 2 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/spring" data-date="2027-02-06">
+      <div class="sp-kicker"><span class="sp-tag">值守页</span><span>02.06 → 02.20 · 丁未年春节</span></div>
+      <h2>春节值守</h2>
+      <p>假红包、假年终奖、抢票加速器三件套。春节是社工高峰，判定不跟着放假。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="sp-month">2027 · 4 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/qingming" data-date="2027-04-05">
+      <div class="sp-kicker"><span class="sp-tag">值守页</span><span>04.05 · 清明</span></div>
+      <h2>清明</h2>
+      <p>代客扫墓、网上祭扫登记这类站点收的是身份证照片，后面接的是冒充公检法的电话。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="sp-month">2027 · 5 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/labor" data-date="2027-05-01">
+      <div class="sp-kicker"><span class="sp-tag">值守页</span><span>05.01 → 05.05 · 劳动节</span></div>
+      <h2>劳动节</h2>
+      <p>出行高峰，票务、酒店、退改签是最常被借用的三个壳。真正要防的不是订不到，是「退改签」。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="sp-month">2027 · 6 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/dragonboat" data-date="2027-06-09">
+      <div class="sp-kicker"><span class="sp-tag">值守页</span><span>06.09 · 端午</span></div>
+      <h2>端午</h2>
+      <p>礼盒团购、快递理赔、冒充熟人下单。判断标准只有一条：谁在要你的验证码。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="sp-month">2027 · 9 月</div>
+  <div class="sp-grid">
+    <a class="sp-card" href="/event/midautumn" data-date="2027-09-15">
+      <div class="sp-kicker"><span class="sp-tag">值守页</span><span>09.15 · 中秋</span></div>
+      <h2>中秋</h2>
+      <p>企业福利邮件和月饼券回收。前者靠一封带宏附件的「福利清单」，后者靠「高价回收」先交保证金。</p>
+      <span class="sp-go">查看活动页 →</span>
+    </a>
+  </div>
+
+  <div class="fest-note" style="margin-top:32px">
+    <b>怎么换：</b>复制 <code>events/_template.html</code> 改成 <code>events/spring.html</code>，站内链接写无后缀形式；
     先访问 <code>/event/spring</code> 预览，确认后执行 <code>./scripts/set-event.sh spring</code> 接管首页，
-    <code>./scripts/set-event.sh --off</code> 下线。纪念页这类常设页面不需要接管首页，直接 <code>/memorial</code> 访问。
+    <code>./scripts/set-event.sh --off</code> 下线。纪念页这类常设页面不接管首页，直接 <code>/memorial</code> 访问。
   </div>
 </div></section>
 
@@ -79,5 +124,24 @@
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · index</span></div>
 </div></footer>
+
+<script>
+(function () {
+  // 按日期把「下一站」标出来，不用每次手动改
+  var cards = [].slice.call(document.querySelectorAll('.sp-card[data-date]'));
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var upcoming = cards
+    .map(function (el) { return { el: el, d: new Date(el.dataset.date + 'T00:00:00') }; })
+    .filter(function (x) { return !isNaN(x.d) && x.d >= today; })
+    .sort(function (a, b) { return a.d - b.d; });
+  if (!upcoming.length) return;
+  var k = upcoming[0].el.querySelector('.sp-kicker');
+  if (!k) return;
+  var tag = document.createElement('span');
+  tag.className = 'sp-tag on';
+  tag.textContent = '下一站';
+  k.appendChild(tag);
+})();
+</script>
 </body>
 </html>

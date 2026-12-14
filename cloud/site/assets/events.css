@@ -1,0 +1,39 @@
+/* 专题 / 活动页共用样式。页面只需要再叠一层自己的强调色即可。 */
+
+.fest-hero{position:relative;overflow:hidden;padding:92px 0 56px;background:linear-gradient(180deg,#f5f8ff,#fff 76%)}
+.fest-hero:after{content:"";position:absolute;right:-180px;top:-200px;width:520px;height:520px;border-radius:50%;
+  background:radial-gradient(circle,rgba(31,111,235,.14),transparent 66%);pointer-events:none}
+.fest-hero h1{font-size:clamp(34px,5vw,56px);line-height:1.14;margin:16px 0 18px;letter-spacing:-.01em}
+.fest-hero h1 em{font-style:normal;color:var(--accent)}
+.fest-hero p{max-width:680px;color:var(--muted);font-size:16px}
+.fest-hero .cta{margin-top:28px;display:flex;gap:12px;flex-wrap:wrap}
+
+.fest-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.fest-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;
+  box-shadow:0 1px 2px rgba(16,24,40,.03)}
+.fest-card b{display:block;font-size:15.5px;margin-bottom:8px}
+.fest-card span{color:var(--muted);font-size:13px;line-height:1.75}
+.fest-card .fest-k{display:block;color:var(--dim);font-size:11.5px;letter-spacing:.08em;margin-bottom:10px}
+
+.fest-note{margin-top:28px;padding:20px 22px;border:1px dashed var(--line-2);border-radius:var(--radius);
+  color:var(--muted);font-size:13px;line-height:1.9;background:#fafbff}
+.fest-note b{color:var(--text)}
+
+/* 时间轴（专题合集用） */
+.sp-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.sp-card{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
+  border-radius:var(--radius);padding:24px;text-decoration:none;color:inherit;
+  box-shadow:0 1px 2px rgba(16,24,40,.03);transition:border-color .2s,box-shadow .2s,transform .2s}
+.sp-card:hover{border-color:var(--accent-line);box-shadow:0 14px 32px rgba(31,111,235,.1);transform:translateY(-2px)}
+.sp-card .sp-kicker{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);letter-spacing:.06em}
+.sp-tag{padding:2px 8px;border-radius:999px;border:1px solid var(--line-2);font-size:11px;color:var(--muted)}
+.sp-tag.on{border-color:var(--accent-line);background:#eef5ff;color:var(--accent)}
+.sp-tag.done{border-color:var(--line);background:#f6f7fa;color:var(--dim)}
+.sp-card h2{font-size:22px;margin:14px 0 8px;letter-spacing:.01em}
+.sp-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.8}
+.sp-card .sp-go{margin-top:auto;padding-top:18px;color:var(--accent);font-size:12.5px;letter-spacing:.04em}
+.sp-month{margin:34px 0 14px;font-size:12px;letter-spacing:.14em;color:var(--dim)}
+
+@media(max-width:900px){.fest-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){.sp-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.fest-grid{grid-template-columns:1fr}.fest-hero{padding:62px 0 38px}}

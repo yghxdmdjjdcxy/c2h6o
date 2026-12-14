@@ -15,6 +15,21 @@ events/
 
 页面文件都在这里，入口统一走 `/special`，页脚只留一条链接。
 
+| 页面 | 地址 | 日子 |
+|---|---|---|
+| 开站满月 | `/event/firstmonth` | 2026-12-28 |
+| 跨年值守 | `/event/newyear` | 2026-12-31 |
+| 春节值守 | `/event/spring` | 2027-02-06 → 02-20（元宵） |
+| 清明 | `/event/qingming` | 2027-04-05 |
+| 劳动节 | `/event/labor` | 2027-05-01 → 05-05 |
+| 端午 | `/event/dragonboat` | 2027-06-09 |
+| 中秋 | `/event/midautumn` | 2027-09-15 |
+| 12·13 纪念 | `/memorial` | 每年 12-13 |
+
+农历日期用 `CalendarConvert` 核对过：2027-02-06 正月初一、02-20 正月十五、06-09 五月初五、09-15 八月十五。
+
+样式统一在 `/assets/events.css`，新页面只写内容，不再各带一份内联样式。
+
 ## 三个动作
 
 1. **写**：`cp events/_template.html events/spring.html`，改标题和正文。
