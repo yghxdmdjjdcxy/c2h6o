@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>清明 · 静默的代价 · 2027.04.05 · C2H6O</title>
-<meta name="description" content="关于静默更新：为什么默认不打扰，什么必须打扰，以及静默必须配上的三样东西。">
+<title>清明 · 这几天我们尽量不出声 · 2027.04.05 · C2H6O</title>
+<meta name="description" content="有人问假期你们有人在吗。回信很短：在，只是不需要你知道。关于静默更新的三原则与它的底线。">
 <meta name="theme-color" content="#fbfaf7">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
@@ -29,6 +29,19 @@ body{background:var(--q-paper)}
 .qm ol b{color:var(--q-ink);font-weight:600}
 .qm-end{padding:44px 0 78px;font-family:var(--serif);font-size:14px;color:var(--q-3);letter-spacing:.04em}
 .qm-end a{color:var(--q-2);text-decoration:none;border-bottom:1px solid var(--q-line);padding-bottom:2px}
+
+.qm-btn{appearance:none;border:1px solid var(--q-line);background:transparent;color:var(--q-2);
+  padding:11px 22px;margin:30px 0 0;font-family:var(--serif);font-size:14px;letter-spacing:.14em;
+  cursor:pointer;border-radius:2px;transition:background .25s,color .25s,border-color .25s}
+.qm-btn:hover{background:var(--q-ink);border-color:var(--q-ink);color:var(--q-paper)}
+.qdark{position:fixed;inset:0;z-index:99;background:#08080a;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:20px;opacity:0;pointer-events:none;transition:opacity .9s ease}
+.qdark.on{opacity:1;pointer-events:auto}
+.qdark p{margin:0;font-family:var(--serif);font-size:clamp(19px,3.2vw,28px);letter-spacing:.22em;color:#ded9cf}
+.qdark small{font-size:10.5px;letter-spacing:.26em;color:#5f5b55}
+.qm-quote{padding:40px 0 0;border-top:1px solid var(--q-line);margin-top:44px}
+.qm-quote p{margin:0;font-family:var(--serif);font-size:clamp(22px,3.2vw,32px);line-height:1.7;
+  letter-spacing:.06em;color:var(--q-ink)}
 @media(max-width:640px){.qm{padding:0 22px}.qm-top{padding:52px 0 6px}.qm p{font-size:16px}}
 </style>
 </head>
@@ -48,10 +61,12 @@ body{background:var(--q-paper)}
 <div class="qm">
   <div class="qm-top">
     <div class="qm-k">2027.04.05 · 清明</div>
-    <h1>安静地，<br>把该做的事<em>做完</em>。</h1>
+    <h1>这几天，<br>我们尽量<em>不出声</em>。</h1>
   </div>
 
-  <p class="first">这套东西大部分时间应该是看不见的。装完之后，用户不需要知道今天是第几版规则、云端几点签发、沙箱跑了几轮——只要它还在那儿。</p>
+  <p class="first">上周有人写信来问：假期你们有人在吗。回信写得很短——在，只是不需要你知道。</p>
+
+  <p>这套东西大部分时间应该是看不见的。装完之后，用户不需要知道今天是第几版规则、云端几点签发、沙箱跑了几轮，只要它还在那儿。</p>
 
   <p>所以我们默认静默更新。规则包和病毒库在后台换掉，不弹窗、不要求重启、不打断手里正在做的事。版本号在界面里查得到，但它不会主动来找你。</p>
 
@@ -70,11 +85,22 @@ body{background:var(--q-paper)}
 
   <p>静默也有底线：坏消息必须出声。规则包验签失败、云端连续超时、防护组件没起来——这三件事无论多打扰都得说，而且要直接说「现在防护不完整」，不能包成一句「已为您优化」。</p>
 
-  <p>清明这几天照常签发、照常更新，不额外弹任何东西。安静是我们能给的最好的状态。</p>
+  <p>清明这几天照常签发、照常更新，不额外弹任何东西。下面这个按钮，是这个月里唯一一次由我们主动打断你——想试试安静是什么样，就点一下。</p>
+
+  <button class="qm-btn" type="button" id="lights">关灯</button>
+
+  <div class="qm-quote">
+    <p>最好的防护，<br>是让人忘记防护存在。</p>
+  </div>
 
   <div class="qm-end">
     <a href="/special">← 全部专题</a>
   </div>
+</div>
+
+<div class="qdark" id="dark" role="dialog" aria-label="安静模式">
+  <p>它在，不打扰。</p>
+  <small>点任意处回来</small>
 </div>
 
 <footer style="border-top:1px solid var(--q-line)"><div class="wrap">
@@ -87,5 +113,16 @@ body{background:var(--q-paper)}
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">special · qingming</span></div>
 </div></footer>
+<script>
+(function(){
+  var dark=document.getElementById('dark'),btn=document.getElementById('lights');
+  if(!dark||!btn)return;
+  function on(){dark.classList.add('on');}
+  function off(){dark.classList.remove('on');}
+  btn.addEventListener('click',on);
+  dark.addEventListener('click',off);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')off();});
+})();
+</script>
 </body>
 </html>

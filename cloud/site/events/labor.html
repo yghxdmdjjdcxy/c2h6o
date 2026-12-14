@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>劳动节 · 换机前检查单 · 2027.05.01 — 05.05 · C2H6O</title>
-<meta name="description" content="换机或重装前要带走的七项：隔离区、自定义规则、阈值、历史、授权、旧安装包、基线扫描。">
+<title>劳动节 · 一台用了两年的机器，今天退休 · 2027.05.01 — 05.05 · C2H6O</title>
+<meta name="description" content="这台机器跟了我两年。换机那天，它记住的七样东西要带走：隔离区、自定义规则、阈值、历史、授权、旧安装包、基线扫描。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--lb:#1f4d46;--lb-2:#3d7a6f;--lb-soft:#f1f6f4;--lb-line:#dbe6e2;--lb-sand:#f7f4ec}
@@ -57,7 +57,10 @@
 .msg b{color:#16211f}
 .msg u{text-decoration:none;border-bottom:2px solid #cddcd7}
 .msg-foot{padding:8px 2px 0;font-size:12.5px;color:#7d8b87;line-height:1.8}
-.tipbox{margin:44px 0 70px;padding:22px 24px;border-radius:14px;background:var(--lb-sand);
+.lb-quote{margin:52px 0 0;padding-top:34px;border-top:1px solid var(--lb-line)}
+.lb-quote p{margin:0;font-family:"Source Han Serif SC","Noto Serif SC",serif;
+  font-size:clamp(22px,3.2vw,32px);line-height:1.7;letter-spacing:.05em;color:#16211f}
+.tipbox{margin:26px 0 70px;padding:22px 24px;border-radius:14px;background:var(--lb-sand);
   border:1px solid #ece5d4;color:#5c5343;font-size:13.5px;line-height:1.9}
 .tipbox b{color:#2f2b22}
 @media(max-width:720px){
@@ -86,11 +89,11 @@
   <div class="pass">
     <div class="pass-main">
       <div class="pass-k">2027.05.01 — 05.05 · 换机前检查单</div>
-      <h1>换一台机器，<br><em>这七项</em>别落下。</h1>
-      <p>假期换机、重装系统的人比平时多。下面七项是装回来之后最容易被忘的部分——默认规则会随安装包一起回来，自己配置的那些不会。</p>
+      <h1>这台机器跟了我两年，<br>今天<em>退休</em>。</h1>
+      <p>换机的理由很普通：风扇响、开机慢、装不下新的编译环境。真正麻烦的不是搬数据，是那些只存在于「上一次设置」里的东西——它还替我记着，但它走了就没人记着了。</p>
       <div class="pass-meta">
-        <span>假期<b>5 天</b></span>
-        <span>检查项<b>7 项</b></span>
+        <span>它陪了我<b>两年</b></span>
+        <span>要带走<b>7 项</b></span>
         <span>预计耗时<b>约 6 分钟</b></span>
         <span>适用<b>换机 / 重装</b></span>
       </div>
@@ -99,8 +102,8 @@
   </div>
 
   <section class="lb-sec">
-    <h2>逐项勾选</h2>
-    <p class="sub">点一下就能勾上。七项做完，新机器上线就是原来的状态，不用等出事才发现少了什么。</p>
+    <h2>它记住的东西，带走</h2>
+    <p class="sub">点一下就能勾上。默认规则会跟着安装包一起回来，下面这些不会——它们是我这两年一次次手动改出来的。</p>
     <div class="list" id="list">
       <label class="item"><input type="checkbox"><span class="txt"><b>导出隔离区清单</b><span>隔离区里还在的东西先导一份记录。里面有可能是误判，重装前不核对，重装后就找不回来了。</span></span></label>
       <label class="item"><input type="checkbox"><span class="txt"><b>抄下自己加的白名单与排除项</b><span>哪些目录被排除、哪些签名被信任，逐条记下来。这些是手动加的，安装包不会替你带回来。</span></span></label>
@@ -131,6 +134,10 @@
       </div>
     </div>
   </section>
+
+  <div class="lb-quote">
+    <p>软件换一台机器要十分钟，<br>习惯换一台机器要很久。</p>
+  </div>
 
   <div class="tipbox">
     <b>假期这边的安排：</b>5 天短假，规则与病毒库照常签发；安装包只发安全修复，不做功能更新；误报工单当日处理，加急通道对「可信签名被拦」这类工单优先。

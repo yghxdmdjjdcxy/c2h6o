@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>端午 · 一个样本的四步 · 2027.06.09 · C2H6O</title>
-<meta name="description" content="判定链路的四步：静态判定、云查、沙箱、结论与命名，以及一个样本从双击到入库的三十七秒。">
+<title>端午 · 它只花了三十七秒 · 2027.06.09 · C2H6O</title>
+<meta name="description" content="凌晨两点送来一个样本，人不敢下结论，机器也不敢。四步判定与那三十七秒的账。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--db-ink:#151a19;--db-2:#5a6260;--db-3:#8d9694;--db-line:#dfe3e1;--db-red:#b8432f;--db-grid:#eef1ef}
@@ -49,7 +49,12 @@
   font-family:var(--mono,monospace);font-size:12.5px}
 .steps q.red{background:#fdf6f4;border-left-color:var(--db-red)}
 .steps span{display:block;font-size:12.5px;color:var(--db-2);line-height:1.8}
-.db-tail{margin:56px 0 0;padding:24px 0 74px;border-top:1px solid var(--db-line);display:flex;
+.db-lead{max-width:660px;margin:46px 0 -18px;color:var(--db-2);font-size:14px;line-height:1.9}
+.db-quote{margin:54px 0 0;padding-top:34px;border-top:1px solid var(--db-line)}
+.db-quote p{margin:0;font-family:"Source Han Serif SC","Noto Serif SC",serif;
+  font-size:clamp(24px,3.6vw,36px);line-height:1.6;letter-spacing:.06em;color:var(--db-ink)}
+.db-quote small{display:block;margin-top:14px;font-size:11px;letter-spacing:.2em;color:var(--db-3)}
+.db-tail{margin:34px 0 0;padding:24px 0 74px;border-top:1px solid var(--db-line);display:flex;
   justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center}
 .db-tail p{margin:0;max-width:640px;font-size:13.5px;color:var(--db-2);line-height:1.9}
 .db-tail p b{color:var(--db-ink)}
@@ -77,9 +82,11 @@
 <div class="db">
   <div class="db-hero">
     <div class="db-k"><i></i>2027.06.09 · 五月初五 · 端午</div>
-    <h1>一个样本进来，四步，<br>然后才<em>有结论</em>。</h1>
-    <p>判定不是一次哈希比对。静态规则先给初判，云端补历史，沙箱补行为，最后才是命名和入库。这四步里任何一步都可以给出「拦」，但「放」必须四步都过。</p>
+    <h1>凌晨两点送来的东西，<br>我不敢<em>下结论</em>。</h1>
+    <p>它长得像个正常的装机包：有签名区块、有图标、体积也不大。盯着看了一会儿，最后还是把它交给机器——让静态规则先看一眼，再让云查翻历史，最后扔进沙箱真跑一遍。人在不确定的时候，最容易靠猜，但它不该靠猜。</p>
   </div>
+
+  <p class="db-lead">四步里任何一步都可以给出「拦」，但「放」必须四步都过。顺序也不能换：先便宜的后贵的，先本地的后云端的。</p>
 
   <div class="flow">
     <div class="node">
@@ -108,7 +115,7 @@
     <div class="case-side">
       <h2>一个样本的全程</h2>
       <div class="big">37<small>秒，从双击到入库</small></div>
-      <p>这是把一次真实上报按环节摊开的时间分布。绝大部分时间花在沙箱里——静态和云查加起来不到三秒，剩下三十多秒都在等行为跑完。</p>
+      <p>这是它从被双击到拿到名字的全部时间。绝大部分花在沙箱里——静态和云查加起来不到三秒，剩下三十多秒都在等它把动作做完。快不是目的，快而且说得出理由才是。</p>
     </div>
     <ol class="steps">
       <li>
@@ -148,6 +155,11 @@
         <span>名字一旦落库，后续同一个指纹的云查直接命中，不再进沙箱。这是第二个人比第一个人快的原因。</span>
       </li>
     </ol>
+  </div>
+
+  <div class="db-quote">
+    <p>快，而且说得出为什么。</p>
+    <small>DRAGON BOAT · 2027</small>
   </div>
 
   <div class="db-tail">

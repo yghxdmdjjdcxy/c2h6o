@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>春节 · 假期发布纪律 · 2027.02.06 — 02.20 · C2H6O</title>
-<meta name="description" content="春节十五天里，哪几类改动照常发、哪几类压到节后，以及原因。">
+<title>春节 · 机器不过年，但我们过 · 2027.02.06 — 02.20 · C2H6O</title>
+<meta name="description" content="除夕最后一班交接、假期里哪些改动会被压住、回来第一件事。春节十五天的值班与发布记录。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--sp-red:#a63d33;--sp-red-soft:#fdf3f1;--sp-line:#ece4e0;--sp-ink:#20191a}
@@ -41,10 +41,27 @@ table.talk td.a{color:#2f2a29;font-size:13px}
   color:#5d5352;font-size:13.5px;line-height:1.9}
 .sp-note b{color:var(--sp-ink)}
 .sp-foot{padding:46px 0 74px}
+.notes3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:6px 0 0}
+.note3{position:relative;background:#fffdf7;border:1px solid #eee3cf;border-radius:3px;
+  padding:24px 20px 20px;box-shadow:0 14px 26px -22px rgba(120,90,50,.6)}
+.note3:nth-child(1){transform:rotate(-1.1deg)}
+.note3:nth-child(2){transform:rotate(.7deg)}
+.note3:nth-child(3){transform:rotate(-.5deg)}
+.note3:before{content:"";position:absolute;left:50%;top:-7px;transform:translateX(-50%) rotate(-2deg);
+  width:54px;height:13px;background:rgba(190,160,110,.34)}
+.note3 h3{margin:0 0 9px;font-size:14px;color:var(--sp-ink)}
+.note3 p{margin:0;font-size:12.8px;line-height:1.9;color:#6b6160}
+.sp-quote{padding:52px 0 0;border-top:1px solid var(--sp-line);margin-top:44px}
+.sp-quote p{font-family:"Source Han Serif SC","Noto Serif SC",serif;font-size:clamp(24px,3.5vw,36px);
+  line-height:1.62;letter-spacing:.05em;color:var(--sp-ink);margin:0}
+.sp-quote small{display:block;margin-top:16px;font-size:11px;letter-spacing:.2em;color:#a89a97}
+.sp-foot p.bye{margin:0 0 18px;font-size:14.5px;color:#5d5352}
 @media(max-width:760px){
   .sp{padding:0 20px}
   .sp-hero:after{display:none}
   .phases{grid-template-columns:1fr}
+  .notes3{grid-template-columns:1fr}
+  .note3{transform:none !important}
   table.talk,table.talk tbody,table.talk tr,table.talk td,table.talk th{display:block;width:auto}
   table.talk th{display:none}
   table.talk tr{padding:6px 0 14px;border-bottom:1px solid var(--sp-line)}
@@ -70,8 +87,8 @@ table.talk td.a{color:#2f2a29;font-size:13px}
 <div class="sp">
   <div class="sp-hero">
     <div class="sp-k">2027.02.06 — 02.20 · 正月初一 至 正月十五</div>
-    <h1>假期里改一行规则，<br>代价比<em>漏一个样本</em>高。</h1>
-    <p>春节这十五天我们照常签发规则、照常跑样本，但有几类改动会被压住不动。原因都写在表里——不是保守，是这几件事在没人盯的时候出错，回滚的成本比收益高。</p>
+    <h1>机器不过年，<br>但我们<em>过</em>。</h1>
+    <p>除夕那天，群里最后一条消息是「我回老家了，告警转到我手机上」，后面跟着一张饭桌的照片。这十五天规则照发、样本照跑，但有几类改动会被压住不动——不是保守，是这几件事在没人盯的时候出错，回滚比不做还贵。</p>
     <div class="sp-meta">
       <span><b>15</b>天假期</span>
       <span><b>5</b>类改动分级</span>
@@ -118,6 +135,16 @@ table.talk td.a{color:#2f2a29;font-size:13px}
   </section>
 
   <section class="sp-sec">
+    <h2>离开之前，留下三张纸条</h2>
+    <p class="lead">这几句是贴在自己电脑边上的，不是给别人看的规范。真正的交接不在文档里，在这三张纸上。</p>
+    <div class="notes3">
+      <div class="note3"><h3>走之前</h3><p>把「只有我知道」的事写成脚本。最后一条提交信息写的是：本次改动已备份，快照可回滚。</p></div>
+      <div class="note3"><h3>夜里如果响了</h3><p>先看有没有人复核，再看要不要动。三类走加急：可信签名被拦、白名单失效、云端 5xx。其余排到初四。</p></div>
+      <div class="note3"><h3>回来第一件事</h3><p>把假期压下来的工单、误报、没出结论的沙箱任务一次清完。别一边清账一边上新规则。</p></div>
+    </div>
+  </section>
+
+  <section class="sp-sec">
     <h2>三段节奏</h2>
     <div class="phases">
       <div class="phase"><b>节前 · 腊月廿三到除夕</b><h3>封版与盘点</h3><p>最后一次结构性改动留在这里：规则包封版、镜像基线与快照对齐、备份定时器复验一遍、把「只有我知道」的操作写成脚本。</p></div>
@@ -130,7 +157,13 @@ table.talk td.a{color:#2f2a29;font-size:13px}
     <b>封版不等于冻结：</b>节中仍然可以改，只是要走一次复核。三类走加急，不等复核档期——可信签名被拦、白名单失效、云端 5xx。其余按序排，排到节后也没关系。
   </div>
 
+  <div class="sp-quote">
+    <p>把机器交给它自己，<br>是这件事做久之后才敢做的事。</p>
+    <small>SPRING · 2027</small>
+  </div>
+
   <div class="sp-foot">
+    <p class="bye">新年好。如果你那天也在值班，记得吃饭。</p>
     <a class="btn ghost" href="/special">← 全部专题</a>
     <a class="btn primary" href="/changelog">看更新日志</a>
   </div>

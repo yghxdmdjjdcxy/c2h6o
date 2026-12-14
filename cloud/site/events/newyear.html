@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>跨年值守 · 2026.12.31 → 2027.01.01 · C2H6O</title>
-<meta name="description" content="跨年这一晚的值守表：几点做什么、看哪些指标、出问题先动哪一步。">
+<title>跨年 · 二十三点，手机亮了一下 · 2026.12.31 → 2027.01.01 · C2H6O</title>
+<meta name="description" content="跨年那晚我在亲戚家，十一点五十手机亮了一下。值守表、换日检查，以及那一分钟为什么不做任何变更。">
 <meta name="theme-color" content="#0b0d12">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
@@ -50,6 +50,13 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .tail{display:flex;gap:18px;flex-wrap:wrap;padding:6px 0 64px;font-size:12.5px}
 .tail a{color:var(--n-2);text-decoration:none;border-bottom:1px solid var(--n-line);padding-bottom:2px}
 .tail a:hover{color:var(--n-ink);border-color:var(--n-3)}
+.cd-box{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 46px;
+  font-family:var(--mono);font-size:12px;color:var(--n-3);letter-spacing:.08em}
+.cd{font-size:14px;color:var(--n-accent);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.nquote{margin:8px 0 0;padding-top:32px;border-top:1px solid var(--n-line)}
+.nquote p{margin:0;font-family:"Source Han Serif SC","Noto Serif SC",serif;
+  font-size:clamp(22px,3.4vw,34px);line-height:1.65;letter-spacing:.06em;color:var(--n-ink)}
+.nquote small{display:block;margin-top:14px;font-size:11px;letter-spacing:.2em;color:var(--n-3)}
 @media(max-width:720px){
   .nw{padding:0 20px}
   .checks{grid-template-columns:1fr}
@@ -67,8 +74,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 
   <div class="nhero">
     <div class="k">2026.12.31 18:00 — 2027.01.01 09:00</div>
-    <h1>这一晚没人盯着，<br>规则得<em>自己站住</em>。</h1>
-    <p>跨年是全年唯一一个「所有人同时不在」的窗口。值守表不是仪式，是给交接班用的：几点看什么，出问题先动哪一步。</p>
+    <h1>二十三点，<br>手机<em>亮了一下</em>。</h1>
+    <p>跨年那晚我在亲戚家，电视开着晚会。十一点五十，手机亮了一下，是告警在做外网连通测试。没出事，但我还是拿着它坐到阳台上，一直看到零点过五分才回屋。这一年它挡了多少次我记不清，但它没在我睡着的时候睡过。</p>
   </div>
 
   <div class="clock">
@@ -76,6 +83,11 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
     <span class="unit">UTC+8</span>
   </div>
   <div class="clock-note">跨年的这一分钟，判定链路和前一分钟没有任何区别。</div>
+
+  <div class="cd-box">
+    <span class="cd-label">距离下一次跨年值守</span>
+    <span class="cd" id="cd">—</span>
+  </div>
 
   <section class="sec">
     <h2>值守表</h2>
@@ -98,11 +110,32 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
     </div>
   </section>
 
+  <div class="nquote">
+    <p>那一分钟，<br>大多数人不会记得，我们记得。</p>
+    <small>NEW YEAR · 2026/2027</small>
+  </div>
+
   <div class="tail">
     <a href="/things">服务状态</a>
     <a href="/docs">云查 API</a>
     <a href="/special">全部专题</a>
   </div>
 </div>
+<script>
+(function(){
+  var el=document.getElementById('cd');
+  if(!el)return;
+  var target=new Date('2026-12-31T23:59:00+08:00').getTime();
+  function pad(n){return n<10?'0'+n:''+n;}
+  function tick(){
+    var d=target-Date.now();
+    if(d<=0){el.textContent='已在值守中';return;}
+    var day=Math.floor(d/86400000),h=Math.floor(d%86400000/3600000),
+        m=Math.floor(d%3600000/60000),sec=Math.floor(d%60000/1000);
+    el.textContent=day+' 天 '+pad(h)+':'+pad(m)+':'+pad(sec);
+  }
+  tick();setInterval(tick,1000);
+})();
+</script>
 </body>
 </html>

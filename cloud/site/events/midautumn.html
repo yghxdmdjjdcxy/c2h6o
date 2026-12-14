@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>中秋 · 一条规则的标注版 · 2027.09.15 · C2H6O</title>
-<meta name="description" content="以一条进程镂空规则为例，标注五处决定它可靠不可靠的地方：描述、字符串、字节片段、条件组合、体积上限。">
+<title>中秋 · 月亮升起来的时候，我在看一条规则 · 2027.09.15 · C2H6O</title>
+<meta name="description" content="家里人发来一张月亮的照片，我在担心一条规则会不会误伤正常的软件。五处标注说明它为什么敢上线。">
 <link rel="stylesheet" href="/assets/site.css">
 <style>
 :root{--ma-bg:#faf7f1;--ma-ink:#1a1712;--ma-2:#5d574c;--ma-3:#8f8879;--ma-line:#e6dfd1;
@@ -53,7 +53,11 @@ body{background:var(--ma-bg)}
 .gate div{border:1px solid var(--ma-line);border-radius:12px;padding:18px 20px;background:var(--ma-card)}
 .gate b{display:block;font-size:14px;color:var(--ma-ink);margin-bottom:6px}
 .gate span{font-size:12.8px;color:var(--ma-2);line-height:1.8}
-.ma-tail{margin:50px 0 0;padding:22px 0 74px;border-top:1px solid var(--ma-line);display:flex;
+.ma-quote{margin:54px 0 0;padding-top:34px;border-top:1px solid var(--ma-line)}
+.ma-quote p{margin:0;font-family:"Source Han Serif SC","Noto Serif SC",serif;
+  font-size:clamp(24px,3.6vw,36px);line-height:1.6;letter-spacing:.06em;color:var(--ma-ink)}
+.ma-quote small{display:block;margin-top:14px;font-size:11px;letter-spacing:.2em;color:var(--ma-3)}
+.ma-tail{margin:34px 0 0;padding:22px 0 74px;border-top:1px solid var(--ma-line);display:flex;
   justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--ma-2)}
 @media(max-width:900px){
   .ma{padding:0 20px}
@@ -76,8 +80,8 @@ body{background:var(--ma-bg)}
 <div class="ma">
   <div class="ma-hero">
     <div class="ma-k">2027.09.15 · 八月十五 · 中秋</div>
-    <h1>一条规则靠不靠得住，<br>看五处就知道。</h1>
-    <p>规则写得越宽，命中越多，误报也越多。下面是一条在用的进程镂空规则，五处标注是它敢上线的理由——每一处都能解释自己为什么这么写。</p>
+    <h1>月亮升起来的时候，<br>我在担心它<em>误伤</em>。</h1>
+    <p>家里人发来一张月亮的照片，我在这边改一行 condition。这条规则拦的是进程镂空，很常见的恶意手法；可今天晚上我想的全是另一面——它会不会顺手拦住一个正常的软件，让别人一个下午白干。</p>
   </div>
 
   <div class="ma-body">
@@ -126,8 +130,13 @@ body{background:var(--ma-bg)}
     </div>
   </section>
 
+  <div class="ma-quote">
+    <p>误报的代价，<br>是别人一个下午。</p>
+    <small>MID-AUTUMN · 2027</small>
+  </div>
+
   <div class="ma-tail">
-    <p style="margin:0;max-width:620px">中秋当天按假期值守：规则包提前封版，云端不降级，误报走加急。节后第一件事是复核假期里新增的那几条规则，把命中多但依据弱的下掉。</p>
+    <p style="margin:0;max-width:620px">中秋当天按假期值守：规则包提前封版，云端不降级，误报走加急。节后第一件事是复核假期里新增的那几条规则，把命中多但依据弱的下掉。中秋快乐——早点回家，月亮在这边也一样圆。</p>
     <a class="btn ghost" href="/special">← 全部专题</a>
   </div>
 </div>
