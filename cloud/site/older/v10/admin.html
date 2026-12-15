@@ -1,0 +1,1989 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C2H6O · 管理后台</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --line:#e4e8ef; --ink:#0f1729; --mut:#6b7688;
+    --blue:#2563eb; --blue-d:#1d4ed8; --blue-soft:#eff4ff;
+    --red:#b42318; --red-bg:#fee2e2; --red-line:#dc2626;
+    --amber:#b45309; --amber-bg:#fef3c7;
+    --green:#15803d; --green-bg:#dcfce7;
+    --gray:#64748b; --gray-bg:#f1f5f9;
+    --shadow:0 1px 3px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;background:none;color:inherit}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 11px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- 登录 ---------- */
+  #gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .gatebox{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+           padding:26px 24px;box-shadow:var(--shadow)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:34px;height:34px;border-radius:9px;background:var(--blue);color:#fff;display:flex;
+        align-items:center;justify-content:center;font-weight:700;font-size:15px}
+  .brand b{font-size:16px;letter-spacing:.4px;display:block;line-height:1.2}
+  .brand small{display:block;color:var(--mut);font-size:10.5px;letter-spacing:1.6px}
+  .tabs{display:flex;gap:6px;margin:16px 0 14px;background:#f1f4f8;padding:4px;border-radius:9px}
+  .tabs button{flex:1;padding:8px;color:var(--mut);border-radius:7px;font-size:13px}
+  .tabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+  .field{margin-bottom:11px}
+  .field label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
+  .field input{width:100%}
+  .pri{width:100%;padding:11px;background:var(--blue);color:#fff;font-weight:600}
+  .pri:hover{background:var(--blue-d)}
+  .pri:disabled{opacity:.55;cursor:default}
+  .msg{margin-top:11px;font-size:13px;padding:9px 11px;border-radius:8px;display:none}
+  .msg.show{display:block}
+  .msg.err{background:var(--red-bg);color:var(--red)}
+  .msg.ok{background:var(--green-bg);color:var(--green)}
+
+  /* ---------- 布局 ---------- */
+  #app{display:none;min-height:100vh;grid-template-columns:208px 1fr}
+  #app.on{display:grid}
+  aside{background:#0f172a;color:#c7d2e0;padding:18px 12px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  aside .brand b{color:#fff}
+  aside .brand small{color:#64748b}
+  nav{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+  nav a{padding:9px 11px;border-radius:8px;color:#c7d2e0;font-size:13.5px}
+  nav a.on{background:#1e293b;color:#fff;font-weight:600}
+  nav a:hover{background:#1e293b}
+  .who{margin-top:auto;font-size:12px;color:#94a3b8;padding:10px 11px;border-top:1px solid #1e293b}
+  .who b{display:block;color:#e2e8f0;font-size:13px}
+  .who button{margin-top:9px;width:100%;padding:7px;background:#1e293b;color:#9fb0c6;font-size:12px;border-radius:7px}
+  .who button:hover{background:#334155;color:#fff}
+
+  main{padding:22px 26px 60px;max-width:1400px}
+  .head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
+  .head h1{font-size:20px;margin:0 0 3px}
+  .head .sub{color:var(--mut);font-size:12.5px}
+  .head .sp{flex:1}
+  .seg{display:flex;gap:2px;background:#e9edf3;padding:3px;border-radius:9px}
+  .seg button{padding:6px 12px;font-size:12.5px;color:var(--mut);border-radius:7px}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+  .ghost{padding:7px 12px;font-size:12.5px;background:#fff;border:1px solid var(--line);color:#374151}
+  .ghost:hover{background:#f8fafc}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .card .hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #eef1f6}
+  .card .hd h2{font-size:14px;margin:0;flex:1;font-weight:600}
+  #v-vault .hd h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #vault-pack{width:auto;flex:0 0 auto;white-space:nowrap;padding:8px 16px}
+  .card .hd .more{font-size:12.5px;color:var(--mut)}
+  .card .hd .more:hover{color:var(--blue)}
+
+  /* ---------- KPI ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px 10px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .kpi .label{font-size:12px;color:var(--mut)}
+  .kpi .value{font-size:30px;font-weight:700;line-height:1.15;margin-top:5px;letter-spacing:-.02em}
+  .kpi .trend{font-size:12px;margin-top:3px;color:var(--mut)}
+  .kpi .trend b{font-weight:600}
+  .kpi .trend.up{color:var(--red)}
+  .kpi .trend.down{color:var(--green)}
+  .kpi .spark{position:absolute;right:12px;bottom:10px;width:78px;height:30px;opacity:.9}
+  .kpi.hot .value{color:var(--red)}
+
+  /* ---------- 图表行 ---------- */
+  .split{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:14px}
+  .chartbox{padding:8px 14px 14px}
+  .legend{display:flex;gap:14px;padding:8px 4px 0;font-size:12px;color:var(--mut)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+  .ring-wrap{display:flex;align-items:center;gap:14px;padding:14px 16px 16px}
+  .ring-legend{flex:1;font-size:12.5px}
+  .ring-legend div{display:flex;align-items:center;gap:7px;padding:4px 0;color:#42526b}
+  .ring-legend .n{margin-left:auto;font-weight:600;color:var(--ink)}
+
+  /* ---------- 表格 ---------- */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:#fafbfd;z-index:2;text-align:left;color:var(--mut);font-weight:500;
+     font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;padding:9px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 14px;border-bottom:1px solid #f0f3f7;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:#fafbfd}
+  tbody tr.malicious td{background:#fff7f7}
+  tbody tr.malicious td:first-child{box-shadow:inset 3px 0 0 var(--red-line)}
+  tbody tr.malicious:hover td{background:#fff1f1}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .fname{font-weight:600;color:var(--ink);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub2{display:flex;align-items:center;gap:6px;margin-top:2px;color:#94a3b8;font-size:11.5px}
+  .copy{font-size:10.5px;color:#94a3b8;padding:1px 5px;border:1px solid #e6ebf2;border-radius:5px;background:#fff}
+  .copy:hover{color:var(--blue);border-color:#c7d7f5}
+
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  .badge.malicious{background:var(--red-bg);color:#b91c1c}
+  .badge.suspicious{background:var(--amber-bg);color:var(--amber)}
+  .badge.clean{background:var(--green-bg);color:var(--green)}
+  .badge.unknown{background:var(--gray-bg);color:var(--gray)}
+
+  .score{display:flex;align-items:center;gap:8px;min-width:96px}
+  .score b{width:24px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  .score .bar{flex:1;height:5px;background:#eef1f6;border-radius:3px;overflow:hidden}
+  .score .bar i{display:block;height:100%;border-radius:3px}
+  .s-low{background:#16a34a}.s-mid{background:#f59e0b}.s-high{background:#dc2626}
+
+  .sb{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
+  .sb.done{color:var(--green)}.sb.running{color:var(--blue)}.sb.skip{color:#94a3b8}.sb.fail{color:var(--red)}
+  .sb .dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+  .sb.running .dot{animation:pulse 1.2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+  .rowmenu{position:relative}
+  .dots{width:28px;height:26px;border-radius:6px;color:#7b8798;font-size:15px;line-height:1;background:#f4f6fa}
+  .dots:hover{background:#e9eef6;color:var(--ink)}
+  .menu{position:absolute;right:0;top:30px;z-index:20;min-width:150px;background:#fff;border:1px solid var(--line);
+        border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.12);padding:5px;display:none}
+  .menu.on{display:block}
+  .menu button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:7px;font-size:12.5px;color:#374151}
+  .menu button:hover{background:#f4f6fa}
+  .menu .sep{height:1px;background:#eef1f6;margin:4px 2px}
+  .menu .danger{color:var(--red)}
+  .menu .danger:hover{background:#fdecea}
+
+  .filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #eef1f6;background:#fcfdfe}
+  .filters input[type=text]{width:230px}
+  .filters .switch{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#42526b;cursor:pointer}
+  .filters .switch input{width:auto;padding:0;accent-color:var(--blue)}
+
+  .pager{display:flex;align-items:center;gap:10px;padding:11px 16px;border-top:1px solid #eef1f6;font-size:12.5px;color:var(--mut)}
+  .pager .sp{flex:1}
+  .pager button{padding:5px 11px;border:1px solid var(--line);background:#fff;font-size:12.5px}
+  .pager button:disabled{opacity:.45;cursor:default}
+
+  .empty{padding:34px;text-align:center;color:var(--mut);font-size:13px}
+  .empty .big{font-size:22px;display:block;margin-bottom:6px}
+  .skeleton{height:52px;background:linear-gradient(90deg,#f4f6f9 25%,#eef1f6 37%,#f4f6f9 63%);
+            background-size:400% 100%;animation:sk 1.3s infinite;border-radius:8px;margin:8px 16px}
+  @keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+
+  /* ---------- 概览下半区 ---------- */
+  .half{display:grid;grid-template-columns:1.7fr 1fr;gap:12px;align-items:start}
+  .stack{display:grid;gap:12px}
+  .todo{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid #f0f3f7;font-size:13px;cursor:pointer}
+  .todo:last-child{border-bottom:0}
+  .todo:hover{background:#fafbfd}
+  .todo .ico{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--amber-bg);color:var(--amber)}
+  .todo .t{flex:1}
+  .todo .n{font-weight:700;color:var(--red)}
+  .sys{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#eef1f6}
+  .sys div{background:#fff;padding:11px 14px;font-size:12.5px;color:var(--mut)}
+  .sys b{display:block;font-size:15px;color:var(--ink);margin-top:2px;font-weight:600}
+  .dotline{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+  .ok{background:#16a34a}.bad{background:#dc2626}
+  .biz{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+  .biz .kpi{padding:12px 14px}
+  .biz .kpi .value{font-size:21px}
+  .feed{padding:4px 0}
+  .ev{display:flex;gap:12px;padding:9px 16px;font-size:12.5px;border-bottom:1px solid #f4f6fa}
+  .ev:last-child{border-bottom:0}
+  .ev .t{color:#94a3b8;width:82px;flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+  .ev .txt{flex:1;color:#42526b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ev .tagx{flex:none}
+
+  /* ---------- 抽屉 ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(15,23,42,.32);opacity:0;pointer-events:none;transition:.18s;z-index:40}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:460px;max-width:92vw;background:#fff;z-index:41;
+          transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(16,24,40,.14)}
+  .drawer.on{transform:none}
+  .drawer .dh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .drawer .dh h3{font-size:15px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .drawer .db{padding:16px 18px;overflow:auto;flex:1}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;font-size:12.5px;margin-bottom:16px}
+  .kv .k{color:var(--mut)}
+  .kv .v{color:var(--ink);word-break:break-all}
+  .chain{position:relative;padding-left:20px;margin:4px 0 2px}
+  .chain:before{content:'';position:absolute;left:6px;top:10px;bottom:12px;width:2px;background:#e6ebf3}
+  .cnode{position:relative;padding:9px 11px;border:1px solid var(--line);border-radius:10px;
+    background:#fbfcfe;margin-bottom:9px}
+  .cnode:before{content:'';position:absolute;left:-18px;top:14px;width:8px;height:8px;border-radius:50%;
+    background:#fff;border:2px solid #9fb0c9}
+  .cnode.bad:before{border-color:#dc2626;background:#fee2e2}
+  .cnode.root{background:#f4f8ff;border-color:#d6e2f8}
+  .cnode.root:before{border-color:#2563eb;background:#2563eb}
+  .cnode.end{background:#fff7f7;border-color:#f6d5d5}
+  .cnode.end:before{border-color:#dc2626;background:#dc2626}
+  .cnode .ch{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+  .cnode .ch b{font-size:12.5px;color:#1e293b;font-weight:600;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .cnode .cmd{font-size:10.5px;color:#6b7688;font-family:ui-monospace,Consolas,monospace;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:5px}
+  .cnode .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:10.5px;padding:1px 6px;border-radius:5px;border:1px solid;white-space:nowrap}
+  .chip.f{color:#1d4ed8;border-color:#c7d7f7;background:#eff5ff}
+  .chip.r{color:#b45309;border-color:#f2d9b0;background:#fffaf0}
+  .chip.n{color:#047857;border-color:#bfe5d4;background:#f0fdf6}
+  .cnode details{margin-top:6px}
+  .cnode summary{font-size:11px;color:#6b7688;cursor:pointer;list-style:none;user-select:none}
+  .cnode summary::-webkit-details-marker{display:none}
+  .cnode summary:before{content:'▸ ';font-size:9px}
+  .cnode details[open] summary:before{content:'▾ '}
+  .cnode ul{margin:5px 0 0;padding-left:14px;font-size:10.5px;color:#475569}
+  .cnode li{font-family:ui-monospace,Consolas,monospace;word-break:break-all;margin:1px 0;line-height:1.55}
+  .chain-tag{font-size:9.5px;padding:1px 5px;border-radius:4px;background:#eef2f8;color:#64748b;
+    font-weight:400;flex:none}
+  .shot-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:#6b7688;margin:16px 0 8px}
+  .shot-head span{font-size:11px;color:#94a3b8}
+  .shot-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .shot{margin:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#0b0d12}
+  .shot img{display:block;width:100%;height:auto;cursor:zoom-in}
+  .shot figcaption{padding:5px 7px;font-size:10.5px;color:#8a93a6;background:#fafbfd}
+  .chain-sum{background:#f7f9fc;border:1px solid var(--line);border-radius:11px;padding:13px 14px}
+  .chain-sum .cs-head{display:flex;align-items:center;gap:7px;margin-bottom:9px}
+  .chain-sum .cs-head b{font-size:13px;color:#1e293b}
+  .chain-sum .cs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px 10px;margin-bottom:11px}
+  .chain-sum .cs-grid div{font-size:11.5px;color:#6b7688}
+  .chain-sum .cs-grid b{display:block;font-size:16px;color:#1e293b;font-weight:650;line-height:1.25}
+  .chain-sum .cs-grid b.r{color:#dc2626}
+  .btn-line{display:block;width:100%;padding:9px;border-radius:9px;border:1px solid #d6e2f8;
+    background:#fff;color:#2563eb;font-size:12.5px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn-line:hover{background:#f2f7ff;border-color:#b9d1f7}
+  /* 抽屉内的行为链：一排可折行的节点，比六格数字更省地方也更好读 */
+  .mchain{display:flex;flex-wrap:wrap;align-items:center;gap:5px 3px;margin-bottom:9px}
+  .mchain .mc{display:inline-flex;align-items:baseline;gap:3px;padding:3px 7px;border-radius:6px;
+    background:color-mix(in srgb,var(--c) 8%,#fff);border:1px solid color-mix(in srgb,var(--c) 26%,#fff);
+    font-size:10.5px;color:#475569;white-space:nowrap}
+  .mchain .mc b{font-size:12.5px;font-weight:700;color:var(--c)}
+  .mchain .mc.z{opacity:.45}
+  .mchain .ar{color:#c3cddd;font-size:9px;line-height:1}
+  .mchain-note{font-size:10.5px;color:#8a95a8;margin-bottom:10px}
+  .mchain-note em{font-style:normal;color:#dc2626;font-weight:600}
+  .cmap-mask{position:fixed;inset:0;z-index:60;background:rgba(8,13,24,.72);
+    -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:none;padding:34px 24px}
+  .cmap-mask.on{display:block}
+  .cmap{max-width:1220px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.45);display:flex;flex-direction:column;max-height:calc(100vh - 68px)}
+  .cmap-h{display:flex;align-items:center;gap:10px;padding:15px 20px;border-bottom:1px solid var(--line)}
+  .cmap-h b{font-size:14.5px;color:#1e293b;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cmap-b{overflow:auto;padding:10px 4px 18px}
+  .cmap-legend{display:flex;gap:14px;padding:8px 20px 2px;font-size:11px;color:#6b7688;flex-wrap:wrap}
+  .cmap-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+  .chain-empty{font-size:12px;color:#7b8699;background:#f7f9fc;border:1px dashed #dde4ee;
+    border-radius:9px;padding:14px;text-align:center;line-height:1.7}
+  .drawer pre{background:#0f172a;color:#c9d7e8;padding:12px;border-radius:9px;font-size:11.5px;
+              line-height:1.65;overflow:auto;max-height:320px;margin:0}
+
+  @media (max-width:1100px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .split,.half{grid-template-columns:1fr}
+    .biz{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:760px){
+    #app.on{grid-template-columns:1fr}
+    aside{flex-direction:row;align-items:center;overflow-x:auto;padding:10px;height:auto;position:static}
+    aside .brand small{display:none}
+    nav{flex-direction:row;margin:0 0 0 12px}
+    nav a{white-space:nowrap;font-size:12.5px;padding:7px 10px}
+    .who{margin:0 0 0 auto;border:0;padding:0 0 0 12px;display:flex;align-items:center;gap:8px}
+    .who b{display:none}
+    .who button{margin:0;width:auto;white-space:nowrap}
+    main{padding:16px}
+    .fname{max-width:120px}
+  }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="gatebox">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div><b>C2H6O</b><small>ADMIN CONSOLE</small></div>
+    </div>
+    <div class="tabs">
+      <button id="tab-login" class="on" type="button">登录</button>
+      <button id="tab-reg" type="button">申请管理员</button>
+    </div>
+
+    <div id="pane-login">
+      <div class="field"><label>邮箱</label><input id="l-email" type="email" autocomplete="username" placeholder="you@example.com"></div>
+      <div class="field"><label>密码</label><input id="l-pw" type="password" autocomplete="current-password" placeholder="密码"></div>
+      <button id="btn-login" class="pri" type="button">登录</button>
+    </div>
+
+    <div id="pane-reg" style="display:none">
+      <div class="field"><label>邮箱</label><input id="r-email" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      <div class="field"><label>用户名</label><input id="r-name" type="text" placeholder="2~24 个字符"></div>
+      <div class="field"><label>密码</label><input id="r-pw" type="password" autocomplete="new-password" placeholder="至少 10 位"></div>
+      <button id="btn-reg" class="pri" type="button">提交申请</button>
+      <div style="margin-top:14px;font-size:12px;color:var(--mut);line-height:1.75">
+        提交后需要由现有管理员审核，通过会发邮件通知你。<br>审核期间无法登录，也不会获得任何数据权限。
+      </div>
+    </div>
+
+    <div id="gate-msg" class="msg"></div>
+  </div>
+</div>
+
+<div id="app">
+  <aside>
+    <div class="brand">
+      <div class="logo">C</div>
+      <div><b>C2H6O</b><small>ADMIN</small></div>
+    </div>
+    <nav>
+      <a href="#overview" data-view="overview" class="on">概览</a>
+      <a href="#samples" data-view="samples">样本</a>
+      <a href="#vault" data-view="vault">云病毒库</a>
+      <a href="#pending" data-view="pending">管理员审核</a>
+      <a href="#accounts" data-view="accounts">账号</a>
+      <a href="#orders" data-view="orders">订单</a>
+      <a href="#bans" data-view="bans">IP 封禁</a>
+      <a href="#allow" data-view="allow">白名单</a>
+      <a href="#feedback" data-view="feedback">反馈</a>
+      <a href="#security" data-view="security">安全扫描</a>
+    </nav>
+    <div class="who">
+      <b id="who-name">—</b>
+      <span id="who-role"></span>
+      <button id="btn-logout" type="button">退出</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="head">
+      <div>
+        <h1 id="view-title">概览</h1>
+        <div class="sub" id="view-sub">—</div>
+      </div>
+      <div class="sp"></div>
+      <div id="head-tools" style="display:flex;gap:8px;align-items:center"></div>
+    </div>
+
+    <section id="v-overview">
+      <div class="kpis">
+        <div class="kpi">
+          <div class="label">样本总数</div>
+          <div class="value" id="k-total">—</div>
+          <div class="trend" id="k-total-t">—</div>
+          <svg class="spark" id="k-total-s" viewBox="0 0 78 30" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="kpi">
+          <div class="label">今日新增</div>
+          <div class="value" id="k-today">—</div>
+          <div class="trend" id="k-today-t">—</div>
+          <svg class="spark" id="k-today-s" viewBox="0 0 78 30" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="kpi hot">
+          <div class="label">判定恶意</div>
+          <div class="value" id="k-mal">—</div>
+          <div class="trend" id="k-mal-t">—</div>
+          <svg class="spark" id="k-mal-s" viewBox="0 0 78 30" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="kpi">
+          <div class="label">沙箱运行中</div>
+          <div class="value" id="k-busy">—</div>
+          <div class="trend" id="k-busy-t">—</div>
+          <svg class="spark" id="k-busy-s" viewBox="0 0 78 30" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <div class="hd">
+            <h2>提交与判定趋势</h2>
+            <div class="seg" id="range-seg">
+              <button data-d="7" class="on" type="button">7 天</button>
+              <button data-d="14" type="button">14 天</button>
+              <button data-d="30" type="button">30 天</button>
+            </div>
+          </div>
+          <div class="chartbox" id="trend-box"></div>
+        </div>
+        <div class="card">
+          <div class="hd"><h2>判定分布</h2></div>
+          <div class="ring-wrap" id="ring-box"></div>
+        </div>
+      </div>
+
+      <div class="half">
+        <div class="card">
+          <div class="hd">
+            <h2>最新恶意样本</h2>
+            <button class="more" data-goto="samples" type="button">查看全部 →</button>
+          </div>
+          <div id="latest-box"></div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="hd"><h2>待办</h2></div>
+            <div id="todo-box"></div>
+          </div>
+          <div class="card">
+            <div class="hd"><h2>系统状态</h2></div>
+            <div class="sys" id="sys-box"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="biz">
+        <div class="kpi"><div class="label">账号总数</div><div class="value" id="b-acc">—</div></div>
+        <div class="kpi"><div class="label">订单</div><div class="value" id="b-ord">—</div></div>
+        <div class="kpi"><div class="label">累计收入</div><div class="value" id="b-rev">—</div></div>
+        <div class="kpi"><div class="label">待审管理员</div><div class="value" id="b-pend">—</div></div>
+      </div>
+
+      <div class="card">
+        <div class="hd"><h2>最近动态</h2></div>
+        <div class="feed" id="feed-box"></div>
+      </div>
+    </section>
+
+    <section id="v-samples" style="display:none">
+      <div class="kpis">
+        <div class="kpi" data-quick="all" style="cursor:pointer"><div class="label">样本总数</div><div class="value" id="q-all">—</div></div>
+        <div class="kpi hot" data-quick="malicious" style="cursor:pointer"><div class="label">恶意</div><div class="value" id="q-mal">—</div></div>
+        <div class="kpi" data-quick="suspicious" style="cursor:pointer"><div class="label">可疑</div><div class="value" id="q-sus">—</div></div>
+        <div class="kpi" data-quick="clean" style="cursor:pointer"><div class="label">干净</div><div class="value" id="q-clean">—</div></div>
+      </div>
+
+      <div class="card">
+        <div class="hd">
+          <div class="seg" id="lv-seg">
+            <button data-lv="all" class="on" type="button">全部 <span id="n-all"></span></button>
+            <button data-lv="malicious" type="button">恶意 <span id="n-mal"></span></button>
+            <button data-lv="suspicious" type="button">可疑 <span id="n-sus"></span></button>
+            <button data-lv="clean" type="button">干净 <span id="n-clean"></span></button>
+          </div>
+        </div>
+        <div class="filters">
+          <input type="text" id="q-sample" placeholder="SHA 或文件名，回车">
+          <select id="f-score">
+            <option value="0">分数不限</option>
+            <option value="40">≥ 40 分</option>
+            <option value="70">≥ 70 分</option>
+            <option value="90">≥ 90 分</option>
+          </select>
+          <label class="switch"><input type="checkbox" id="f-hide" checked> 隐藏已跳过沙箱的干净样本</label>
+          <div style="flex:1"></div>
+          <button class="ghost" id="to-vault" type="button">云病毒库 →</button>
+        </div>
+        <div id="tb-samples"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+        <div class="pager" id="pager">
+          <span id="pg-info">—</span>
+          <div class="sp"></div>
+          <button id="pg-prev" type="button">上一页</button>
+          <button id="pg-next" type="button">下一页</button>
+        </div>
+      </div>
+    </section>
+
+
+    <div id="pwmask" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:90;align-items:center;justify-content:center">
+      <div style="background:#fff;border-radius:14px;padding:22px 24px;width:372px;box-shadow:0 24px 60px rgba(15,23,42,.28)">
+        <div style="font-size:15px;font-weight:600">解压密码</div>
+        <div style="font-size:12.5px;color:#6b7688;margin-top:6px;line-height:1.6">整包 AES-256 加密，口令每次下载随机生成，弹窗关掉就找不回，请先复制。</div>
+        <div id="pwval" class="mono" style="margin:16px 0;padding:14px 10px;background:#f5f8fd;border:1px solid #e2e9f4;border-radius:10px;font-size:24px;letter-spacing:3px;text-align:center;user-select:all"></div>
+        <div style="display:flex;gap:8px">
+          <button class="ghost" id="pwregen" type="button" style="flex:1">换一个</button>
+          <button class="ghost" id="pwcopy" type="button" style="flex:1">复制</button>
+          <button class="pri" id="pwgo" type="button" style="flex:1;width:auto;padding:9px">开始下载</button>
+        </div>
+        <button id="pwclose" type="button" style="margin-top:10px;width:100%;font-size:12px;color:#94a0b4">取消</button>
+      </div>
+    </div>
+    <section id="v-vault" style="display:none">
+      <div class="card">
+        <div class="hd">
+          <h2>云病毒库</h2>
+          <div class="seg" id="vault-tabs">
+            <button data-lv="malicious" class="on" type="button">恶意</button>
+            <button data-lv="suspicious" type="button">可疑</button>
+            <button data-lv="clean" type="button">干净</button>
+            <button data-lv="all" type="button">全部</button>
+          </div>
+          <input id="q-vault" placeholder="SHA 前缀或文件名，回车" style="width:210px">
+          <button class="pri" id="vault-pack" type="button">打包下载</button>
+          <button class="ghost" id="vault-cd" type="button">同步云盘</button>
+          <button class="ghost" id="vault-sync" type="button">同步索引</button>
+        </div>
+        <div id="tb-vault"></div>
+        <div class="hd" style="border-bottom:0;border-top:1px solid #eef1f6;font-size:12px;color:var(--mut)" id="vault-hint">—</div>
+      </div>
+    </section>
+
+    <section id="v-pending" style="display:none">
+      <div class="card">
+        <div class="hd"><h2>待审核的管理员申请</h2></div>
+        <div id="tb-pending"></div>
+      </div>
+    </section>
+
+    <section id="v-accounts" style="display:none">
+      <div class="card">
+        <div class="hd"><h2>开放平台账号</h2><input id="q-account" placeholder="按邮箱搜索，回车" style="width:220px"></div>
+        <div id="tb-accounts"></div>
+      </div>
+    </section>
+
+    <section id="v-orders" style="display:none">
+      <div class="card">
+        <div class="hd"><h2>最近订单</h2></div>
+        <div id="tb-orders"></div>
+      </div>
+    </section>
+    <section id="v-allow" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2>按 SHA-256 放行</h2></div>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:0 16px 16px">
+          <label style="flex:1 1 420px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">SHA-256</span>
+            <input id="allow-sha" placeholder="64 位十六进制" style="width:100%;font-family:ui-monospace,Consolas,monospace"></label>
+          <label style="flex:1 1 220px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">备注</span>
+            <input id="allow-note" placeholder="例如：C2H6O 官方安装包 0.5.4" style="width:100%"></label>
+          <button class="primary" id="allow-add" type="button">加入白名单</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>当前白名单</h2><span id="allow-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-allow"></div>
+      </div>
+    </section>
+    <section id="v-feedback" style="display:none">
+      <div class="card">
+        <div class="hd"><h2>申诉与反馈</h2><span id="fb-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-feedback"></div>
+      </div>
+    </section>
+    <section id="v-security" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>网站安全体检</h2>
+          <span id="sec-target" class="mono" style="font-size:12px;color:#6b7688;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+          <button class="pri" id="sec-run" type="button" style="width:auto;padding:8px 16px">开始扫描</button>
+          <button class="ghost" id="sec-html" type="button" disabled>导出 HTML</button>
+          <button class="ghost" id="sec-json" type="button" disabled>导出 JSON</button>
+        </div>
+        <div style="padding:14px 16px 16px">
+          <div id="sec-status" style="font-size:12.5px;color:#6b7688;line-height:1.7">点「开始扫描」，会爬取本站所有公开页面，检查响应头、表单、混合内容、常见泄露文件与 TLS 证书。只做被动体检，不发攻击 payload。</div>
+          <div class="kpis" id="sec-kpis" style="grid-template-columns:repeat(6,1fr);margin:14px 0 0"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd">
+          <h2>发现项</h2>
+          <div class="seg" id="sec-filter">
+            <button data-sev="all" class="on" type="button">全部 <span id="sec-n-all"></span></button>
+            <button data-sev="critical" type="button">严重 <span id="sec-n-critical"></span></button>
+            <button data-sev="high" type="button">高危 <span id="sec-n-high"></span></button>
+            <button data-sev="medium" type="button">中危 <span id="sec-n-medium"></span></button>
+            <button data-sev="low" type="button">低危 <span id="sec-n-low"></span></button>
+            <button data-sev="info" type="button">提示 <span id="sec-n-info"></span></button>
+          </div>
+        </div>
+        <div id="tb-security"><div class="empty">还没有扫描报告</div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="hd"><h2>已扫描页面</h2><span id="sec-pages" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-sec-pages"><div class="empty">—</div></div>
+      </div>
+    </section>
+    <section id="v-bans" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2>新增封禁</h2></div>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:0 16px 16px">
+          <label style="flex:0 0 190px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">IP 地址</span>
+            <input id="ban-ip" placeholder="1.2.3.4" style="width:100%"></label>
+          <label style="flex:1 1 260px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">原因（可留空）</span>
+            <input id="ban-reason" placeholder="例如：恶意扫描 /scan" style="width:100%"></label>
+          <label style="flex:0 0 130px"><span style="display:block;font-size:11.5px;color:#6b7688;margin-bottom:5px">时长（分钟）</span>
+            <input id="ban-mins" placeholder="留空=永久" style="width:100%"></label>
+          <button class="primary" id="ban-add" type="button">封禁</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>当前名单</h2><span id="ban-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-bans"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer">
+  <div class="dh"><h3 id="d-title">样本详情</h3><button class="ghost" id="d-close" type="button">关闭</button></div>
+  <div class="db" id="d-body"></div>
+</div>
+
+<div class="cmap-mask" id="cmap-mask">
+  <div class="cmap">
+    <div class="cmap-h"><b id="cmap-title">攻击链</b>
+      <button class="ghost" id="cmap-close" type="button">关闭</button></div>
+    <div class="cmap-legend">
+      <span><i style="background:#2563eb"></i>启动</span>
+      <span><i style="background:#dc2626"></i>写入</span>
+      <span><i style="background:#b45309"></i>删除</span>
+      <span><i style="background:#d97706"></i>注册表</span>
+      <span><i style="background:#059669"></i>外连</span>
+      <span><i style="background:#7c3aed"></i>引用</span>
+      <span><i style="background:#64748b"></i>终止</span>
+      <span><i style="background:#b91c1c"></i>判定</span>
+    </div>
+    <div class="cmap-b" id="cmap-body"></div>
+  </div>
+</div>
+<script src="assets/captcha.js?v=9"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var me = null;
+  var PAGE = 50;
+  var state = { lv: 'all', q: '', score: 0, hide: true, offset: 0, total: 0 };
+  var ovRange = 7;
+
+  document.addEventListener('click', function (e) {
+    var b1 = e.target.closest && e.target.closest('[data-fb]');
+    if (b1) {
+      var id = b1.getAttribute('data-fb');
+      b1.disabled = true;
+      api('/admin/api/feedback/' + id, { method: 'POST', body: { note: '' } })
+        .then(loadFeedback).catch(function (err) { alert(err.message); b1.disabled = false; });
+      return;
+    }
+    var b2 = e.target.closest && e.target.closest('[data-fbdel]');
+    if (b2) {
+      var did = b2.getAttribute('data-fbdel');
+      if (!confirm('删除这条反馈？')) return;
+      api('/admin/api/feedback/' + did, { method: 'DELETE' })
+        .then(loadFeedback).catch(function (err) { alert(err.message); });
+    }
+  });
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch(path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function money(c) { return '¥' + ((c || 0) / 100).toFixed(2); }
+  function bytes(n) {
+    if (n == null) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+  function rel(ts) {
+    if (!ts) return '—';
+    var t = Date.parse(String(ts).replace(/-/g, '/'));
+    if (isNaN(t)) return ts;
+    var d = (Date.now() - t) / 1000;
+    if (d < 60) return '刚刚';
+    if (d < 3600) return Math.floor(d / 60) + ' 分钟前';
+    if (d < 86400) return Math.floor(d / 3600) + ' 小时前';
+    if (d < 86400 * 7) return Math.floor(d / 86400) + ' 天前';
+    return String(ts).slice(5, 16);
+  }
+  function gateMsg(text, ok) {
+    var m = $('gate-msg');
+    m.textContent = text;
+    m.className = 'msg show ' + (ok ? 'ok' : 'err');
+  }
+
+  var VERDICT_LABEL = { malicious: '恶意', suspicious: '可疑', clean: '干净', unknown: '未判定' };
+  function badge(v) {
+    var k = (v || 'unknown').toLowerCase();
+    if (!VERDICT_LABEL[k]) k = 'unknown';
+    var ico = k === 'malicious' ? '⚠ ' : '';
+    return '<span class="badge ' + k + '">' + ico + VERDICT_LABEL[k] + '</span>';
+  }
+  function scoreCell(s, v) {
+    if (v === 'clean' || s == null)
+      return '<div class="score"><b style="color:#c2cbd8">—</b><div class="bar"></div></div>';
+    var cls = s >= 71 ? 's-high' : s >= 31 ? 's-mid' : 's-low';
+    return '<div class="score"><b>' + s + '</b><div class="bar"><i class="' + cls + '" style="width:' +
+      Math.max(2, Math.min(100, s)) + '%"></i></div></div>';
+  }
+  function sandboxCell(s) {
+    var m = {
+      done: ['done', '已完成'],
+      running: ['running', '运行中'],
+      skip: ['skip', '超过 100 MB'],
+      'n/a': ['skip', '不适用'],
+      fail: ['fail', '失败'],
+      error: ['fail', '失败']
+    }[s];
+    if (!m) return '<span class="sb skip"><span class="dot"></span>未跑</span>';
+    return '<span class="sb ' + m[0] + '"><span class="dot"></span>' + m[1] + '</span>';
+  }
+
+  /* ---------------- 登录 ---------------- */
+  $('tab-login').onclick = function () { switchTab(true); };
+  $('tab-reg').onclick = function () { switchTab(false); };
+  function switchTab(login) {
+    $('tab-login').className = login ? 'on' : '';
+    $('tab-reg').className = login ? '' : 'on';
+    $('pane-login').style.display = login ? '' : 'none';
+    $('pane-reg').style.display = login ? 'none' : '';
+    $('gate-msg').className = 'msg';
+  }
+
+  $('btn-login').onclick = function () {
+    var email = $('l-email').value.trim(), pw = $('l-pw').value;
+    if (!email || !pw) return gateMsg('邮箱和密码都要填');
+    var btn = this; btn.disabled = true;
+    C2H6O.captcha({ title: '登录前扫描', hint: '点掉伪装成文档的可执行文件，剩下的别动。' })
+      .then(function (ticket) {
+        return api('/admin/api/login', { method: 'POST', body: { email: email, password: pw, ticket: ticket } });
+      })
+      .then(enter)
+      .catch(function (e) { gateMsg(e.message); })
+      .finally(function () { btn.disabled = false; });
+  };
+
+  $('btn-reg').onclick = function () {
+    var email = $('r-email').value.trim(), name = $('r-name').value.trim(), pw = $('r-pw').value;
+    if (!email || !name || !pw) return gateMsg('三项都要填');
+    if (pw.length < 10) return gateMsg('密码至少 10 位');
+    var btn = this; btn.disabled = true;
+    C2H6O.captcha({ title: '申请前扫描', hint: '9 个文件里 2 个是伪装的，点掉它们再提交。' })
+      .then(function (ticket) {
+        return api('/admin/api/register', { method: 'POST', body: { email: email, username: name, password: pw, ticket: ticket } });
+      })
+      .then(function (j) {
+        gateMsg(j.message, true);
+        if (j.status === 'active') setTimeout(function () { switchTab(true); }, 900);
+      })
+      .catch(function (e) { gateMsg(e.message); })
+      .finally(function () { btn.disabled = false; });
+  };
+
+  $('btn-logout').onclick = function () {
+    api('/admin/api/logout', { method: 'POST' }).finally(function () {
+      me = null; $('app').className = ''; $('gate').style.display = ''; $('l-pw').value = '';
+    });
+  };
+
+  /* ---------------- 视图 ---------------- */
+  document.querySelectorAll('nav a').forEach(function (a) {
+    a.onclick = function (e) { e.preventDefault(); show(a.dataset.view); };
+  });
+
+  function show(view) {
+    document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security'].forEach(function (v) {
+      $('v-' + v).style.display = v === view ? '' : 'none';
+    });
+    var T = {
+      overview: ['概览', '最近 24 小时安全态势与业务概览'],
+      samples: ['样本', '按风险排序，恶意优先'],
+      vault: ['云病毒库', '按危险等级归档，可按等级打包下载'],
+      pending: ['管理员审核', '通过的申请会发邮件通知本人'],
+      accounts: ['账号', '开放平台注册用户'],
+      orders: ['订单', '最近 100 笔'],
+      bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
+      allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
+      feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
+      security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修']
+    }[view];
+    $('view-title').textContent = T[0];
+    $('view-sub').textContent = T[1];
+    buildHeadTools(view);
+    if (view === 'overview') loadOverview();
+    if (view === 'samples') loadSamples(true);
+    if (view === 'vault') loadVault();
+    if (view === 'pending') loadPending();
+    if (view === 'accounts') loadAccounts();
+    if (view === 'orders') loadOrders();
+    if (view === 'bans') loadBans();
+    if (view === 'allow') loadAllow();
+    if (view === 'feedback') loadFeedback();
+    if (view === 'security') loadSecurity();
+  }
+
+  function buildHeadTools(view) {
+    var h = $('head-tools');
+    if (view === 'overview') {
+      h.innerHTML = '<span style="font-size:12px;color:#6b7688" id="ov-stamp"></span>' +
+        '<button class="ghost" id="ov-refresh" type="button">刷新</button>';
+      $('ov-refresh').onclick = loadOverview;
+    } else { h.innerHTML = ''; }
+  }
+
+  /* ---------------- 白名单 ---------------- */
+  function loadFeedback() {
+    api('/admin/api/feedback').then(function (j) {
+      $('fb-count').textContent = j.open ? (j.open + ' 条待处理') : '都处理完了';
+      var rows = (j.items || []).map(function (f) {
+        var done = f.handled;
+        var who = f.email ? esc(f.email) : '未留邮箱';
+        return '<tr>' +
+          '<td style="white-space:nowrap;color:#6b7688">#' + f.id + '</td>' +
+          '<td style="white-space:nowrap">' + (done ? '<span class="tag ok">已处理</span>' : '<span class="tag warn">待处理</span>') + '</td>' +
+          '<td>' + ({appeal:'解封申诉',bug:'问题反馈',other:'其他'}[f.kind] || f.kind) + '</td>' +
+          '<td style="font-family:ui-monospace,Consolas,monospace;font-size:12px">' + esc(f.ip || '') + '</td>' +
+          '<td>' + who + '</td>' +
+          '<td style="max-width:420px;white-space:normal;line-height:1.65">' + esc(f.body || '') +
+              (f.note ? '<div style="font-size:11.5px;color:#6b7688;margin-top:4px">备注：' + esc(f.note) + '</div>' : '') + '</td>' +
+          '<td style="white-space:nowrap;font-size:11.5px;color:#6b7688">' + rel(f.createdAt) + '</td>' +
+          '<td style="white-space:nowrap">' +
+            (done ? '' : '<button class="mini" data-fb="' + f.id + '">标记处理</button> ') +
+            '<button class="mini danger" data-fbdel="' + f.id + '">删除</button>' +
+          '</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#6b7688;padding:26px">还没有人提交</td></tr>';
+      $('tb-feedback').innerHTML = '<table><thead><tr><th>编号</th><th>状态</th><th>类型</th><th>来源 IP</th><th>邮箱</th><th>内容</th><th>时间</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }).catch(function (e) { $('tb-feedback').innerHTML = '<div style="padding:20px;color:#b4453f">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadAllow() {
+    api('/admin/api/allowlist').then(function (j) {
+      var rows = j.items || [];
+      $('allow-count').textContent = rows.length ? rows.length + ' 条' : '暂无';
+      if (!rows.length) {
+        $('tb-allow').innerHTML = '<div class="chain-empty" style="margin:16px">还没有放行记录，所有样本都走正常判定。</div>';
+        return;
+      }
+      var h = '<table class="tbl"><thead><tr><th style="width:340px">SHA-256</th><th>备注</th>' +
+        '<th style="width:120px">加入时间</th><th style="width:90px"></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr><td style="font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#475569">' +
+          esc(r.sha256.slice(0, 20)) + '…' + esc(r.sha256.slice(-8)) + '</td>' +
+          '<td style="font-size:12.5px;color:#475569">' + esc(r.note || '—') + '</td>' +
+          '<td style="font-size:12px;color:#6b7688">' + rel(r.createdAt) + '</td>' +
+          '<td><button class="ghost" style="padding:4px 10px;font-size:12px" data-unallow="' + esc(r.sha256) + '">移除</button></td></tr>';
+      });
+      $('tb-allow').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) {
+      $('tb-allow').innerHTML = '<div class="chain-empty" style="margin:16px">' + esc(e.message) + '</div>';
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-unallow]');
+    if (!b) return;
+    b.disabled = true;
+    api('/admin/api/allowlist/' + encodeURIComponent(b.dataset.unallow), { method: 'DELETE' })
+      .then(loadAllow).catch(function (err) { alert(err.message); b.disabled = false; });
+  });
+
+  var allowAdd = $('allow-add');
+  if (allowAdd) allowAdd.onclick = function () {
+    var sha = $('allow-sha').value.trim();
+    if (!sha) return;
+    allowAdd.disabled = true;
+    api('/admin/api/allowlist', { method: 'POST', body: { sha256: sha, note: $('allow-note').value.trim() } })
+      .then(function () { $('allow-sha').value = ''; $('allow-note').value = ''; loadAllow(); })
+      .catch(function (e) { alert(e.message); })
+      .finally(function () { allowAdd.disabled = false; });
+  };
+
+  /* ---------------- IP 封禁 ---------------- */
+  function until(iso) {
+    var d = new Date(iso).getTime() - Date.now();
+    if (isNaN(d)) return esc(String(iso));
+    if (d <= 0) return '<span style="color:#94a3b8">已过期</span>';
+    var m = Math.floor(d / 60000);
+    if (m < 1) return '不到 1 分钟';
+    if (m < 60) return m + ' 分钟后';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + ' 小时后';
+    return Math.floor(h / 24) + ' 天后';
+  }
+
+  function loadBans() {
+    api('/admin/api/bans').then(function (j) {
+      var rows = j.items || [];
+      $('ban-count').textContent = rows.length ? rows.length + ' 条生效中' : '暂无';
+      if (!rows.length) {
+        $('tb-bans').innerHTML = '<div class="chain-empty" style="margin:16px">名单是空的，所有访客按正常限流放行。</div>';
+        return;
+      }
+      var h = '<table class="tbl"><thead><tr><th style="width:170px">IP</th><th>原因</th>' +
+        '<th style="width:150px">到期</th><th style="width:170px">操作人</th><th style="width:90px"></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        var exp = r.expiresAt ? until(r.expiresAt) : '<span style="color:#b91c1c">永久</span>';
+        h += '<tr><td style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">' + esc(r.ip) + '</td>' +
+          '<td style="font-size:12.5px;color:#475569">' + esc(r.reason || '—') + '</td>' +
+          '<td style="font-size:12px;color:#6b7688">' + exp + '</td>' +
+          '<td style="font-size:11.5px;color:#94a3b8">' + esc(r.by || '') + '</td>' +
+          '<td><button class="ghost" style="padding:4px 10px;font-size:12px" data-unban="' + esc(r.ip) + '">解封</button></td></tr>';
+      });
+      $('tb-bans').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) {
+      $('tb-bans').innerHTML = '<div class="chain-empty" style="margin:16px">' + esc(e.message) + '</div>';
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-unban]');
+    if (!b) return;
+    var ip = b.dataset.unban;
+    b.disabled = true;
+    api('/admin/api/bans/' + encodeURIComponent(ip), { method: 'DELETE' })
+      .then(loadBans).catch(function (e) { alert(e.message); b.disabled = false; });
+  });
+
+  var banAdd = $('ban-add');
+  if (banAdd) banAdd.onclick = function () {
+    var ip = $('ban-ip').value.trim();
+    if (!ip) return;
+    var mins = $('ban-mins').value.trim();
+    banAdd.disabled = true;
+    api('/admin/api/bans', {
+      method: 'POST',
+      body: { ip: ip, reason: $('ban-reason').value.trim(), minutes: mins ? parseInt(mins, 10) : null }
+    }).then(function () {
+      $('ban-ip').value = ''; $('ban-reason').value = ''; $('ban-mins').value = '';
+      loadBans();
+    }).catch(function (e) { alert(e.message); }).finally(function () { banAdd.disabled = false; });
+  };
+
+  /* ---------------- 概览 ---------------- */
+  function loadOverview() {
+    api('/admin/api/overview/kpi').then(function (k) {
+      $('k-total').textContent = k.total;
+      $('k-today').textContent = k.today;
+      $('k-mal').textContent = k.malicious;
+      $('k-busy').textContent = k.sandboxBusy;
+      $('b-acc').textContent = k.accounts;
+      $('b-ord').textContent = k.orders;
+      $('b-rev').textContent = money(k.revenueCents);
+      $('b-pend').textContent = k.pendingAdmins;
+
+      var dToday = k.today - k.yesterday;
+      $('k-total-t').innerHTML = '今日 <b>' + (dToday >= 0 ? '↑ ' + dToday : '↓ ' + Math.abs(dToday)) + '</b> 较昨日';
+      $('k-total-t').className = 'trend ' + (dToday > 0 ? 'up' : 'down');
+      $('k-today-t').textContent = '昨日 ' + k.yesterday;
+      var dMal = k.maliciousToday - k.maliciousYesterday;
+      $('k-mal-t').innerHTML = '今日 <b>' + (dMal >= 0 ? '+' + dMal : dMal) + '</b> 较昨日';
+      $('k-mal-t').className = 'trend ' + (dMal > 0 ? 'up' : dMal < 0 ? 'down' : '');
+      $('k-busy-t').textContent = k.sandboxBusy > 0 ? '正在跑' : '队列空闲';
+      $('k-busy').style.color = k.sandboxBusy > 0 ? '#b42318' : '#9aa5b6';
+
+      var st = $('ov-stamp');
+      if (st) st.textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }).catch(guard);
+
+    api('/admin/api/overview/trend?days=' + ovRange).then(function (t) {
+      renderTrend(t);
+      spark('k-total-s', t.submits, '#2563eb');
+      spark('k-today-s', t.submits, '#0ea5e9');
+      spark('k-mal-s', t.malicious, '#dc2626');
+      spark('k-busy-s', t.malicious, '#f59e0b');
+    }).catch(function () {});
+
+    api('/admin/api/overview/verdicts').then(renderRing).catch(function () {});
+    api('/admin/api/overview/latest-malicious?limit=10').then(renderLatest).catch(function () {});
+    api('/admin/api/overview/todos').then(renderTodos).catch(function () {});
+    api('/admin/api/overview/activity?limit=8').then(renderFeed).catch(function () {});
+    renderSys();
+  }
+
+  function spark(id, data, color) {
+    var el = document.getElementById(id);
+    if (!el || !data || !data.length) return;
+    var max = Math.max.apply(null, data.concat([1]));
+    var step = data.length > 1 ? 78 / (data.length - 1) : 78;
+    var pts = data.map(function (v, i) {
+      return (i * step).toFixed(1) + ',' + (29 - (v / max) * 26).toFixed(1);
+    }).join(' ');
+    el.innerHTML = '<polyline fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round" points="' + pts + '"/>';
+  }
+
+  function renderTrend(t) {
+    var box = $('trend-box');
+    if (!t.labels || !t.labels.length) { box.innerHTML = '<div class="empty">还没有数据</div>'; return; }
+    var W = 640, H = 210, padL = 34, padB = 22, padT = 10, padR = 8;
+    var max = Math.max.apply(null, t.submits.concat([1]));
+    var n = t.labels.length;
+    var x = function (i) { return padL + (n === 1 ? 0 : (W - padL - padR) * i / (n - 1)); };
+    var y = function (v) { return padT + (H - padT - padB) * (1 - v / max); };
+    var line = function (arr) {
+      return arr.map(function (v, i) { return x(i).toFixed(1) + ',' + y(v).toFixed(1); }).join(' ');
+    };
+
+    var grid = '';
+    for (var g = 0; g <= 4; g++) {
+      var yy = padT + (H - padT - padB) * g / 4;
+      grid += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="#eef1f6"/>';
+      grid += '<text x="' + (padL - 6) + '" y="' + (yy + 3.5) + '" font-size="9" fill="#9aa5b6" text-anchor="end">' +
+        Math.round(max * (1 - g / 4)) + '</text>';
+    }
+    var ticks = '';
+    t.labels.forEach(function (lb, i) {
+      if (n > 10 && i % 2) return;
+      ticks += '<text x="' + x(i) + '" y="' + (H - 6) + '" font-size="9" fill="#9aa5b6" text-anchor="middle">' + esc(lb) + '</text>';
+    });
+
+    var pts = line(t.submits);
+    var area = 'M' + x(0) + ',' + (H - padB) + ' L' + pts.replace(/ /g, ' L') + ' L' + x(n - 1) + ',' + (H - padB) + ' Z';
+
+    box.innerHTML =
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:210px">' +
+        '<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="#2563eb" stop-opacity=".18"/>' +
+          '<stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>' +
+        '</linearGradient></defs>' +
+        grid + ticks +
+        '<path d="' + area + '" fill="url(#ga)"/>' +
+        '<polyline fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" points="' + pts + '"/>' +
+        '<polyline fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round" points="' + line(t.malicious) + '"/>' +
+      '</svg>' +
+      '<div class="legend"><span><i style="background:#2563eb"></i>提交</span><span><i style="background:#dc2626"></i>判定恶意</span></div>';
+  }
+
+  function renderRing(v) {
+    var map = {};
+    (v.items || []).forEach(function (it) { map[it.verdict] = it.count; });
+    var total = v.total || 0;
+    var parts = [
+      ['malicious', map.malicious || 0, '#dc2626'],
+      ['suspicious', map.suspicious || 0, '#f59e0b'],
+      ['clean', map.clean || 0, '#16a34a'],
+      ['unknown', map.unknown || 0, '#cbd5e1']
+    ];
+    var R = 54, C = 2 * Math.PI * R, acc = 0;
+    var arcs = parts.map(function (p) {
+      var len = total ? C * p[1] / total : 0;
+      var seg = '<circle cx="70" cy="70" r="' + R + '" fill="none" stroke="' + p[2] + '" stroke-width="16" ' +
+        'stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" ' +
+        'stroke-dashoffset="' + (-acc).toFixed(2) + '" transform="rotate(-90 70 70)"></circle>';
+      acc += len;
+      return seg;
+    }).join('');
+
+    var legend = parts.map(function (p) {
+      return '<div><span style="background:' + p[2] + ';width:8px;height:8px;border-radius:2px;display:inline-block"></span>' +
+        VERDICT_LABEL[p[0]] + '<span class="n">' + p[1] + '</span></div>';
+    }).join('');
+
+    $('ring-box').innerHTML =
+      '<svg width="140" height="140" viewBox="0 0 140 140">' +
+        '<circle cx="70" cy="70" r="' + R + '" fill="none" stroke="#f1f4f8" stroke-width="16"></circle>' +
+        arcs +
+        '<text x="70" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="#0f1729">' + total + '</text>' +
+        '<text x="70" y="84" text-anchor="middle" font-size="10" fill="#94a3b8">样本</text>' +
+      '</svg><div class="ring-legend">' + legend + '</div>';
+  }
+
+  function renderLatest(j) {
+    var box = $('latest-box');
+    if (!j.items.length) {
+      box.innerHTML = '<div class="empty"><span class="big">🎉</span>近 7 天没有新的恶意样本</div>';
+      return;
+    }
+    var h = '<table><tbody>';
+    j.items.forEach(function (s) {
+      h += '<tr class="malicious">' +
+        '<td><div class="fname" title="' + esc(s.name || s.sha256) + '">' + esc(s.name || '（未命名）') + '</div>' +
+        '<div class="sub2 mono">' + esc(s.sha256.slice(0, 12)) + '… · ' + bytes(s.size) + '</div></td>' +
+        '<td style="width:130px">' + scoreCell(s.score, (s.verdict||"").toLowerCase()) + '</td>' +
+        '<td style="white-space:nowrap;color:#6b7688;font-size:12px">' + esc(s.lastSeen) + '</td>' +
+        '<td style="width:70px"><button class="ghost" style="white-space:nowrap" data-open="' + esc(s.sha256) + '">查看</button></td></tr>';
+    });
+    box.innerHTML = h + '</tbody></table>';
+    box.querySelectorAll('button[data-open]').forEach(function (b) {
+      b.onclick = function () { openDrawer(b.dataset.open); };
+    });
+  }
+
+  function renderTodos(j) {
+    var box = $('todo-box');
+    if (!j.items.length) { box.innerHTML = '<div class="empty"><span class="big">✅</span>暂无待办</div>'; return; }
+    box.innerHTML = j.items.map(function (t) {
+      return '<div class="todo" data-go="' + esc(t.view) + '"><div class="ico">!</div>' +
+        '<div class="t">' + esc(t.text) + '</div><div class="n">' + t.count + '</div></div>';
+    }).join('');
+    box.querySelectorAll('.todo').forEach(function (d) {
+      d.onclick = function () { show(d.dataset.go); };
+    });
+  }
+
+  function renderSys() {
+    $('sys-box').innerHTML =
+      '<div><span class="dotline ok"></span>API 服务<b>正常</b></div>' +
+      '<div><span class="dotline ok"></span>数据库<b>正常</b></div>' +
+      '<div><span class="dotline ok"></span>沙箱 worker<b>在线</b></div>' +
+      '<div><span class="dotline ok"></span>存储<b>可写</b></div>';
+  }
+
+  function renderFeed(j) {
+    var box = $('feed-box');
+    if (!j.items.length) { box.innerHTML = '<div class="empty">还没有动态</div>'; return; }
+    box.innerHTML = j.items.map(function (e) {
+      var tagx = e.kind === 'order' ? '<span class="badge clean">订单</span>' :
+        (e.detail === 'malicious' ? '<span class="badge malicious">恶意</span>' :
+         e.detail === 'suspicious' ? '<span class="badge suspicious">可疑</span>' : '<span class="badge clean">正常</span>');
+      return '<div class="ev"><span class="t">' + esc(e.at) + '</span>' +
+        '<span class="txt">' + esc(e.subject) + '</span>' +
+        '<span class="tagx">' + tagx + '</span></div>';
+    }).join('');
+  }
+
+  $('range-seg').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    ovRange = +b.dataset.d;
+    this.querySelectorAll('button').forEach(function (x) { x.className = x === b ? 'on' : ''; });
+    api('/admin/api/overview/trend?days=' + ovRange).then(function (t) {
+      renderTrend(t);
+      spark('k-total-s', t.submits, '#2563eb');
+      spark('k-mal-s', t.malicious, '#dc2626');
+    }).catch(function () {});
+  });
+
+  document.querySelectorAll('button[data-goto]').forEach(function (b) {
+    b.onclick = function () { show(b.dataset.goto); };
+  });
+
+  /* ---------------- 样本 ---------------- */
+  function loadSamples(reset) {
+    if (reset) state.offset = 0;
+    $('tb-samples').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    var qs = '/admin/api/samples?limit=' + PAGE + '&offset=' + state.offset +
+      '&verdict=' + state.lv + '&minScore=' + state.score +
+      '&hideSkipped=' + (state.hide ? 'true' : 'false') +
+      '&q=' + encodeURIComponent(state.q);
+
+    api(qs).then(function (j) {
+      state.total = j.total;
+      var c = j.counts || {}, all = 0;
+      Object.keys(c).forEach(function (k) { all += c[k]; });
+      $('q-all').textContent = all;
+      $('q-mal').textContent = c.malicious || 0;
+      $('q-sus').textContent = c.suspicious || 0;
+      $('q-clean').textContent = c.clean || 0;
+      $('n-all').textContent = all;
+      $('n-mal').textContent = c.malicious || 0;
+      $('n-sus').textContent = c.suspicious || 0;
+      $('n-clean').textContent = c.clean || 0;
+
+      if (!j.items.length) {
+        $('tb-samples').innerHTML = '<div class="empty"><span class="big">🗂</span>没有符合条件的样本</div>';
+        $('pg-info').textContent = '0 条';
+        $('pg-prev').disabled = $('pg-next').disabled = true;
+        return;
+      }
+
+      var h = '<table><thead><tr><th>文件</th><th>判定</th><th style="width:130px">分数</th>' +
+        '<th>沙箱</th><th class="num">大小</th><th>最近出现</th><th style="width:44px"></th></tr></thead><tbody>';
+      j.items.forEach(function (s) {
+        var v = (s.verdict || 'unknown').toLowerCase();
+        h += '<tr class="' + (v === 'malicious' ? 'malicious' : '') + '">' +
+          '<td><div class="fname" title="' + esc(s.name || s.sha256) + '">' + esc(s.name || '（未命名）') + '</div>' +
+          '<div class="sub2"><span class="mono">' + esc(s.sha256.slice(0, 16)) + '…</span>' +
+          '<button class="copy" data-copy="' + esc(s.sha256) + '">复制</button></div></td>' +
+          '<td>' + badge(s.verdict) + '</td>' +
+          '<td>' + scoreCell(s.score, v) + '</td>' +
+          '<td>' + sandboxCell(s.sandbox) + '</td>' +
+          '<td class="num">' + bytes(s.size) + '</td>' +
+          '<td style="white-space:nowrap;color:#6b7688;font-size:12px" title="' + esc(s.lastSeen) + '">' + rel(s.lastSeen) + '</td>' +
+          '<td><div class="rowmenu"><button class="dots" type="button">⋯</button>' +
+          '<div class="menu" data-sha="' + esc(s.sha256) + '">' +
+            '<button data-act="detail">详情</button>' +
+            '<button data-act="clean">标记为干净</button>' +
+            '<button data-act="malicious">标记为恶意</button>' +
+            '<div class="sep"></div>' +
+            '<button class="danger" data-act="delete">删除样本</button>' +
+          '</div></div></td></tr>';
+      });
+      $('tb-samples').innerHTML = h + '</tbody></table>';
+      bindSampleTable();
+
+      $('pg-info').textContent = '第 ' + (state.offset + 1) + '–' + (state.offset + j.items.length) + ' 条，共 ' + j.total + ' 条';
+      $('pg-prev').disabled = state.offset <= 0;
+      $('pg-next').disabled = state.offset + j.items.length >= j.total;
+    }).catch(guard);
+  }
+
+  function bindSampleTable() {
+    var box = $('tb-samples');
+
+    box.querySelectorAll('button[data-copy]').forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        var sha = b.dataset.copy;
+        (navigator.clipboard ? navigator.clipboard.writeText(sha) : Promise.reject())
+          .then(function () { b.textContent = '已复制'; setTimeout(function () { b.textContent = '复制'; }, 1200); })
+          .catch(function () { b.textContent = '失败'; setTimeout(function () { b.textContent = '复制'; }, 1200); });
+      };
+    });
+
+    box.querySelectorAll('.rowmenu').forEach(function (menu) {
+      var btn = menu.querySelector('.dots');
+      var pop = menu.querySelector('.menu');
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var open = pop.classList.contains('on');
+        box.querySelectorAll('.menu.on').forEach(function (m) { m.className = 'menu'; });
+        if (!open) pop.className = 'menu on';
+      };
+      pop.querySelectorAll('button[data-act]').forEach(function (act) {
+        act.onclick = function (e) {
+          e.stopPropagation();
+          pop.className = 'menu';
+          var sha = pop.dataset.sha, a = act.dataset.act;
+          if (a === 'detail') return openDrawer(sha);
+          if (a === 'delete') {
+            var nm = menu.closest('tr').querySelector('.fname').textContent;
+            if (!confirm('确定删除这个样本？\n\n' + nm + '\n' + sha + '\n\n记录和文件都会移除，不能撤销。')) return;
+            return api('/admin/api/samples/' + sha, { method: 'DELETE' }).then(function () { loadSamples(false); });
+          }
+          api('/admin/api/samples/' + sha + '/verdict',
+              { method: 'POST', body: { verdict: a === 'clean' ? 'clean' : 'malicious' } })
+            .then(function () { loadSamples(false); })
+            .catch(function (err) { alert(err.message); });
+        };
+      });
+    });
+  }
+
+  document.addEventListener('click', function () {
+    document.querySelectorAll('.menu.on').forEach(function (m) { m.className = 'menu'; });
+  });
+
+  $('lv-seg').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    state.lv = b.dataset.lv;
+    this.querySelectorAll('button').forEach(function (x) { x.className = x === b ? 'on' : ''; });
+    loadSamples(true);
+  });
+
+  document.querySelectorAll('.kpi[data-quick]').forEach(function (k) {
+    k.onclick = function () {
+      state.lv = k.dataset.quick;
+      document.querySelectorAll('#lv-seg button').forEach(function (x) {
+        x.className = x.dataset.lv === state.lv ? 'on' : '';
+      });
+      loadSamples(true);
+    };
+  });
+
+  $('q-sample').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { state.q = this.value.trim(); loadSamples(true); }
+  });
+  $('f-score').onchange = function () { state.score = +this.value; loadSamples(true); };
+  $('f-hide').onchange = function () { state.hide = this.checked; loadSamples(true); };
+  $('pg-prev').onclick = function () { state.offset = Math.max(0, state.offset - PAGE); loadSamples(false); };
+  $('pg-next').onclick = function () { state.offset += PAGE; loadSamples(false); };
+  $('to-vault').onclick = function () { show('vault'); };
+
+  /* ---------------- 攻击链 ---------------- */
+  function baseName(p) { return String(p || '').split('\\').pop(); }
+  function chainData(srep) {
+    var procs = (srep && srep.processes) || [], files = (srep && srep.files) || [];
+    var regs = (srep && srep.registry) || [], dnsE = (srep && srep.dns) || [];
+    var nets = (srep && srep.network) || [], inds = (srep && srep.indicators) || [];
+    var dels = (srep && srep.deletes) || [], terms = (srep && srep.terminates) || [];
+    if (!Array.isArray(nets)) nets = [];
+    if (!Array.isArray(inds)) inds = [];
+    if (!Array.isArray(dels)) dels = [];
+    if (!Array.isArray(terms)) terms = [];
+    var SYS_BLACK = /^(wlrmdr|smartscreen|securityhealthsystray|securityhealthservice|dwm|explorer|sihost|taskhostw|ctfmon|conhost|runtimebroker|searchindexer|fontdrvhost|lsass|csrss|wininit|services|svchost|cmd|reg|taskkill|timeout|dxgiadaptercache|wscript|cscript|powershell|msiexec)\.exe$/i;
+    var KEEP_PATH = /c:\\run\\|\\temp\\|systemprofile\\documents|programdata\\|appdata\\|\\users\\/i;
+    function isNoise(p) {
+      var img = String(p.image || '');
+      if (!SYS_BLACK.test(img.split('\\').pop())) return false;
+      return !KEEP_PATH.test(img);
+    }
+    return {
+      procs: procs.filter(function (p) { return !isNoise(p); }),
+      env: procs.filter(isNoise),
+      files: files, regs: regs, dns: dnsE, nets: nets, inds: inds,
+      dels: dels, terms: terms
+    };
+  }
+
+  function chainBlock(srep, s) {
+    if (!srep || !(srep.processes || []).length) {
+      return '<div style="font-size:12px;color:#6b7688;margin:16px 0 6px">攻击链</div>' +
+        '<div class="chain-empty">' + (srep ? '沙箱跑完了，但没抓到进程创建事件。' : '这个样本没跑过沙箱，没有行为记录。') +
+        '<br>可在样本上右键「重跑沙箱」再采一次。</div>';
+    }
+    var d = chainData(srep);
+    var reach = d.dns.length + d.nets.length;
+    var impN = 0;
+    if (srep.pe && Array.isArray(srep.pe.imports)) impN = srep.pe.imports.length;
+
+    function nod(n, t, c) {
+      return '<span class="mc' + (n ? '' : ' z') + '" style="--c:' + c + '"><b>' + n + '</b>' + t + '</span>';
+    }
+    var chain = [nod(d.procs.length, '启动', '#2563eb')];
+    if (impN) chain.push(nod(impN, '引用库', '#7c3aed'));
+    chain.push(nod(reach, '外连', '#059669'));
+    chain.push(nod(d.files.length, '写入', '#dc2626'));
+    if (d.dels.length) chain.push(nod(d.dels.length, '删除', '#b45309'));
+    if (d.terms.length) chain.push(nod(d.terms.length, '终止', '#64748b'));
+    var chainHtml = chain.join('<span class="ar">▶</span>');
+
+    var notes = [];
+    if (d.regs.length) notes.push('注册表 ' + d.regs.length + ' 次改动');
+    if (d.env.length) notes.push('环境噪声 ' + d.env.length);
+    if (d.inds.length) notes.push('<em>命中 ' + d.inds.length + ' 条规则</em>');
+
+    return '<div style="font-size:12px;color:#6b7688;margin:16px 0 6px">攻击链</div>' +
+      '<div class="chain-sum"><div class="cs-head"><b>行为链路</b>' +
+      '<span class="chain-tag">沙箱 ' + esc(s.sandbox || '已跑') + '</span></div>' +
+      '<div class="mchain">' + chainHtml + '</div>' +
+      (notes.length ? '<div class="mchain-note">' + notes.join(' · ') + '</div>' : '') +
+      '<button class="btn-line" data-chainmap="' + esc(s.sha256) + '">打开攻击链全景图</button></div>';
+  }
+
+  /* ---------------- 攻击链全景 ---------------- */
+  var CMAP = { on:0 };
+
+  function short(p, n) {
+    var t = String(p || '');
+    if (t.length <= n) return t;
+    var parts = t.split('\\');
+    var tail = parts.slice(-2).join('\\');
+    var head = parts[0];
+    var r = head + '\\…\\' + tail;
+    if (r.length <= n) return r;
+    return '…\\' + tail.slice(-(n - 2));
+  }
+
+  function cleanDns(q) {
+    q = String(q || '').replace(/\.$/, '').toLowerCase();
+    if (!q) return null;
+    if (/\.(arpa|local|localhost|invalid|test|lan)$/.test(q)) return null;
+    if (/^(wpad|isatap|_ldap|_kerberos|_kpasswd|_gc|_msdcs|localhost)/.test(q)) return null;
+    if (/^\d+(\.\d+)*$/.test(q)) return null;
+    return q;
+  }
+
+  function regNoise(p) {
+    var t = String(p || '').toLowerCase();
+    if (/\\currentversion\\explorer\\/.test(t) && !/shell folders|advanced/i.test(t)) return true;
+    if (/\\windows\\shell\\bags\\/.test(t)) return true;
+    if (/\\tray ?notify/.test(t)) return true;
+    if (/\\currentversion\\run/.test(t)) return false;
+    if (/\\currentversion\\(themes|international|internet settings)/.test(t)) return true;
+    if (/\\currentversion\\(themes|international|internet settings)/.test(t)) return true;
+    return false;
+  }
+
+  var BASE_DLL = /^(kernel32|user32|ntdll|msvcrt|vcruntime|msvcp|api-ms-|ucrtbase|combase|rpcrt4|gdi32)/i;
+
+  function buildBranches(srep, rep) {
+    var d = chainData(srep);
+    var br = [];
+    br.push({ key:'proc', name:'启动', color:'#2563eb', side:'L',
+      items: d.procs.map(function(p){ return baseName(p.image) + ' · ' + p.pid; }) });
+    var fseen = {};
+    var fItems = d.files
+      .filter(function(f){
+        var t = String(f.path || '');
+        return !/^c:\\run\\/i.test(t) && !/c2h6o/i.test(t);
+      })
+      .map(function(f){ return short(f.path, 46); })
+      .filter(function(x){ if (fseen[x]) return false; fseen[x]=1; return true; });
+    br.push({ key:'file', name:'写入文件', color:'#dc2626', side:'L', items: fItems });
+
+    var xseen = {}, xItems = [];
+    (d.dels || []).forEach(function(x){
+      var t = short(x.path, 46);
+      if (!t || xseen[t]) return;
+      xseen[t] = 1; xItems.push(t);
+    });
+    br.push({ key:'del', name:'删除', color:'#b45309', side:'L', items: xItems });
+
+    var rseen = {};
+    var rItems = d.regs
+      .filter(function(r){ return !regNoise(r.path); })
+      .map(function(r){ return short(r.path, 44); })
+      .filter(function(x){ if (rseen[x]) return false; rseen[x]=1; return true; });
+    br.push({ key:'reg', name:'注册表', color:'#d97706', side:'L', items: rItems });
+
+    var dseen = {}, reach = [];
+    d.dns.forEach(function(x){ var q = cleanDns(x.query); if (q && !dseen[q]) { dseen[q]=1; reach.push('DNS ' + q); } });
+    d.nets.forEach(function(x){
+      var dst = x.dst || x.ip || x.remote || '';
+      if (!dst || dst === '0.0.0.0') return;
+      var k = 'TCP ' + dst + (x.port ? ':' + x.port : '');
+      if (!dseen[k]) { dseen[k]=1; reach.push(k); }
+    });
+    br.push({ key:'net', name:'外连', color:'#059669', side:'R', items: reach });
+
+    var imps = [];
+    if (rep && rep.pe && Array.isArray(rep.pe.imports)) {
+      imps = rep.pe.imports
+        .filter(function(i){ return !BASE_DLL.test(String(i.dll || '')); })
+        .slice(0, 12)
+        .map(function(i){ return String(i.dll || '').replace(/\.dll$/i, '') + ' ×' + (i.count || 0); });
+    }
+    br.push({ key:'imp', name:'引用的库', color:'#7c3aed', side:'R', items: imps });
+
+    var tseen = {}, tItems = [];
+    (d.terms || []).forEach(function(x){
+      var t = baseName(x.image) + (x.pid ? ' · ' + x.pid : '');
+      if (!t || tseen[t]) return;
+      tseen[t] = 1; tItems.push(t);
+    });
+    br.push({ key:'term', name:'终止进程', color:'#64748b', side:'R', items: tItems });
+
+    br.push({ key:'hit', name:'判定规则', color:'#b91c1c', side:'R',
+      items: d.inds.map(function(i){ return (i.name || i.id) + ' +' + (i.weight || 0); }) });
+    return br;
+  }
+
+  function drawChainMap(srep, rep, s) {
+    var br = buildBranches(srep, rep);
+    var HDR = 30, LINE = 18, GAP = 26, CAP = 9;
+    var left = br.filter(function(b){return b.side==='L';});
+    var right = br.filter(function(b){return b.side==='R';});
+
+    function blockH(b) { return HDR + Math.min(b.items.length, CAP) * LINE + (b.items.length > CAP ? LINE : 0) + GAP; }
+    var lh = left.reduce(function(a,b){return a+blockH(b);}, 0);
+    var rh = right.reduce(function(a,b){return a+blockH(b);}, 0);
+    var H = Math.max(lh, rh, 560) + 40;
+    var W = 1200, CY = H / 2;
+
+    var g = [];
+    // 中心
+    g.push('<rect x="460" y="' + (CY-42) + '" width="280" height="84" rx="14" fill="#f4f8ff" stroke="#c7d7f7" stroke-width="1.5"/>');
+    g.push('<text x="600" y="' + (CY-14) + '" text-anchor="middle" font-size="14" font-weight="600" fill="#1e293b">' + esc(short(s.name || '样本', 22)) + '</text>');
+    g.push('<text x="600" y="' + (CY+9) + '" text-anchor="middle" font-size="11" fill="#6b7688">' + esc(bytes(s.size)) + ' · ' + esc(String(s.verdict || '').toUpperCase()) + ' ' + (s.score||0) + '</text>');
+    g.push('<text x="600" y="' + (CY+28) + '" text-anchor="middle" font-size="10.5" fill="#94a3b8">' + esc(s.engine || 'C2H6O') + '</text>');
+
+    var LBL_W = 132, LBL_L = 296, LBL_R = 772;
+    var ITEM_L = 284, ITEM_R = 916;
+
+    function drawSide(list, side, top, total) {
+      var y = top;
+      list.forEach(function (b) {
+        var by = y;
+        var lbx = side === 'L' ? LBL_L : LBL_R;
+        // 中心 → 类别
+        var x0 = side === 'L' ? 460 : 740;
+        var x1 = side === 'L' ? lbx + LBL_W : lbx;
+        var mx = (x0 + x1) / 2;
+        g.push('<path d="M' + x0 + ' ' + CY + ' C' + mx + ' ' + CY + ' ' + mx + ' ' + (by+HDR/2) + ' ' + x1 + ' ' + (by+HDR/2) + '" fill="none" stroke="' + b.color + '" stroke-opacity=".38" stroke-width="1.4"/>');
+        // 类别节点
+        g.push('<rect x="' + lbx + '" y="' + by + '" width="' + LBL_W + '" height="' + HDR + '" rx="8" fill="#fff" stroke="' + b.color + '" stroke-width="1.3"/>');
+        g.push('<circle cx="' + (lbx + 13) + '" cy="' + (by + HDR/2) + '" r="4" fill="' + b.color + '"/>');
+        g.push('<text x="' + (lbx + 24) + '" y="' + (by + HDR/2 + 4) + '" font-size="12" font-weight="600" fill="#1e293b">' + esc(b.name) + '</text>');
+        g.push('<text x="' + (lbx + LBL_W - 9) + '" y="' + (by + HDR/2 + 4) + '" text-anchor="end" font-size="10.5" fill="' + b.color + '">' + b.items.length + '</text>');
+
+        // 条目
+        var shown = b.items.slice(0, CAP);
+        shown.forEach(function (it, i) {
+          var iy = by + HDR + 12 + i * LINE;
+          var ix0 = side === 'L' ? LBL_L : LBL_R + LBL_W;
+          var ix1 = side === 'L' ? ITEM_L : ITEM_R;
+          g.push('<path d="M' + ix0 + ' ' + (by + HDR/2) + ' C' + ((ix0+ix1)/2) + ' ' + (by + HDR/2) + ' ' + ((ix0+ix1)/2) + ' ' + (iy-4) + ' ' + ix1 + ' ' + (iy-4) + '" fill="none" stroke="' + b.color + '" stroke-opacity=".2" stroke-width="1"/>');
+          g.push('<text x="' + ix1 + '" y="' + iy + '" text-anchor="' + (side==='L'?'end':'start') + '" font-size="10.5" fill="#475569" font-family="ui-monospace,Consolas,monospace">' + esc(short(it, 44)) + '</text>');
+        });
+        if (b.items.length > CAP) {
+          var ny = by + HDR + 12 + CAP * LINE;
+          g.push('<text x="' + (side==='L'?ITEM_L:ITEM_R) + '" y="' + ny + '" text-anchor="' + (side==='L'?'end':'start') + '" font-size="10" fill="#94a3b8">…还有 ' + (b.items.length - CAP) + ' 条</text>');
+        }
+        y += blockH(b);
+      });
+    }
+    drawSide(left, 'L', (H - lh) / 2, lh);
+    drawSide(right, 'R', (H - rh) / 2, rh);
+
+    return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:0 auto">' + g.join('') + '</svg>';
+  }
+
+  function openChainMap(sha) {
+    $('cmap-mask').className = 'cmap-mask on';
+    $('cmap-body').innerHTML = '<div class="skeleton" style="margin:20px"></div>';
+    $('cmap-title').textContent = '攻击链';
+    api('/admin/api/samples/' + sha).then(function (s) {
+      var srep = null, rep = null;
+      try { srep = s.sandboxReport ? JSON.parse(s.sandboxReport) : null; } catch (e) {}
+      try { rep = s.report ? JSON.parse(s.report) : null; } catch (e) {}
+      $('cmap-title').textContent = (s.name || '样本') + ' · 攻击链';
+      if (!srep || !(srep.processes || []).length) {
+        $('cmap-body').innerHTML = '<div class="chain-empty" style="margin:24px">' +
+          (srep ? '沙箱跑完了，但没抓到进程创建事件，画不出链。' : '这个样本没跑过沙箱，没有行为记录。') + '</div>';
+        return;
+      }
+      $('cmap-body').innerHTML = drawChainMap(srep, rep, s);
+    }).catch(function (e) {
+      $('cmap-body').innerHTML = '<div class="chain-empty" style="margin:24px">' + esc(e.message) + '</div>';
+    });
+  }
+
+  /* ---------------- 抽屉 ---------------- */
+  function openDrawer(sha) {
+    $('scrim').className = 'scrim on';
+    $('drawer').className = 'drawer on';
+    $('d-title').textContent = '加载中…';
+    $('d-body').innerHTML = '<div class="skeleton"></div>';
+    api('/admin/api/samples/' + sha).then(function (s) {
+      $('d-title').textContent = s.name || '（未命名）';
+      var rep = null, srep = null;
+      try { rep = s.report ? JSON.parse(s.report) : null; } catch (e) {}
+      try { srep = s.sandboxReport ? JSON.parse(s.sandboxReport) : null; } catch (e) {}
+
+      var html = '<div class="kv">' +
+        '<div class="k">SHA-256</div><div class="v mono" style="font-size:11px">' + esc(s.sha256) + '</div>' +
+        '<div class="k">判定</div><div class="v">' + badge(s.verdict) + '</div>' +
+        '<div class="k">分数</div><div class="v">' + scoreCell(s.score, (s.verdict||'').toLowerCase()) + '</div>' +
+        '<div class="k">大小</div><div class="v">' + bytes(s.size) + '</div>' +
+        '<div class="k">沙箱</div><div class="v">' + sandboxCell(s.sandbox) + '</div>' +
+        '<div class="k">首次出现</div><div class="v">' + esc(s.firstSeen) + '</div>' +
+        '<div class="k">最近出现</div><div class="v">' + esc(s.lastSeen) + '</div>' +
+        '<div class="k">来源</div><div class="v">' + esc(s.source || '—') + '</div>' +
+        '</div>';
+
+      html += chainBlock(srep, s);
+      html += '<div id="d-shots"></div>';
+      if (srep) {
+        html += '<details style="margin-top:10px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">' +
+          '原始沙箱报告（JSON）</summary><pre style="max-height:260px">' +
+          esc(JSON.stringify(srep, null, 2)).slice(0, 6000) + '</pre></details>';
+      }
+      if (rep) {
+        html += '<div style="font-size:12px;color:#6b7688;margin:14px 0 6px">静态分析摘要</div><pre>' +
+          esc(JSON.stringify(rep, null, 2)).slice(0, 4000) + '</pre>';
+      }
+      $('d-body').innerHTML = html;
+      loadDrawerShots(s.sha256, srep);
+    }).catch(function (e) {
+      $('d-body').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function loadDrawerShots(sha, srep) {
+    var box = $('d-shots');
+    if (!box) return;
+    var list = (srep && Array.isArray(srep.shots)) ? srep.shots.filter(function (x) { return x.file; }) : [];
+    if (!list.length) return;
+    var h = '<div class="shot-head">运行时图片' +
+      '<span>' + list.length + ' 张 · 原始分辨率未压缩</span></div><div class="shot-grid">';
+    list.forEach(function (x) {
+      var src = '/admin/api/samples/' + sha + '/shots/' + x.file;
+      h += '<figure class="shot"><img loading="lazy" src="' + src + '" alt="' + esc(x.file) + '"' +
+        ' data-shot="' + src + '"><figcaption>' + (x.at != null ? x.at + 's' : '') +
+        (x.w ? ' · ' + x.w + '×' + x.h : '') + '</figcaption></figure>';
+    });
+    box.innerHTML = h + '</div>';
+  }
+  function closeDrawer() { $('scrim').className = 'scrim'; $('drawer').className = 'drawer'; }
+  document.addEventListener('click', function (e) {
+    var im = e.target.closest('[data-shot]');
+    if (im) { window.open(im.dataset.shot, '_blank'); return; }
+    var t = e.target.closest('[data-chainmap]');
+    if (t) { openChainMap(t.dataset.chainmap); }
+  });
+  $('cmap-close').onclick = function () { $('cmap-mask').className = 'cmap-mask'; };
+  $('cmap-mask').onclick = function (e) { if (e.target === this) this.className = 'cmap-mask'; };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') $('cmap-mask').className = 'cmap-mask';
+  });
+  $('scrim').onclick = closeDrawer;
+  $('d-close').onclick = closeDrawer;
+
+  /* ---------------- 云病毒库 ---------------- */
+  var vaultLevel = 'malicious';
+  $('vault-tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    vaultLevel = b.dataset.lv;
+    this.querySelectorAll('button').forEach(function (x) { x.className = x === b ? 'on' : ''; });
+    loadVault();
+  });
+
+  function loadVault() {
+    var q = ($('q-vault').value || '').trim();
+    api('/admin/api/vault?level=' + vaultLevel + '&limit=120&q=' + encodeURIComponent(q)).then(function (j) {
+      $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，可打包下载。' +
+        (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '');
+      api('/admin/api/vault/cloudrive').then(function (c) {
+        if (!c.enabled) return;
+        $('vault-hint').textContent += ' · 云盘 ' + c.mirrored + '/' + c.total +
+          ' 已镜像（' + bytes(c.bytes) + '）' + (c.pending ? '，待同步 ' + c.pending : '');
+      }).catch(function () {});
+      if (!j.items.length) { $('tb-vault').innerHTML = '<div class="empty">这一档还没有样本</div>'; return; }
+      var h = '<table><thead><tr><th>文件</th><th>判定</th><th style="width:130px">分数</th>' +
+        '<th class="num">大小</th><th>首见</th><th>最近</th><th>存储</th></tr></thead><tbody>';
+      j.items.forEach(function (v) {
+        h += '<tr class="' + (v.verdict === 'malicious' ? 'malicious' : '') + '">' +
+          '<td><div class="fname" title="' + esc(v.name || v.sha256) + '">' + esc(v.name || '（未命名）') + '</div>' +
+          '<div class="sub2 mono">' + esc(v.sha256.slice(0, 18)) + '…</div></td>' +
+          '<td>' + badge(v.verdict) + '</td><td>' + scoreCell(v.score) + '</td>' +
+          '<td class="num">' + bytes(v.size) + '</td>' +
+          '<td style="font-size:12px;color:#6b7688;white-space:nowrap">' + esc(v.firstSeen) + '</td>' +
+          '<td style="font-size:12px;color:#6b7688;white-space:nowrap">' + esc(v.lastSeen) + '</td>' +
+          '<td>' + (v.stored ? '<span class="badge clean">在库</span>' : '<span class="badge unknown">缺文件</span>') + '</td></tr>';
+      });
+      $('tb-vault').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) { $('tb-vault').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  $('q-vault').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadVault(); });
+  $('vault-cd').onclick = function () {
+    var b = this;
+    b.disabled = true;
+    b.textContent = '同步中…';
+    api('/admin/api/vault/cloudrive/sync', { method: 'POST' }).then(function (j) {
+      $('vault-hint').textContent = '云盘本轮：成功 ' + j.ok + '，失败 ' + j.fail + '，本地缺文件 ' + j.skip;
+      loadVault();
+    }).catch(function (e) {
+      $('vault-hint').textContent = '云盘同步失败：' + e.message;
+    }).then(function () { b.disabled = false; b.textContent = '同步云盘'; });
+  };
+
+  // 6 位随机口令：数字、大小写字母、符号都可能出现，且保证四类各至少一个
+  function genPw() {
+    var up = 'ABCDEFGHJKLMNPQRSTUVWXYZ', lo = 'abcdefghijkmnpqrstuvwxyz',
+        dg = '23456789', sy = '!@#$%^&*-_=+?';
+    var all = up + lo + dg + sy, out = [];
+    function pick(s) { return s.charAt(Math.floor(Math.random() * s.length)); }
+    out.push(pick(up), pick(lo), pick(dg), pick(sy));
+    while (out.length < 6) out.push(pick(all));
+    for (var i = out.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = out[i];
+      out[i] = out[j]; out[j] = t;
+    }
+    return out.join('');
+  }
+
+  var packPw = '';
+
+  function showPw() {
+    packPw = genPw();
+    $('pwval').textContent = packPw;
+    $('pwmask').style.display = 'flex';
+    copyPw(true);
+  }
+
+  function hidePw() { $('pwmask').style.display = 'none'; }
+
+  function copyPw(silent) {
+    var done = function () { if (!silent) { $('pwcopy').textContent = '已复制'; setTimeout(function () { $('pwcopy').textContent = '复制'; }, 1200); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(packPw).then(done, function () {});
+    }
+  }
+
+  $('vault-pack').onclick = showPw;
+  $('pwregen').onclick = showPw;
+  $('pwcopy').onclick = function () { copyPw(false); };
+  $('pwclose').onclick = hidePw;
+  $('pwmask').addEventListener('click', function (e) { if (e.target === this) hidePw(); });
+
+  $('pwgo').onclick = function () {
+    var lv = vaultLevel || 'malicious';
+    // 直接交给浏览器下载，鉴权走同域 cookie，不用先 fetch 到内存
+    var a = document.createElement('a');
+    a.href = '/admin/api/vault/pack?level=' + encodeURIComponent(lv) + '&limit=60&pw=' + encodeURIComponent(packPw);
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { document.body.removeChild(a); }, 1500);
+    hidePw();
+  };
+  $('vault-sync').onclick = function () {
+    var b = this; b.disabled = true; b.textContent = '同步中…';
+    api('/admin/api/vault/sync', { method: 'POST' }).then(function (j) {
+      alert('索引已刷新：' + Object.keys(j.linked).map(function (k) { return k + ' ' + j.linked[k]; }).join(' / '));
+      loadVault();
+    }).catch(function (e) { alert(e.message); })
+      .finally(function () { b.disabled = false; b.textContent = '同步索引'; });
+  };
+
+  /* ---------------- 其它 ---------------- */
+  function loadPending() {
+    if (!me || me.role !== 'super') {
+      $('tb-pending').innerHTML = '<div class="empty">只有超级管理员能看这个列表</div>';
+      return;
+    }
+    api('/admin/api/pending').then(function (j) {
+      if (!j.items.length) {
+        $('tb-pending').innerHTML = '<div class="empty"><span class="big">✅</span>没有待审申请</div>';
+        return;
+      }
+      var h = '<table><thead><tr><th>邮箱</th><th>用户名</th><th>申请时间</th><th></th></tr></thead><tbody>';
+      j.items.forEach(function (p) {
+        h += '<tr><td>' + esc(p.email) + '</td><td>' + esc(p.username) + '</td>' +
+          '<td class="mono" style="font-size:12px">' + esc(p.createdAt) + '</td>' +
+          '<td><div style="display:flex;gap:6px">' +
+          '<button class="ghost" data-ok="' + p.id + '">通过</button>' +
+          '<button class="ghost" data-no="' + p.id + '" style="color:#b42318">拒绝</button></div></td></tr>';
+      });
+      $('tb-pending').innerHTML = h + '</tbody></table>';
+      $('tb-pending').querySelectorAll('button[data-ok]').forEach(function (b) {
+        b.onclick = function () { api('/admin/api/approve/' + b.dataset.ok, { method: 'POST' }).then(loadPending); };
+      });
+      $('tb-pending').querySelectorAll('button[data-no]').forEach(function (b) {
+        b.onclick = function () {
+          var reason = prompt('拒绝原因（会写进邮件发给对方，留空也行）', '');
+          if (reason === null) return;
+          api('/admin/api/reject/' + b.dataset.no, { method: 'POST', body: { reason: reason } }).then(loadPending);
+        };
+      });
+    });
+  }
+
+  function loadAccounts() {
+    var q = ($('q-account').value || '').trim();
+    api('/admin/api/accounts?q=' + encodeURIComponent(q)).then(function (j) {
+      if (!j.items.length) { $('tb-accounts').innerHTML = '<div class="empty">没有账号</div>'; return; }
+      var h = '<table><thead><tr><th>邮箱</th><th>昵称</th><th>状态</th><th>注册</th><th>最近登录</th></tr></thead><tbody>';
+      j.items.forEach(function (a) {
+        h += '<tr><td>' + esc(a.email) + '</td><td>' + esc(a.name || '—') + '</td>' +
+          '<td>' + (a.status === 'active' ? '<span class="badge clean">正常</span>' :
+            '<span class="badge unknown">' + esc(a.status) + '</span>') + '</td>' +
+          '<td class="mono" style="font-size:12px">' + esc(a.createdAt) + '</td>' +
+          '<td class="mono" style="font-size:12px">' + esc(a.lastLogin) + '</td></tr>';
+      });
+      $('tb-accounts').innerHTML = h + '</tbody></table>';
+    });
+  }
+  $('q-account').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadAccounts(); });
+
+  function loadOrders() {
+    api('/admin/api/orders').then(function (j) {
+      if (!j.items.length) { $('tb-orders').innerHTML = '<div class="empty">还没有订单</div>'; return; }
+      var h = '<table><thead><tr><th>#</th><th>套餐</th><th class="num">金额</th><th>状态</th><th>时间</th></tr></thead><tbody>';
+      j.items.forEach(function (o) {
+        h += '<tr><td class="mono" style="font-size:12px">' + esc(o.id) + '</td><td>' + esc(o.plan || '—') + '</td>' +
+          '<td class="num">' + money(o.amount) + '</td>' +
+          '<td><span class="badge ' + (o.status === 'paid' ? 'clean' : 'unknown') + '">' + esc(o.status) + '</span></td>' +
+          '<td class="mono" style="font-size:12px">' + esc(o.createdAt) + '</td></tr>';
+      });
+      $('tb-orders').innerHTML = h + '</tbody></table>';
+    });
+  }
+
+  /* ---------------- 安全扫描 ---------------- */
+  var SEC = { report: null, filter: 'all', poll: null, target: '' };
+  var SEV = {
+    critical: ['严重', '#b91c1c', '#fee2e2'],
+    high: ['高危', '#b45309', '#ffedd5'],
+    medium: ['中危', '#a16207', '#fef3c7'],
+    low: ['低危', '#2563eb', '#dbeafe'],
+    info: ['提示', '#64748b', '#f1f5f9']
+  };
+
+  function secSev(s) { return SEV[s] || SEV.info; }
+  function secBadge(s) {
+    var v = secSev(s);
+    return '<span class="badge" style="background:' + v[2] + ';color:' + v[1] + '">' + v[0] + '</span>';
+  }
+  function secShort(url) { return String(url || '').replace(/^https?:\/\//, ''); }
+  function secTargetText() {
+    $('sec-target').textContent = SEC.target || '—';
+  }
+
+  function loadSecurity() {
+    api('/admin/api/security/target').then(function (j) {
+      SEC.target = j.baseUrl || '';
+      secTargetText();
+    }).catch(function () {});
+    api('/admin/api/security/status').then(function (j) {
+      if (j.running) {
+        $('sec-run').disabled = true;
+        $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
+          ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
+        clearTimeout(SEC.poll);
+        SEC.poll = setTimeout(secPoll, 1500);
+        return;
+      }
+      if (j.report) { secSetReport(j.report); return; }
+      if (j.error) {
+        $('sec-status').innerHTML = '<span style="color:#b42318">上次扫描失败：' + esc(j.error) + '</span>';
+      }
+    }).catch(function () {});
+  }
+
+  function secPoll() {
+    api('/admin/api/security/status').then(function (j) {
+      if (j.running) {
+        $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
+          ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
+        SEC.poll = setTimeout(secPoll, 1500);
+        return;
+      }
+      $('sec-run').disabled = false;
+      if (j.error) {
+        $('sec-status').innerHTML = '<span style="color:#b42318">扫描失败：' + esc(j.error) + '</span>';
+        return;
+      }
+      if (j.report) secSetReport(j.report);
+    }).catch(function (e) {
+      $('sec-run').disabled = false;
+      $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
+    });
+  }
+
+  function secSetReport(r) {
+    SEC.report = r;
+    SEC.filter = 'all';
+    SEC.target = r.baseUrl || SEC.target;
+    secTargetText();
+    $('sec-html').disabled = false;
+    $('sec-json').disabled = false;
+    var c = r.counts || {};
+    $('sec-status').innerHTML = '上次扫描：' + esc((r.startedAt || '').replace('T', ' ').slice(0, 19)) +
+      ' · ' + ((r.pages || []).length) + ' 个页面 · ' + (r.requests || 0) + ' 次请求 · 用时 ' +
+      ((r.durationMs || 0) / 1000).toFixed(1) + ' 秒 · <b>' + r.score + '/100</b>';
+    $('sec-pages').textContent = (r.pages ? r.pages.length : 0) + ' 个页面';
+    var k = [
+      ['critical', '严重'], ['high', '高危'], ['medium', '中危'], ['low', '低危'], ['info', '提示']
+    ];
+    $('sec-kpis').innerHTML = '<div class="kpi" style="grid-column:span 1"><div class="label">安全评分</div><div class="value" style="font-size:26px;color:' +
+      (r.score >= 85 ? '#0f7b4f' : r.score >= 60 ? '#a16207' : '#b91c1c') + '">' + r.score + '</div><div class="trend">满分 100</div></div>' +
+      k.map(function (x) {
+        var v = SEV[x[0]];
+        return '<div class="kpi"><div class="label">' + x[1] + '</div><div class="value" style="font-size:26px;color:' +
+          v[1] + '">' + (c[x[0]] || 0) + '</div><div class="trend">发现项</div></div>';
+      }).join('');
+    ['critical','high','medium','low','info'].forEach(function (s) {
+      $('sec-n-' + s).textContent = (c[s] || 0) ? '(' + c[s] + ')' : '';
+    });
+    $('sec-n-all').textContent = (r.findings || []).length ? '(' + r.findings.length + ')' : '';
+    document.querySelectorAll('#sec-filter button').forEach(function (b) {
+      b.className = b.dataset.sev === 'all' ? 'on' : '';
+    });
+    secRender();
+    secRenderPages();
+  }
+
+  function secRender() {
+    var r = SEC.report;
+    if (!r) return;
+    var list = (r.findings || []).filter(function (f) {
+      return SEC.filter === 'all' || f.severity === SEC.filter;
+    });
+    if (!list.length) {
+      $('tb-security').innerHTML = '<div class="empty">' +
+        (SEC.filter === 'all' ? '没有发现项，网站状态不错。' : '这个级别没有发现项。') + '</div>';
+      return;
+    }
+    var h = '<table class="tbl"><thead><tr><th style="width:74px">级别</th><th style="width:88px">类型</th>' +
+      '<th style="width:220px">页面</th><th>问题与证据</th><th style="width:340px">修复建议</th></tr></thead><tbody>';
+    list.forEach(function (f) {
+      h += '<tr>' +
+        '<td>' + secBadge(f.severity) + '</td>' +
+        '<td style="font-size:12px;color:#475569">' + esc(f.category) + '</td>' +
+        '<td style="font-size:11.5px;word-break:break-all"><a href="' + esc(f.page) +
+          '" target="_blank" rel="noopener noreferrer" style="color:#2563eb">' + esc(secShort(f.page)) + '</a></td>' +
+        '<td style="white-space:normal;line-height:1.65"><b style="font-size:12.8px">' + esc(f.title) + '</b>' +
+          '<div class="mono" style="margin-top:4px;font-size:11px;color:#6b7688;word-break:break-all">' +
+          esc(f.evidence || '') + '</div></td>' +
+        '<td style="white-space:normal;line-height:1.6;font-size:12px;color:#475569">' + esc(f.fix || '') + '</td>' +
+      '</tr>';
+    });
+    $('tb-security').innerHTML = h + '</tbody></table>';
+  }
+
+  function secRenderPages() {
+    var r = SEC.report;
+    if (!r || !r.pages || !r.pages.length) { $('tb-sec-pages').innerHTML = '<div class="empty">—</div>'; return; }
+    var h = '<table class="tbl"><thead><tr><th>页面</th><th style="width:180px">标题</th><th style="width:70px">状态</th>' +
+      '<th style="width:90px" class="num">大小</th><th style="width:70px" class="num">耗时</th></tr></thead><tbody>';
+    r.pages.forEach(function (p) {
+      h += '<tr><td style="font-size:11.5px;word-break:break-all">' + esc(secShort(p.url)) + '</td>' +
+        '<td style="font-size:12px;color:#475569">' + esc(p.title || '—') + '</td>' +
+        '<td><span class="badge ' + (p.status >= 200 && p.status < 400 ? 'clean' : 'malicious') + '">' +
+          (p.status || 'ERR') + '</span></td>' +
+        '<td class="num" style="font-size:12px">' + bytes(p.bytes) + '</td>' +
+        '<td class="num" style="font-size:12px">' + p.ms + ' ms</td></tr>';
+    });
+    $('tb-sec-pages').innerHTML = h + '</tbody></table>';
+  }
+
+  document.querySelectorAll('#sec-filter button').forEach(function (b) {
+    b.onclick = function () {
+      SEC.filter = b.dataset.sev;
+      document.querySelectorAll('#sec-filter button').forEach(function (x) {
+        x.className = x.dataset.sev === SEC.filter ? 'on' : '';
+      });
+      secRender();
+    };
+  });
+
+  if ($('sec-run')) $('sec-run').onclick = function () {
+    var b = $('sec-run');
+    b.disabled = true;
+    $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 正在抓取页面，通常 5–20 秒。';
+    $('sec-kpis').innerHTML = '';
+    api('/admin/api/security/scan', { method: 'POST', body: {} }).then(function () {
+      clearTimeout(SEC.poll);
+      SEC.poll = setTimeout(secPoll, 1200);
+    }).catch(function (e) {
+      b.disabled = false;
+      $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
+    });
+  };
+
+  function secDownload(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+
+  if ($('sec-json')) $('sec-json').onclick = function () {
+    if (!SEC.report) return;
+    secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.json',
+      JSON.stringify(SEC.report, null, 2), 'application/json');
+  };
+
+  if ($('sec-html')) $('sec-html').onclick = function () {
+    if (!SEC.report) return;
+    var r = SEC.report;
+    var rows = (r.findings || []).map(function (f) {
+      return '<tr><td>' + secBadge(f.severity) + '</td><td>' + esc(f.category) + '</td>' +
+        '<td class="u">' + esc(f.page) + '</td><td><b>' + esc(f.title) + '</b><div class="mono">' +
+        esc(f.evidence || '') + '</div></td><td>' + esc(f.fix || '') + '</td></tr>';
+    }).join('');
+    var html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>C2H6O 网站安全体检</title>' +
+      '<style>body{font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#1e293b;max-width:1180px;margin:32px auto;padding:0 20px}' +
+      'h1{font-size:22px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:12.5px}' +
+      'th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f8fafc}' +
+      '.mono{font-family:Consolas,monospace;color:#64748b;font-size:11px;word-break:break-all;margin-top:4px}' +
+      '.u{font-size:11px;word-break:break-all;color:#2563eb}.badge{padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}</style>' +
+      '<h1>C2H6O 网站安全体检</h1><small>' + esc(r.baseUrl) + ' · ' + esc((r.startedAt || '').replace('T',' ').slice(0,19)) +
+      ' · 评分 ' + r.score + '/100 · ' + ((r.pages || []).length) + ' 个页面 · ' + r.requests + ' 次请求</small>' +
+      '<p>严重 ' + (r.counts.critical||0) + ' · 高危 ' + (r.counts.high||0) + ' · 中危 ' + (r.counts.medium||0) +
+      ' · 低危 ' + (r.counts.low||0) + ' · 提示 ' + (r.counts.info||0) + '</p>' +
+      '<table><thead><tr><th>级别</th><th>类型</th><th>页面</th><th>问题与证据</th><th>修复建议</th></tr></thead><tbody>' +
+      rows + '</tbody></table><p><small>' + esc(r.note || '') + '</small></p></html>';
+    secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.html', html, 'text/html');
+  };
+
+  function guard(e) { if (/未登录/.test(e.message)) logout(); }
+
+  function logout() {
+    me = null; $('app').className = ''; $('gate').style.display = '';
+  }
+
+  function enter(j) {
+    me = j;
+    $('gate').style.display = 'none';
+    $('app').className = 'on';
+    $('who-name').textContent = j.username || '管理员';
+    $('who-role').textContent = j.role === 'super' ? '超级管理员' : '管理员';
+    show('overview');
+  }
+
+  api('/admin/api/me').then(function (j) {
+    if (j.ok) enter({ username: j.username, role: j.role, email: j.email });
+  }).catch(function () {});
+})();
+</script>
+
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V10 · 2026-12-07</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body>
+</html>

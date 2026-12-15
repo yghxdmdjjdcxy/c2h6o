@@ -1,0 +1,1929 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开放平台 · C2H6O</title>
+<meta name="description" content="C2H6O 开放平台控制台：管理 API Key、查看调用日志与用量，把云端查杀接进你自己的软件。">
+<style>
+:root{
+  --c-primary:#1a73e8; --c-primary-hover:#1557b0; --c-primary-soft:#e8f0fe;
+  --c-success:#0f9d58; --c-success-soft:#e6f4ea;
+  --c-warning:#b06000; --c-warning-soft:#fef7e0;
+  --c-danger:#d93025; --c-danger-soft:#fce8e6;
+  --c-bg:#f6f8fb; --c-card:#ffffff; --c-border:#e5e9f0; --c-border-soft:#eef2f8;
+  --c-text:#1f2937; --c-text-muted:#6b7280; --c-text-dim:#9aa3b2;
+  --c-tint:#f2f6fc;
+  --radius:12px; --radius-sm:8px;
+  --shadow:0 1px 2px rgba(16,24,40,.06); --shadow-lg:0 8px 28px rgba(16,24,40,.12);
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  --font:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --c-bg:#0f1420; --c-card:#151b28; --c-border:#232c3d; --c-border-soft:#1d2534;
+    --c-text:#e6eaf2; --c-text-muted:#9aa6ba; --c-text-dim:#6c788c;
+    --c-tint:#1a2231; --c-primary-soft:#16243c;
+    --c-success-soft:#12251a; --c-warning-soft:#2a2110; --c-danger-soft:#2a1614;
+    --shadow:0 1px 2px rgba(0,0,0,.4); --shadow-lg:0 8px 28px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--c-bg);color:var(--c-text);font:14px/1.65 var(--font);
+  -webkit-font-smoothing:antialiased}
+a{color:var(--c-primary);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3{margin:0;letter-spacing:-.01em;line-height:1.3}
+button{font:inherit}
+code,pre,.mono{font-family:var(--mono)}
+
+/* ---------- 通用控件 ---------- */
+.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;
+  border-radius:9px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;transition:.15s;background:var(--c-card);color:var(--c-text)}
+.btn.primary{background:var(--c-primary);color:#fff;box-shadow:0 5px 14px rgba(26,115,232,.18)}
+.btn.primary:hover{background:var(--c-primary-hover)}
+.btn.ghost{border-color:var(--c-border);color:var(--c-text-muted)}
+.btn.ghost:hover{background:var(--c-tint);color:var(--c-text)}
+.btn.danger{border-color:#f3c2bd;color:var(--c-danger);background:transparent}
+.btn.danger:hover{background:var(--c-danger-soft)}
+.btn.sm{padding:4px 10px;font-size:12px;border-radius:7px}
+.btn.block{width:100%;padding:10px 0}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;
+  background:var(--c-tint);color:var(--c-text-muted);border:1px solid transparent;cursor:pointer}
+.chip.on{background:var(--c-primary-soft);color:var(--c-primary-hover);border-color:#c6dafc;font-weight:600}
+.tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600}
+.tag.ok,.badge.ok{background:var(--c-success-soft);color:#0b6b41}
+.tag.warn,.badge.warn{background:var(--c-warning-soft);color:var(--c-warning)}
+.tag.bad,.badge.bad{background:var(--c-danger-soft);color:var(--c-danger)}
+.tag.off,.badge.off{background:var(--c-tint);color:var(--c-text-dim)}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:600}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12.5px;font-weight:600;color:var(--c-text-muted);margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--c-border);border-radius:9px;
+  font:inherit;font-size:13.5px;background:var(--c-card);color:var(--c-text);transition:.15s}
+.field input:focus,.field select:focus{outline:0;border-color:#9dbbf5;box-shadow:0 0 0 3px rgba(26,115,232,.12)}
+.field .hint{font-size:11.8px;color:var(--c-text-dim);margin-top:5px}
+.msg{margin-top:13px;padding:10px 12px;border-radius:9px;font-size:12.8px;line-height:1.6;display:none}
+.msg.show{display:block}
+.msg.ok{background:var(--c-success-soft);border:1px solid #b7ebc9;color:#0b6b41}
+.msg.err{background:var(--c-danger-soft);border:1px solid #f6c9c6;color:#a5120a}
+.msg.info{background:var(--c-primary-soft);border:1px solid #c9dcfb;color:var(--c-primary-hover)}
+
+/* ---------- 未登录 ---------- */
+#auth{min-height:100vh;display:flex;flex-direction:column}
+.auth-top{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;
+  border-bottom:1px solid var(--c-border);background:var(--c-card)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.02em;color:var(--c-text);font-size:15px;text-decoration:none}
+.brand .mk{width:24px;height:24px;border-radius:7px;background:linear-gradient(145deg,#2f7cf0,#1557b0);
+  color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800}
+.brand small{display:block;font-size:9.5px;letter-spacing:.16em;color:var(--c-text-dim);font-weight:500}
+.auth-top .links{display:flex;gap:16px;font-size:13px}
+.auth-top .links a{color:var(--c-text-muted)}
+.auth-wrap{flex:1;display:grid;place-items:center;padding:40px 20px 70px}
+.auth-card{width:100%;max-width:400px}
+.auth-card h1{font-size:23px;margin-bottom:6px}
+.auth-card .sub{color:var(--c-text-muted);font-size:13.5px;margin-bottom:24px}
+.tabs{display:flex;background:var(--c-tint);border:1px solid var(--c-border);border-radius:10px;padding:3px;margin-bottom:20px}
+.tabs button{flex:1;border:0;background:transparent;padding:8px 0;border-radius:7px;font-size:13px;
+  font-weight:600;color:var(--c-text-muted);cursor:pointer}
+.tabs button.on{background:var(--c-card);color:var(--c-primary);box-shadow:var(--shadow)}
+.auth-foot{margin-top:20px;font-size:12.3px;color:var(--c-text-dim);text-align:center;line-height:1.8}
+.strength{height:5px;border-radius:3px;background:var(--c-tint);margin-top:8px;overflow:hidden}
+.strength i{display:block;height:100%;width:0;background:var(--c-danger);transition:.2s}
+.strength-tip{font-size:11.5px;color:var(--c-text-dim);margin-top:5px}
+
+/* ---------- 应用外壳 ---------- */
+#app{display:none;min-height:100vh}
+#app.on{display:block}
+.topbar{display:none;position:fixed;inset:0 0 auto 0;height:56px;z-index:40;align-items:center;gap:12px;
+  padding:0 16px;background:var(--c-card);border-bottom:1px solid var(--c-border)}
+.topbar .sp{flex:1}
+.side{position:fixed;top:0;bottom:0;left:0;width:232px;background:var(--c-card);border-right:1px solid var(--c-border);
+  display:flex;flex-direction:column;z-index:30}
+.side .head{height:60px;display:flex;align-items:center;padding:0 18px;border-bottom:1px solid var(--c-border)}
+.side nav{padding:14px 12px;flex:1;overflow-y:auto}
+.navgroup{margin-bottom:16px}
+.navgroup h4{margin:0 0 6px 10px;font-size:10.5px;letter-spacing:.12em;color:var(--c-text-dim);font-weight:700;text-transform:uppercase}
+.navgroup button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;position:relative;
+  padding:8px 11px;border-radius:8px;font-size:13.2px;color:var(--c-text-muted);cursor:pointer;text-align:left;margin-bottom:2px}
+.navgroup button:hover{background:var(--c-tint);color:var(--c-text)}
+.navgroup button.on{background:var(--c-primary-soft);color:var(--c-primary-hover);font-weight:600}
+.navgroup button.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--c-primary)}
+.navgroup button .ico{width:16px;text-align:center;opacity:.9;font-size:13px}
+.side .account{border-top:1px solid var(--c-border);padding:12px;position:relative}
+.side .account .btn-account{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
+  padding:8px;border-radius:9px;cursor:pointer;text-align:left}
+.side .account .btn-account:hover{background:var(--c-tint)}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(145deg,#2f7cf0,#1557b0);color:#fff;
+  display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.side .account .who-text{flex:1;min-width:0}
+.side .account .e{display:block;font-size:12.3px;color:var(--c-text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .account .q{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.2px;color:var(--c-text-dim);margin-top:2px}
+.menu{position:absolute;left:12px;right:12px;bottom:64px;background:var(--c-card);border:1px solid var(--c-border);
+  border-radius:10px;box-shadow:var(--shadow-lg);padding:6px;display:none;z-index:5}
+.menu.show{display:block}
+.menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:7px;
+  font-size:12.8px;color:var(--c-text-muted);cursor:pointer}
+.menu button:hover{background:var(--c-tint);color:var(--c-text)}
+.menu .sep{height:1px;background:var(--c-border-soft);margin:5px 4px}
+.main{margin-left:232px;padding:30px 0 90px;min-height:100vh}
+.wrap{max-width:1100px;margin:0 auto;padding:0 28px}
+.phead{display:flex;align-items:flex-start;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+.phead h1{font-size:22px}
+.phead p{margin:5px 0 0;color:var(--c-text-muted);font-size:13px}
+.phead .sp{flex:1}
+.panel{display:none}
+.panel.on{display:block}
+.card{background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card .hd{padding:15px 18px;border-bottom:1px solid var(--c-border-soft);display:flex;align-items:center;gap:10px}
+.card .hd h3{font-size:14px}
+.card .hd .sp{flex:1}
+.card .bd{padding:18px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:1000px){.g3,.g4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.kpi{background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.kpi .k{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--c-text-dim);font-weight:600}
+.kpi .v{font-size:28px;font-weight:700;margin-top:6px;letter-spacing:-.02em;line-height:1.2}
+.kpi .d{font-size:11.8px;color:var(--c-text-dim);margin-top:3px}
+.kpi .meter{height:6px;background:var(--c-tint);border-radius:3px;margin-top:10px;overflow:hidden}
+.kpi .meter i{display:block;height:100%;background:var(--c-primary);border-radius:3px;transition:.3s}
+.bars{display:flex;align-items:flex-end;gap:5px;height:132px;margin-top:8px}
+.bar{flex:1;background:linear-gradient(180deg,#8fb6f8,#1a73e8);border-radius:4px 4px 2px 2px;min-height:2px;position:relative}
+.bar:hover{filter:brightness(1.08)}
+.bar .tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  background:#111827;color:#fff;font-size:11px;padding:3px 7px;border-radius:5px;white-space:nowrap;z-index:3}
+.bar:hover .tip{display:block}
+.blabels{display:flex;gap:5px;margin-top:6px;font-size:10px;color:var(--c-text-dim)}
+.blabels span{flex:1;text-align:center;overflow:hidden;white-space:nowrap}
+.baseline{height:1px;background:var(--c-border);margin:-9px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:12.9px}
+th{text-align:left;font-weight:600;color:var(--c-text-dim);font-size:11.2px;letter-spacing:.05em;text-transform:uppercase;
+  padding:0 10px 9px;border-bottom:1px solid var(--c-border)}
+td{padding:10px;border-bottom:1px solid var(--c-border-soft);color:var(--c-text-muted);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.strong{color:var(--c-text);font-weight:600}
+.empty2{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px 18px;color:var(--c-text-muted);font-size:13px}
+.empty2 .big{font-size:15px;color:var(--c-text);font-weight:600}
+.empty2 pre{margin:2px 0 0;background:var(--c-tint);border:1px solid var(--c-border-soft);border-radius:9px;
+  padding:10px 12px;font-size:11.8px;color:var(--c-text-muted);overflow-x:auto;max-width:100%}
+.hash{font-family:var(--mono);font-size:11px;color:var(--c-text-dim);margin-top:14px;word-break:break-all}
+.toast{background:#111827;color:#fff;border-radius:9px;padding:9px 14px;font-size:12.8px;box-shadow:var(--shadow-lg);
+  opacity:0;transform:translateY(-6px);transition:.2s;margin-bottom:8px}
+.toast.show{opacity:1;transform:none}
+#toasts{position:fixed;top:18px;right:18px;z-index:90;display:flex;flex-direction:column;align-items:flex-end}
+.sk{background:linear-gradient(90deg,var(--c-tint) 25%,var(--c-border-soft) 37%,var(--c-tint) 63%);
+  background-size:400% 100%;animation:sk 1.3s ease infinite;border-radius:6px;height:14px}
+@keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+.hint{font-size:12px;color:var(--c-text-dim);line-height:1.65}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.filed{margin-top:12px;padding:10px 13px;border-radius:10px;background:var(--c-danger-soft);border:1px solid #f6c9c6;
+  color:#a5120a;font-size:12.8px;line-height:1.65}
+.reasons{margin:8px 0 0;padding-left:18px;font-size:12.3px;color:var(--c-text-muted);line-height:1.8}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:4px 0;border-bottom:1px dashed var(--c-border-soft)}
+.empty{padding:18px;color:var(--c-text-dim);font-size:13px}
+/* 概览 */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+@media(max-width:760px){.steps{grid-template-columns:1fr}}
+.step{display:flex;gap:10px;align-items:flex-start;padding:13px 14px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-card)}
+.step .dot{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--c-border);display:grid;place-items:center;
+  font-size:11px;color:var(--c-text-dim);flex:none;margin-top:1px}
+.step.done .dot{background:var(--c-success);border-color:var(--c-success);color:#fff}
+.step b{font-size:13px;display:block}
+.step span{font-size:11.8px;color:var(--c-text-dim)}
+.range{display:flex;gap:6px}
+/* 样本检测 */
+.drop{border:1.5px dashed var(--c-border);border-radius:14px;padding:38px 20px;text-align:center;background:var(--c-card);
+  cursor:pointer;transition:.18s}
+.drop:hover,.drop.over{border-color:var(--c-primary);background:var(--c-primary-soft)}
+.drop .big{font-size:15px;font-weight:600}
+.drop .sub{font-size:12.4px;color:var(--c-text-muted);margin-top:6px}
+.pbar{height:6px;background:var(--c-tint);border-radius:3px;overflow:hidden;margin-top:10px}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,#5b9bf5,#1a73e8);width:0}
+.verdict{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11.5px;font-weight:700}
+.v-ok{background:var(--c-success-soft);color:#0b6b41}
+.v-bad{background:var(--c-danger-soft);color:var(--c-danger)}
+.v-wait{background:var(--c-warning-soft);color:var(--c-warning)}
+.v-susp{background:var(--c-warning-soft);color:var(--c-warning)}
+.scorebar{height:8px;border-radius:4px;background:var(--c-tint);overflow:hidden;margin-top:8px}
+.scorebar i{display:block;height:100%}
+/* 额度 */
+.plans{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:1100px){.plans{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.plans{grid-template-columns:1fr}}
+.plan{position:relative;background:var(--c-card);border:1px solid var(--c-border);border-radius:12px;padding:16px;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.plan.rec{border-color:var(--c-primary);box-shadow:0 0 0 1px var(--c-primary),var(--shadow)}
+.plan.free{background:linear-gradient(180deg,rgba(15,157,88,.06),var(--c-card))}
+.plan .nm{font-size:13px;font-weight:600;color:var(--c-text-muted);display:flex;align-items:center;gap:6px}
+.plan .price{font-size:27px;font-weight:700;margin-top:2px;letter-spacing:-.02em}
+.plan .price small{font-size:12px;font-weight:500;color:var(--c-text-dim)}
+.plan .cr{font-size:12.8px;font-weight:600;margin-top:2px}
+.plan .note{font-size:12px;color:var(--c-text-muted);margin:8px 0 12px;flex:1;line-height:1.6}
+.plan .per{font-size:11.5px;color:var(--c-text-dim);margin:-6px 0 12px}
+.pill{position:absolute;top:-9px;right:12px;background:var(--c-primary);color:#fff;font-size:10.5px;font-weight:700;
+  padding:2px 8px;border-radius:999px;letter-spacing:.02em}
+.order{display:grid;grid-template-columns:1.4fr .8fr .7fr .6fr .9fr auto;gap:10px;align-items:center;font-size:12.5px;
+  padding:11px 12px;border:1px solid var(--c-border);border-radius:10px;margin-bottom:8px}
+.order code{font-size:11.5px;color:var(--c-primary-hover)}
+.order .badge{justify-self:start}
+select.sel{padding:7px 10px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-card);color:var(--c-text);font:inherit;font-size:12.6px}
+@media(max-width:820px){.order{grid-template-columns:1fr 1fr;row-gap:6px}}
+.newkey{display:none;border:1px solid #b7ebc9;background:var(--c-success-soft);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.newkey.show{display:block}
+.newkey code{display:block;background:var(--c-card);border:1px solid #b7ebc9;border-radius:8px;padding:10px 12px;
+  font-size:12.3px;word-break:break-all;margin:8px 0 10px}
+/* 文档 */
+.docgrid{display:grid;grid-template-columns:1fr 190px;gap:22px;align-items:start}
+@media(max-width:900px){.docgrid{grid-template-columns:1fr}.toc{display:none}}
+.toc{position:sticky;top:24px;font-size:12.6px}
+.toc a{display:block;padding:5px 0;color:var(--c-text-muted)}
+.toc a:hover{color:var(--c-primary)}
+.codebox{border:1px solid var(--c-border);border-radius:10px;overflow:hidden;background:var(--c-card)}
+.codebox .bar{display:flex;align-items:center;gap:4px;padding:7px 10px;border-bottom:1px solid var(--c-border-soft);background:var(--c-tint)}
+.codebox .bar button{border:0;background:transparent;font-size:12px;color:var(--c-text-muted);padding:3px 9px;border-radius:6px;cursor:pointer}
+.codebox .bar button.on{background:var(--c-card);color:var(--c-primary);font-weight:600;box-shadow:var(--shadow)}
+.codebox .bar .sp{flex:1}
+.codebox pre{margin:0;padding:14px 16px;font-size:12px;line-height:1.75;overflow-x:auto;color:var(--c-text)}
+.codebox .c{color:var(--c-text-dim)}
+.err-table td:first-child{font-family:var(--mono);font-size:11.5px}
+/* 未登录限制 */
+#btn-signin{display:none}
+body.guest #btn-logout,body.guest #menu-account{display:none}
+body.guest #btn-signin{display:block}
+body.guest .navgroup.user-only{display:none}
+#guest-tip{display:none;align-items:center;gap:14px;padding:13px 15px;margin-bottom:16px;
+  background:var(--c-primary-soft);border:1px solid #cfe0ff;border-radius:10px;font-size:12.6px;color:#2b4a80;line-height:1.65}
+body.guest #guest-tip{display:flex}
+#guest-tip .sp{flex:1}
+@media(max-width:900px){
+  .topbar{display:flex}
+  .side{transform:translateX(-100%);transition:.2s;box-shadow:var(--shadow-lg)}
+  body.nav-open .side{transform:none}
+  body.nav-open::after{content:"";position:fixed;inset:0;background:rgba(15,23,41,.35);z-index:25}
+  .main{margin-left:0;padding-top:78px}
+  .wrap{padding:0 16px}
+}
+</style>
+</head><body>
+
+<!-- ============ 未登录 ============ -->
+<div id="auth">
+  <div class="auth-top">
+    <a class="brand" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a>
+    <div class="links">
+      <a href="docs.html">接口文档</a>
+      <a href="/">回官网</a>
+    </div>
+  </div>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h1 id="auth-title">登录开放平台</h1>
+      <p class="sub" id="auth-sub">管理你的 API Key，查看调用量与日志。</p>
+
+      <div class="tabs">
+        <button id="tab-login" class="on">登录</button>
+        <button id="tab-reg">注册</button>
+      </div>
+
+      <form id="form-login">
+        <div class="field">
+          <label for="l-email">邮箱</label>
+          <input id="l-email" type="email" autocomplete="username" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="l-pw">密码</label>
+          <input id="l-pw" type="password" autocomplete="current-password" placeholder="密码" required>
+        </div>
+        <button class="btn primary block" type="submit" id="btn-login">登录</button>
+        <div class="msg" id="msg-login"></div>
+        <div style="margin-top:12px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+          <a href="#" id="link-forgot" style="font-size:12.2px;color:var(--c-text-dim)">忘记密码？</a>
+          <a href="#" id="link-resend" style="font-size:12.2px;color:var(--c-text-dim)">没收到验证邮件？重发一封</a>
+        </div>
+      </form>
+
+      <form id="form-reg" style="display:none">
+        <div class="field">
+          <label for="r-email">邮箱</label>
+          <input id="r-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          <div class="hint">会发一封验证信，点完链接账号才生效。</div>
+        </div>
+        <div class="field">
+          <label for="r-pw">密码</label>
+          <input id="r-pw" type="password" autocomplete="new-password" placeholder="至少 10 位" required>
+          <div class="strength"><i id="pw-meter"></i></div>
+          <div class="strength-tip" id="pw-tip">至少 10 位，建议混用大小写、数字与符号。</div>
+        </div>
+        <div class="field">
+          <label for="r-name">称呼（可不填）</label>
+          <input id="r-name" type="text" autocomplete="nickname" placeholder="怎么称呼你">
+        </div>
+        <button class="btn primary block" type="submit" id="btn-reg">注册</button>
+        <div class="msg" id="msg-reg"></div>
+      </form>
+
+      <form id="form-forgot" style="display:none">
+        <div class="field">
+          <label for="f-email">注册邮箱</label>
+          <input id="f-email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          <div class="hint">发一封重置链接，1 小时内有效，只能用一次。</div>
+        </div>
+        <button class="btn primary block" type="submit" id="btn-forgot">发送重置链接</button>
+        <div class="msg" id="msg-forgot"></div>
+        <div style="margin-top:12px;text-align:center">
+          <a href="#" id="link-back-login" style="font-size:12.2px;color:var(--c-text-dim)">← 返回登录</a>
+        </div>
+      </form>
+
+      <div class="auth-foot">
+        注册即表示同意合理使用接口，别拿来刷。<br>
+        有问题发信到 <span style="color:var(--c-text-muted)">c2h6o@v.cd</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 后台 ============ -->
+<div id="app">
+  <div class="topbar">
+    <button class="btn ghost sm" id="btn-nav">☰</button>
+    <a class="brand" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN</small></span></a>
+    <div class="sp"></div>
+    <span class="avatar" id="tb-avatar">C</span>
+  </div>
+
+  <aside class="side" id="side">
+    <div class="head"><a class="brand" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a></div>
+    <nav>
+      <div class="navgroup">
+        <h4>使用</h4>
+        <button data-tab="overview" class="on" aria-current="page"><span class="ico">▦</span>概览</button>
+        <button data-tab="scan"><span class="ico">◈</span>样本检测</button>
+        <button data-tab="logs"><span class="ico">≡</span>调用日志</button>
+        <button data-tab="usage"><span class="ico">◔</span>用量</button>
+      </div>
+      <div class="navgroup">
+        <h4>开发</h4>
+        <button data-tab="keys"><span class="ico">⌘</span>API Keys</button>
+        <button data-tab="docs"><span class="ico">▤</span>接口文档</button>
+      </div>
+      <div class="navgroup user-only">
+        <h4>账户</h4>
+        <button data-tab="billing"><span class="ico">◉</span>额度</button>
+        <button data-tab="account"><span class="ico">⚙</span>账号</button>
+      </div>
+    </nav>
+    <div class="account">
+      <div class="menu" id="menu-account">
+        <button data-goto="account">账号设置</button>
+        <button data-tab-jump="keys">API Keys</button>
+        <div class="sep"></div>
+        <button id="btn-logout">退出登录</button>
+      </div>
+      <button class="btn-account" id="btn-account">
+        <span class="avatar" id="s-avatar">C</span>
+        <span class="who-text">
+          <span class="e" id="s-email">—</span>
+          <span class="q" id="s-quota">本月 0 / 20,000</span>
+        </span>
+        <span style="color:var(--c-text-dim);font-size:11px">▴</span>
+      </button>
+      <button class="btn ghost block sm" id="btn-signin" style="margin-top:6px">登录 / 注册</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="wrap">
+
+      <div id="guest-tip">
+        <span>当前是游客模式：样本检测和接口文档可以直接用，登录后才能管 Key、看调用日志。</span>
+        <span class="sp"></span>
+        <button class="btn primary sm" id="btn-signin2">登录 / 注册</button>
+      </div>
+
+      <!-- 概览 -->
+      <section class="panel on" id="p-overview">
+        <div class="phead">
+          <div>
+            <h1>概览</h1>
+            <p id="ov-sub">近 14 天的调用情况</p>
+          </div>
+          <div class="sp"></div>
+          <div class="range" id="ov-range">
+            <button class="chip" data-days="7">近 7 天</button>
+            <button class="chip on" data-days="14">近 14 天</button>
+            <button class="chip" data-days="30">近 30 天</button>
+          </div>
+          <button class="btn ghost" id="btn-refresh">刷新</button>
+        </div>
+
+        <div class="steps" id="ov-steps">
+          <div class="step" data-step="1"><span class="dot">1</span><div><b>创建 API Key</b><span>控制台 → API Keys → 新建</span></div></div>
+          <div class="step" data-step="2"><span class="dot">2</span><div><b>调一次 /v1/lookup</b><span>拿一个哈希试查，确认能通</span></div></div>
+          <div class="step" data-step="3"><span class="dot">3</span><div><b>看调用日志</b><span>状态码、耗时、扣减一目了然</span></div></div>
+        </div>
+
+        <div class="grid g4" style="margin-bottom:18px">
+          <div class="kpi">
+            <div class="k">本月调用</div>
+            <div class="v" id="m-month">—</div>
+            <div class="d" id="m-month-d">额度 —</div>
+            <div class="meter"><i id="m-month-bar" style="width:0"></i></div>
+          </div>
+          <div class="kpi"><div class="k">今日</div><div class="v" id="m-today">—</div><div class="d">按自然日（北京时间）</div></div>
+          <div class="kpi"><div class="k">成功率</div><div class="v" id="m-rate">—</div><div class="d" id="m-rate-d">近 14 天</div></div>
+          <div class="kpi">
+            <div class="k">在用 Key</div>
+            <div class="v" id="m-keys">—</div>
+            <div class="d" id="m-keys-d">上限 10 个</div>
+            <div class="meter"><i id="m-keys-bar" style="width:0"></i></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:18px">
+          <div class="hd"><h3>调用趋势</h3><div class="sp"></div><span class="chip" id="ov-range-label">近 14 天</span></div>
+          <div class="bd">
+            <div class="bars" id="ov-bars"></div>
+            <div class="baseline"></div>
+            <div class="blabels" id="ov-labels"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hd"><h3>最近调用</h3><div class="sp"></div><button class="btn ghost sm" data-tab-jump="logs">全部日志</button></div>
+          <div class="bd" style="padding:8px 12px 12px" id="ov-recent"></div>
+        </div>
+      </section>
+
+      <!-- 样本检测 -->
+      <section class="panel" id="p-scan">
+        <div class="phead">
+          <div>
+            <h1>样本检测</h1>
+            <p>拖一个文件上来，或者只查哈希。判定来自云端沙箱与特征库。</p>
+          </div>
+          <div class="sp"></div>
+          <button class="btn ghost" id="btn-scan-pick">选择文件</button>
+        </div>
+
+        <div class="card" style="margin-bottom:16px">
+          <div class="bd" style="padding:16px">
+            <div class="drop" id="drop-zone">
+              <div class="big">把文件拖到这里，或点击选择</div>
+              <div class="sub">单文件上限 64 MB · 可断点续传 · 上传后可关闭页面，回来继续</div>
+              <input type="file" id="file-input" hidden>
+            </div>
+            <div id="scan-progress" class="card" style="display:none;margin-top:16px;box-shadow:none">
+              <div class="bd" style="padding:14px 16px">
+                <div style="display:flex;justify-content:space-between;gap:12px;font-size:12.6px">
+                  <span id="scan-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span>
+                  <span id="scan-pct" style="flex:none">0%</span>
+                </div>
+                <div class="pbar"><i id="scan-bar"></i></div>
+                <div id="scan-eta" style="font-size:12px;color:var(--c-text-dim);margin-top:9px;line-height:1.6"></div>
+              </div>
+            </div>
+            <div id="scan-result" style="margin-top:16px"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:16px">
+          <div class="hd"><h3>只查哈希</h3><div class="sp"></div><span style="font-size:11.8px;color:var(--c-text-dim)">不传文件，直接问库里有没有</span></div>
+          <div class="bd">
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <input id="hash-input" class="mono" placeholder="粘贴 64 位 SHA-256"
+                     style="flex:1;min-width:280px;padding:10px 12px;border:1px solid var(--c-border);border-radius:9px;
+                            background:var(--c-card);color:var(--c-text);font-size:12.5px">
+              <button class="btn primary" id="btn-hash">查询</button>
+            </div>
+            <div id="hash-result" style="margin-top:14px"></div>
+          </div>
+        </div>
+
+        <p style="font-size:12px;color:var(--c-text-dim);line-height:1.8">
+          上传的样本用于静态与沙箱分析，保留在云端样本库中供后续哈希命中；不想公开的文件请先脱敏。
+          受限格式与超限大小会明确告诉你原因，不会静默失败。
+        </p>
+      </section>
+
+      <!-- 额度 -->
+      <section class="panel" id="p-billing">
+        <div class="phead">
+          <div><h1>额度</h1><p>免费额度每周刷新，充值额度不过期。</p></div>
+          <div class="sp"></div>
+          <button class="btn ghost" id="btn-billing-refresh">刷新</button>
+        </div>
+
+        <div class="grid g2" style="margin-bottom:18px">
+          <div class="card"><div class="bd">
+            <div style="font-size:11.6px;letter-spacing:.05em;text-transform:uppercase;color:var(--c-text-dim);font-weight:600">当前余额</div>
+            <div style="font-size:34px;font-weight:700;line-height:1.2;margin-top:4px" id="bill-credits">—</div>
+            <div style="font-size:12.4px;color:var(--c-text-muted);margin-top:4px" id="bill-formula">已用 — · 总额 — · 剩余 —</div>
+            <div class="meter" style="height:7px;background:var(--c-tint);border-radius:4px;margin-top:12px;overflow:hidden">
+              <i id="bill-bar" style="display:block;height:100%;width:0;background:var(--c-primary)"></i>
+            </div>
+            <div style="font-size:12px;color:var(--c-text-dim);margin-top:10px" id="bill-reset">免费额度下次刷新：—</div>
+            <div style="font-size:12px;color:var(--c-text-dim);margin-top:4px" id="bill-breakdown">—</div>
+          </div></div>
+
+          <div class="card"><div class="bd">
+            <h3 style="font-size:14px">兑换码</h3>
+            <p style="font-size:12.4px;color:var(--c-text-muted);margin:6px 0 12px">支付渠道还没接，人工发的额度用兑换码入账。</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <input id="bill-code" name="redeem_code" type="text" autocomplete="off" spellcheck="false"
+                     inputmode="text" placeholder="输入兑换码，如 C2H6O-XXXX-XXXX"
+                     style="flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--c-border);border-radius:9px;
+                            background:var(--c-card);color:var(--c-text);font-size:13px;text-transform:uppercase">
+              <button class="btn primary" id="btn-redeem">入账</button>
+            </div>
+            <div class="msg" id="msg-redeem"></div>
+          </div></div>
+        </div>
+
+        <div style="display:flex;align-items:baseline;gap:10px;margin:6px 0 14px">
+          <h3 style="font-size:15px">套餐</h3>
+          <span style="font-size:12px;color:var(--c-text-dim)">标准包最常用；团队包适合多 Key 分发</span>
+        </div>
+        <div class="plans" id="bill-plans"></div>
+
+        <div class="card" style="margin-top:22px">
+          <div class="hd"><h3>订单</h3><div class="sp"></div><span style="font-size:11.8px;color:var(--c-text-dim)">30 分钟未支付自动过期</span></div>
+          <div class="bd" id="bill-orders"></div>
+        </div>
+      </section>
+
+      <!-- Keys -->
+      <section class="panel" id="p-keys">
+        <div class="phead">
+          <div><h1>API Keys</h1><p>最多同时保留 10 个；明文只在创建时出现一次。</p></div>
+          <div class="sp"></div>
+          <button class="btn primary" id="btn-newkey">新建 Key</button>
+        </div>
+
+        <div class="newkey" id="newkey">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <strong style="font-size:13px">这枚 Key 只显示这一次</strong>
+            <span style="font-size:12px;color:var(--c-text-muted)">复制走再关掉，刷新就看不到了</span>
+          </div>
+          <code id="newkey-val"></code>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ghost sm" id="btn-copy">复制</button>
+            <button class="btn sm" id="btn-saved">我已保存</button>
+          </div>
+        </div>
+
+        <div class="card"><div class="bd" style="padding:8px 14px 14px" id="key-table"></div></div>
+      </section>
+
+      <!-- 日志 -->
+      <section class="panel" id="p-logs">
+        <div class="phead">
+          <div><h1>调用日志</h1><p>每次请求一行，点开看请求 ID 与耗时。</p></div>
+          <div class="sp"></div>
+          <button class="btn ghost" id="btn-csv">导出 CSV</button>
+          <button class="btn ghost" id="btn-logs-more">加载更多</button>
+        </div>
+
+        <div class="card" style="margin-bottom:14px"><div class="bd" style="display:flex;gap:10px;flex-wrap:wrap;padding:12px 14px">
+          <select id="flt-status" class="sel" style="padding:7px 10px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-card);color:var(--c-text)">
+            <option value="">全部状态</option>
+            <option value="200">200</option>
+            <option value="401">401</option>
+            <option value="403">403</option>
+            <option value="413">413</option>
+            <option value="429">429</option>
+            <option value="500">5xx</option>
+          </select>
+          <select id="flt-key" class="sel">
+            <option value="">全部 Key</option>
+          </select>
+          <select id="flt-days" class="sel">
+            <option value="">不限时间</option>
+            <option value="1">今天</option>
+            <option value="7">近 7 天</option>
+            <option value="30">近 30 天</option>
+          </select>
+          <button class="btn ghost sm" id="flt-apply">筛选</button>
+        </div></div>
+
+        <div class="card"><div class="bd" style="padding:8px 14px 14px" id="log-table"></div></div>
+      </section>
+
+      <!-- 用量 -->
+      <section class="panel" id="p-usage">
+        <div class="phead"><div><h1>用量</h1><p>趋势、端点分布，以及这个月大概会用掉多少。</p></div></div>
+        <div id="usage-warn" class="msg info" style="margin:0 0 14px"></div>
+        <div class="grid g2">
+          <div class="card"><div class="hd"><h3>每日调用</h3></div><div class="bd">
+            <div class="bars" id="us-bars"></div><div class="blabels" id="us-labels"></div>
+          </div></div>
+          <div class="card"><div class="hd"><h3>按端点分布</h3></div><div class="bd" id="us-endpoints"></div></div>
+        </div>
+      </section>
+
+      <!-- 文档 -->
+      <section class="panel" id="p-docs">
+        <div class="phead"><div><h1>接口文档</h1><p>所有接口都在 <code class="mono">/v1</code> 下，Bearer 鉴权。</p></div></div>
+        <div class="docgrid">
+          <div>
+            <div class="card" style="margin-bottom:16px" id="doc-auth"><div class="bd">
+              <h3 style="font-size:14px">鉴权</h3>
+              <p style="font-size:13px;color:var(--c-text-muted);margin-top:6px">请求头带 <code class="mono">Authorization: Bearer &lt;API Key&gt;</code>。Key 只在控制台创建时显示一次。</p>
+            </div></div>
+
+            <div class="card" style="margin-bottom:16px" id="doc-lookup"><div class="hd"><h3>POST /v1/lookup</h3><div class="sp"></div><span class="tag ok">1 次额度</span></div>
+              <div class="bd">
+                <p style="font-size:13px;color:var(--c-text-muted);margin:0 0 12px">按 SHA-256 查库，返回判定与摘要。不认识的哈希返回 <code class="mono">known:false</code>。</p>
+                <div class="codebox" data-which="lookup">
+                  <div class="bar">
+                    <button data-lang="curl" class="on">curl</button><button data-lang="py">Python</button><button data-lang="js">Node</button>
+                    <span class="sp"></span><button class="copy">复制</button>
+                  </div>
+                  <pre id="code-lookup"></pre>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px" id="doc-samples"><div class="hd"><h3>POST /v1/samples</h3><div class="sp"></div><span class="tag ok">1 次额度</span></div>
+              <div class="bd">
+                <p style="font-size:13px;color:var(--c-text-muted);margin:0 0 12px">直接推二进制，返回 202 与 sha256，之后用 <code class="mono">GET /v1/samples/{sha}</code> 轮询。</p>
+                <div class="codebox" data-which="sample">
+                  <div class="bar">
+                    <button data-lang="curl" class="on">curl</button><button data-lang="py">Python</button><button data-lang="js">Node</button>
+                    <span class="sp"></span><button class="copy">复制</button>
+                  </div>
+                  <pre id="code-sample"></pre>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="doc-errors"><div class="hd"><h3>错误码与限流</h3></div><div class="bd">
+              <table class="err-table">
+                <tr><th style="width:90px">状态</th><th>含义</th><th>怎么处理</th></tr>
+                <tr><td>401</td><td>没带 Key / Key 无效</td><td>检查 Authorization 头，或到控制台重建</td></tr>
+                <tr><td>403</td><td>Key 已撤销</td><td>换一枚生效中的 Key</td></tr>
+                <tr><td>413</td><td>样本超过 64 MB</td><td>先压缩，或只查哈希</td></tr>
+                <tr><td>429</td><td>月度额度用尽 / 请求过快</td><td>看响应里的 used 与 quota，退避重试</td></tr>
+                <tr><td>5xx</td><td>云端临时故障</td><td>指数退避重试，持续失败来信</td></tr>
+              </table>
+              <p style="font-size:12px;color:var(--c-text-dim);margin-top:10px">默认限流：单 Key 每分钟 120 次，突发 40；<code class="mono">/v1/samples</code> 每分钟 20 次。</p>
+            </div></div>
+          </div>
+
+          <div class="toc">
+            <div style="font-size:11px;letter-spacing:.1em;color:var(--c-text-dim);font-weight:700;margin-bottom:6px">本页</div>
+            <a href="#doc-auth">鉴权</a>
+            <a href="#doc-lookup">POST /v1/lookup</a>
+            <a href="#doc-samples">POST /v1/samples</a>
+            <a href="#doc-errors">错误码</a>
+            <a href="docs.html" style="margin-top:8px;display:block">完整 API 文档 →</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 账号 -->
+      <section class="panel" id="p-account">
+        <div class="phead"><div><h1>账号</h1><p>登录信息与密码。</p></div></div>
+        <div class="grid g2">
+          <div class="card"><div class="hd"><h3>基本信息</h3></div><div class="bd">
+            <table>
+              <tr><td style="width:110px;color:var(--c-text-dim)">邮箱</td><td class="strong" id="ac-email">—</td></tr>
+              <tr><td style="color:var(--c-text-dim)">注册时间</td><td id="ac-created">—</td></tr>
+              <tr><td style="color:var(--c-text-dim)">邮箱验证</td><td id="ac-verified">—</td></tr>
+              <tr><td style="color:var(--c-text-dim)">最近登录</td><td id="ac-login">—</td></tr>
+            </table>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+              <button class="btn ghost" id="btn-logout-all">退出其它设备</button>
+              <button class="btn ghost" id="btn-logout2">退出登录</button>
+            </div>
+            <p style="font-size:12px;color:var(--c-text-dim);margin-top:10px">「退出其它设备」会清掉除当前浏览器外的所有会话，别人手上的旧 Cookie 立刻失效。</p>
+          </div></div>
+
+          <div class="card"><div class="hd"><h3>修改密码</h3></div><div class="bd">
+            <div class="field"><label for="pw-old">当前密码</label><input id="pw-old" type="password" autocomplete="current-password"></div>
+            <div class="field">
+              <label for="pw-new">新密码</label><input id="pw-new" type="password" autocomplete="new-password" placeholder="至少 10 位">
+              <div class="strength"><i id="pw-meter2"></i></div>
+              <div class="strength-tip" id="pw-tip2">改完所有登录状态都会失效，需要重新登录。</div>
+            </div>
+            <button class="btn primary" id="btn-pw">更新密码</button>
+            <div class="msg" id="msg-pw"></div>
+          </div></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { me: null, keys: [], logs: [], logsOffset: 0, logsTotal: 0, range: 14, keyPrefix: '', ordersTimer: null };
+
+  function api(path, opts) {
+    return fetch(path, Object.assign({
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }
+    }, opts || {})).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) {
+          var e = new Error(j.error || ('HTTP ' + r.status));
+          e.code = r.status; e.body = j; throw e;
+        }
+        return j;
+      });
+    });
+  }
+
+  function msg(el, kind, html) { el.className = 'msg show ' + kind; el.innerHTML = html; }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmt(d) {
+    if (!d) return '—';
+    var x = new Date(d);
+    if (isNaN(x)) return '—';
+    function p(n) { return String(n).length < 2 ? '0' + n : '' + n; }
+    return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()) + ' ' + p(x.getHours()) + ':' + p(x.getMinutes());
+  }
+
+  function rel(d) {
+    if (!d) return '未使用';
+    var t = new Date(d).getTime();
+    if (isNaN(t)) return '未使用';
+    var s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 60) return '刚刚';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+    if (s < 86400 * 30) return Math.floor(s / 86400) + ' 天前';
+    return fmt(d);
+  }
+
+  function num(n) { return (n || 0).toLocaleString('zh-CN'); }
+
+  function toast(text) {
+    var d = document.createElement('div');
+    d.className = 'toast';
+    d.textContent = text;
+    $('toasts').appendChild(d);
+    requestAnimationFrame(function () { d.classList.add('show'); });
+    setTimeout(function () { d.classList.remove('show'); setTimeout(function () { d.remove(); }, 220); }, 2400);
+  }
+
+  function copyText(text, btn) {
+    navigator.clipboard.writeText(text).then(function () {
+      if (btn) { var old = btn.textContent; btn.textContent = '已复制 ✓'; setTimeout(function () { btn.textContent = old; }, 1400); }
+      toast('已复制');
+    }).catch(function () { toast('复制失败，手动选中吧'); });
+  }
+
+  function skeleton(n) {
+    var s = '';
+    for (var i = 0; i < n; i++) s += '<div class="sk" style="margin:9px 0;width:' + (100 - i * 9) + '%"></div>';
+    return s;
+  }
+
+  function authTab(w) {
+    var mode = w || 'login';
+    $('tab-login').className = mode === 'login' ? 'on' : '';
+    $('tab-reg').className = mode === 'reg' ? 'on' : '';
+    $('form-login').style.display = mode === 'login' ? '' : 'none';
+    $('form-reg').style.display = mode === 'reg' ? '' : 'none';
+    $('form-forgot').style.display = mode === 'forgot' ? '' : 'none';
+    document.querySelector('#auth .tabs').style.display = mode === 'forgot' ? 'none' : '';
+    $('auth-title').textContent = mode === 'login' ? '登录开放平台' : mode === 'reg' ? '创建账号' : '找回密码';
+    $('auth-sub').textContent = mode === 'login'
+      ? '管理你的 API Key，查看调用量与日志。'
+      : mode === 'reg'
+        ? '填个邮箱，验证完就能建 Key 调接口。'
+        : '输入注册邮箱，给你发一封重置链接。';
+  }
+  $('tab-login').onclick = function () { authTab('login'); };
+  $('tab-reg').onclick = function () { authTab('reg'); };
+
+  $('link-forgot').onclick = function (e) {
+    e.preventDefault();
+    $('f-email').value = $('l-email').value.trim();
+    authTab('forgot');
+  };
+  $('link-back-login').onclick = function (e) { e.preventDefault(); authTab('login'); };
+
+  $('form-forgot').onsubmit = function (e) {
+    e.preventDefault();
+    var b = $('btn-forgot');
+    b.disabled = true; b.textContent = '发送中…';
+    api('/account/forgot', {
+      method: 'POST',
+      body: JSON.stringify({ email: $('f-email').value.trim() })
+    }).then(function (j) {
+      if (j.devResetUrl) {
+        msg($('msg-forgot'), 'info', '发信未配置，本地链接：<br><a href="' + esc(j.devResetUrl) + '" style="word-break:break-all">' + esc(j.devResetUrl) + '</a>');
+      } else {
+        msg($('msg-forgot'), 'ok', esc(j.message || '发出去了，去收件箱看看'));
+      }
+    }).catch(function (err) {
+      msg($('msg-forgot'), 'err', esc(err.message));
+    }).then(function () { b.disabled = false; b.textContent = '发送重置链接'; });
+  };
+
+  $('form-login').onsubmit = function (e) {
+    e.preventDefault();
+    var b = $('btn-login');
+    var email = $('l-email').value.trim();
+    b.disabled = true; b.textContent = '验证中…';
+    C2H6O.captcha({ title: '登录前扫描', hint: '点掉伪装成文档的可执行文件，剩下的别动。' })
+      .then(function (ticket) {
+        b.textContent = '登录中…';
+        return api('/account/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: email, password: $('l-pw').value, ticket: ticket })
+        });
+      })
+      .then(function () { return boot(); })
+      .catch(function (err) {
+        if (err && err.message === 'cancelled') return;
+        msg($('msg-login'), 'err', esc(err.message) + (err.code === 403 ? '　<a href="#" id="quick-resend">重发验证邮件</a>' : ''));
+        var q = $('quick-resend');
+        if (q) q.onclick = function (ev) { ev.preventDefault(); resend(); };
+      })
+      .then(function () { b.disabled = false; b.textContent = '登录'; });
+  };
+
+  $('form-reg').onsubmit = function (e) {
+    e.preventDefault();
+    var b = $('btn-reg');
+    var email = $('r-email').value.trim();
+    b.disabled = true; b.textContent = '验证中…';
+    C2H6O.captcha({ title: '注册前扫描', hint: '9 个文件里 2 个是伪装的，点掉它们再开号。' })
+      .then(function (ticket) {
+        b.textContent = '提交中…';
+        return api('/account/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email,
+            password: $('r-pw').value,
+            name: $('r-name').value.trim(),
+            ticket: ticket
+          })
+        });
+      })
+      .then(function (j) {
+        if (j.devVerifyUrl) msg($('msg-reg'), 'info', '发信未配置，本地链接：<br><a href="' + esc(j.devVerifyUrl) + '" style="word-break:break-all">' + esc(j.devVerifyUrl) + '</a>');
+        else msg($('msg-reg'), 'ok', '验证邮件已发到 <b>' + esc(email) + '</b>，点完链接就能登录。');
+      })
+      .catch(function (err) {
+        if (err && err.message === 'cancelled') return;
+        msg($('msg-reg'), 'err', esc(err.message));
+      })
+      .then(function () { b.disabled = false; b.textContent = '注册'; });
+  };
+
+  function resend() {
+    var email = $('l-email').value.trim();
+    if (!email) { msg($('msg-login'), 'err', '先把邮箱填上'); return; }
+    api('/account/resend-verify', { method: 'POST', body: JSON.stringify({ email: email }) })
+      .then(function (j) {
+        if (j.devVerifyUrl) msg($('msg-login'), 'info', '本地链接：<br><a href="' + esc(j.devVerifyUrl) + '">' + esc(j.devVerifyUrl) + '</a>');
+        else msg($('msg-login'), 'ok', '如果这个邮箱待验证，邮件已经重新发出');
+      }).catch(function (e) { msg($('msg-login'), 'err', esc(e.message)); });
+  }
+  $('link-resend').onclick = function (e) { e.preventDefault(); resend(); };
+
+
+  /* ---------- 样本检测 ---------- */
+  var scanning = false;
+
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  function loadScan() { }
+
+  function bindScan() {
+    var zone = $('drop-zone'), input = $('file-input');
+    if (!zone || !input) return;
+    $('btn-scan-pick').onclick = function () { input.click(); };
+    zone.onclick = function () { input.click(); };
+    input.onchange = function () { if (input.files && input.files[0]) uploadFile(input.files[0]); };
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) uploadFile(f);
+    });
+  }
+
+  function fmtDur(sec) {
+    if (!isFinite(sec) || sec <= 0) return '计算中';
+    if (sec < 1) return '不到 1 秒';
+    if (sec < 60) return Math.round(sec) + ' 秒';
+    if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
+    return (sec / 3600).toFixed(1) + ' 小时';
+  }
+
+  var CHUNK = 2 * 1024 * 1024;
+
+  function upKey(f) { return 'c2h6o-up|' + f.name + '|' + f.size + '|' + (f.lastModified || 0); }
+
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+    var s = '';
+    for (var i = 0; i < 32; i++) s += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+    return s;
+  }
+
+  function xhrPut(url, blob, onProg) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest();
+      x.open('POST', url);
+      x.setRequestHeader('Content-Type', 'application/octet-stream');
+      if (onProg) x.upload.onprogress = onProg;
+      x.onload = function () {
+        var j = {};
+        try { j = JSON.parse(x.responseText); } catch (e) { }
+        if (x.status === 200) res(j);
+        else rej(new Error(j.error || ('HTTP ' + x.status)));
+      };
+      x.onerror = function () { rej(new Error('网络断了，重试一次')); };
+      x.send(blob);
+    });
+  }
+
+  function finishUpload(file, j) {
+    scanning = false;
+    $('scan-pct').textContent = '100%';
+    $('scan-bar').style.width = '100%';
+    setTimeout(function () { $('scan-progress').style.display = 'none'; }, 600);
+    renderScan(file.name, j);
+    if (j.queued || !j.verdict) pollScan(j.sha256, file.name, 0, j);
+  }
+
+  function failUpload(msg) {
+    scanning = false;
+    $('scan-progress').style.display = 'none';
+    $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">'
+      + esc(msg) + '</div></div></div>';
+  }
+
+  // XHR 的 e.loaded 是「已交给内核发送缓冲」的字节，不是「已经到达服务端」的字节。
+  // 链路还没消化完，前一两秒就能报出几十 MB/s 的假峰值，所以用 2.5 秒滑动窗口算速率。
+  var _tickSamples = [];
+  var _tune = null;   // 上传期间的动态并发回调
+
+  function tickBar(file, loaded, t0, label) {
+    var p = Math.min(99, Math.round(loaded / file.size * 100));
+    $('scan-pct').textContent = p + '%';
+    $('scan-bar').style.width = p + '%';
+
+    var now = Date.now();
+    _tickSamples.push([now, loaded]);
+    while (_tickSamples.length > 2 && now - _tickSamples[0][0] > 2500) _tickSamples.shift();
+    var dt = (now - _tickSamples[0][0]) / 1000;
+    var speed = dt > 0.5
+      ? (loaded - _tickSamples[0][1]) / dt                 // 窗口内真实增量
+      : loaded / Math.max(1, (now - t0) / 1000);           // 起步阶段按至少 1 秒算
+    if (!isFinite(speed) || speed <= 0) return;
+    if (_tune) _tune(speed);
+    $('scan-eta').textContent = (label ? label + ' · ' : '')
+      + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size)
+      + ' · ' + fmtSize(speed) + '/s · 还剩 ' + fmtDur((file.size - loaded) / speed);
+  }
+
+  function uploadFile(file) {
+    if (scanning) return;
+    scanning = true;
+    $('scan-result').innerHTML = '';
+    $('scan-progress').style.display = 'block';
+    $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size);
+    $('scan-pct').textContent = '0%';
+    $('scan-bar').style.width = '0%';
+    $('scan-eta').textContent = '';
+    _tickSamples = [];
+
+    var t0 = Date.now();
+
+    // 2 MB 以内一次传完，不值得为几 KB 建上传任务
+    if (file.size <= CHUNK) {
+      xhrPut('/scan?name=' + encodeURIComponent(file.name), file, function (e) {
+        if (!e.lengthComputable) return;
+        tickBar(file, e.loaded, t0, '');
+      }).then(function (j) { finishUpload(file, j); })
+        .catch(function (e) { failUpload(e.message || '上传失败'); });
+      return;
+    }
+
+    // 更大的切 4 MB 分片，断线后同一个 id 能续传
+    var key = upKey(file);
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { }
+    var id = saved && saved.id ? saved.id : newId();
+    try { localStorage.setItem(key, JSON.stringify({ id: id, name: file.name, size: file.size })); } catch (e) { }
+
+    var total = Math.ceil(file.size / CHUNK);
+    // 并发数不写死：起点保守，实测速率涨了就加路，掉了就砍半。
+    // 单条 TCP 在高延迟链路上跑不满带宽，但一路猛加只会让所有人一起丢包，
+    // 所以按 2.5 秒窗口的实际吞吐做加性增、乘性减。
+    var START_LANES = 4, MAX_LANES = 16;
+
+    (saved ? api('/scan/resume/' + id).catch(function () { return { received: [] }; })
+           : Promise.resolve({ received: [] }))
+      .then(function (rec) {
+        var done = {};
+        (rec.received || []).forEach(function (i) { done[i] = 1; });
+        var completed = 0;
+        Object.keys(done).forEach(function (i) { completed += Math.min(CHUNK, file.size - i * CHUNK); });
+
+        var inflight = {};
+
+        function totalLoaded() {
+          var sum = completed;
+          for (var k in inflight) sum += inflight[k];
+          return Math.min(file.size, sum);
+        }
+
+        var queue = [];
+        for (var i = 0; i < total; i++) if (!done[i]) queue.push(i);
+
+        if (completed > 0) {
+          $('scan-eta').textContent = '接着上次传：已完成 ' + fmtSize(completed)
+            + (queue.length ? '，剩下 ' + queue.length + ' 片' : '');
+        }
+
+        var target = Math.max(1, Math.min(START_LANES, queue.length));
+        var active = 0, cursor = 0, settle = null;
+        var allDone = new Promise(function (r) { settle = r; });
+        var tuneAt = 0, tuneSpeed = 0;
+
+        function showLanes() {
+          if (queue.length > 1) {
+            $('scan-name').textContent = file.name + ' · ' + fmtSize(file.size) + ' · ' + target + ' 路并发';
+          }
+        }
+        showLanes();
+
+        // 速率涨 25% 加一路，掉 35% 砍半；基准用 0.6/0.4 平滑，避免抖一下就改
+        function tune(speed) {
+          var now = Date.now();
+          if (now - tuneAt < 2600) return;
+          tuneAt = now;
+          if (tuneSpeed > 0) {
+            var ratio = speed / tuneSpeed;
+            if (ratio > 1.25) target = Math.min(MAX_LANES, target + 1);
+            else if (ratio < 0.65) target = Math.max(1, Math.round(target / 2));
+            showLanes();
+          }
+          tuneSpeed = tuneSpeed > 0 ? tuneSpeed * 0.6 + speed * 0.4 : speed;
+          reconcile();
+        }
+        _tune = tune;
+
+        function pump() {
+          var idx = queue[cursor++];
+          var start = idx * CHUNK;
+          var end = Math.min(file.size, start + CHUNK);
+          var blob = file.slice(start, end);
+          inflight[idx] = 0;
+          active++;
+
+          function attempt(n) {
+            return xhrPut('/scan/chunk/' + id + '?offset=' + start, blob, function (e) {
+              if (!e.lengthComputable) return;
+              inflight[idx] = e.loaded;
+              tickBar(file, totalLoaded(), t0, '第 ' + (idx + 1) + '/' + total + ' 片');
+            }).catch(function (err) {
+              if (n >= 2) throw err;
+              return new Promise(function (r) { setTimeout(r, 1200 * (n + 1)); })
+                .then(function () { return attempt(n + 1); });
+            });
+          }
+
+          attempt(0).then(function () {
+            active--;
+            completed += (end - start);
+            delete inflight[idx];
+            tickBar(file, totalLoaded(), t0, '');
+            reconcile();
+          }).catch(function (e) {
+            active--;
+            _tune = null;
+            failUpload(e.message || '上传失败');
+          });
+        }
+
+        // 补位到目标并发；目标调小后，多出来的通道跑完手上这片就自然退出
+        function reconcile() {
+          while (active < target && cursor < queue.length) pump();
+          if (active === 0 && cursor >= queue.length) settle();
+        }
+
+        reconcile();
+
+        return allDone.then(function () {
+          $('scan-eta').textContent = '分片到齐，正在校验哈希并入库…';
+          $('scan-pct').textContent = '99%';
+          $('scan-bar').style.width = '99%';
+          return xhrPut('/scan/commit/' + id + '?name=' + encodeURIComponent(file.name)
+            + '&size=' + file.size, new Blob([]));
+        }).then(function (j) {
+          try { localStorage.removeItem(key); } catch (e) { }
+          finishUpload(file, j);
+        });
+      })
+      .catch(function (e) { failUpload(e.message || '上传失败'); });
+  }
+
+  function pollScan(sha, name, tick, first) {
+    if (tick > 150) return;
+    var wait = tick === 0 && first && first.etaSeconds
+      ? Math.min(8000, Math.max(1200, first.etaSeconds * 220))
+      : 2500;
+    setTimeout(function () {
+      api('/scan/' + sha).then(function (j) {
+        if (!j.verdict || j.status === 'queued' || j.status === 'pending') {
+          $('scan-progress').style.display = 'block';
+          $('scan-pct').textContent = '分析中';
+          $('scan-bar').style.width = '100%';
+          if (tick === 0 && first && first.queuedAhead > 0) {
+            $('scan-eta').textContent = '队列里还有 ' + first.queuedAhead
+              + ' 个更小的样本先跑，预计 ' + fmtDur(first.etaSeconds) + ' 出结果';
+          } else {
+            $('scan-eta').textContent = 'worker 正在分析，已等 ' + Math.round((tick + 1) * 2.5) + ' 秒';
+          }
+          pollScan(sha, name, tick + 1, first);
+          return;
+        }
+        $('scan-progress').style.display = 'none';
+        renderScan(name, j);
+        var sbPending = j.sandbox && (j.sandbox.status === 'queued' || j.sandbox.status === 'running');
+        if (sbPending && tick < 90) {
+          setTimeout(function () { pollScan(sha, name, tick + 1, first); }, 3000);
+        }
+      }).catch(function () { });
+    }, wait);
+  }
+
+  function renderScan(name, j) {
+    var v = (j.verdict || '').toLowerCase();
+    var cls = 'v-wait', label = '待分析';
+    if (v === 'malicious' || v === 'bad' || v === 'trojan') { cls = 'v-bad'; label = '恶意'; }
+    else if (v === 'clean' || v === 'good' || v === 'benign') { cls = 'v-ok'; label = '干净'; }
+    else if (v === 'suspicious' || v === 'unknown') { cls = 'v-wait'; label = '可疑'; }
+
+    var s = j.summary || {};
+    var rows = [];
+    if (j.score != null) rows.push(['判定分', j.score]);
+    if (j.tier) rows.push(['分级', j.tier]);
+    if (s.fileType) rows.push(['文件类型', s.fileType]);
+    if (s.engine) rows.push(['分析引擎', s.engine]);
+    if (s.partial) rows.push(['扫描范围', '仅头部 + 抽样熵（部分扫描）']);
+    if (s.entropy != null) rows.push(['熵', Number(s.entropy).toFixed(2)]);
+    if (s.signed != null) rows.push(['数字签名', s.signed ? '已签名' : '未签名']);
+    if (s.sections != null) rows.push(['PE 节区', s.sections]);
+    if (s.imports != null) rows.push(['导入函数', s.imports]);
+    if (s.yaraHits != null) rows.push(['YARA 命中', s.yaraHits]);
+    if (s.packed != null) rows.push(['加壳', s.packed ? (s.packer || '疑似加壳') : '未加壳']);
+    if (s.embedded) rows.push(['内嵌 PE', s.embedded + ' 个']);
+
+    var html = '<div class="card"><div class="hd"><h3 style="word-break:break-all">' + esc(name) + '</h3>'
+      + '<div class="sp"></div><span class="verdict ' + cls + '">' + label + '</span></div><div class="bd">';
+
+    if (rows.length) {
+      html += '<div class="kv">' + rows.map(function (r) {
+        return '<div><span>' + esc(r[0]) + '</span><b>' + esc(String(r[1])) + '</b></div>';
+      }).join('') + '</div>';
+    }
+
+    if (s.reasons && s.reasons.length) {
+      html += '<div class="sub">判定依据</div><ul class="reasons">'
+        + s.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    }
+    if (s.behavior && s.behavior.length) {
+      html += '<div class="sub">行为特征</div><div class="chips">'
+        + s.behavior.map(function (x) { return '<span class="chip">' + esc(x) + '</span>'; }).join('') + '</div>';
+    }
+
+    var sb = j.sandbox;
+    if (sb && sb.status && sb.status !== 'skip') {
+      var real = sb.engine === 'WINVM-1.0';
+      var sbName = { queued: '排队中', running: real ? '真机运行中' : '模拟执行中', done: '已完成',
+                     error: '执行失败', timeout: '执行超时' }[sb.status] || sb.status;
+      html += '<div class="sub">' + (real ? '真机沙箱' : '云沙箱') + ' · ' + esc(sbName)
+        + (sb.engine ? ' · ' + esc(sb.engine) : '') + '</div>';
+
+      if (real && sb.vm && sb.vm.image) {
+        html += '<div class="hint" style="margin-top:2px">' + esc(sb.vm.image)
+          + '，真实执行 ' + (sb.vm.observation || 65) + ' 秒，Sysmon 全程记录</div>';
+      }
+
+      if (sb.signals && sb.signals.length) {
+        html += '<ul class="reasons">' + sb.signals.map(function (x) {
+          return '<li>' + esc(x) + '</li>';
+        }).join('') + '</ul>';
+      }
+      if (sb.indicators && sb.indicators.length) {
+        html += '<div class="chips">' + sb.indicators.map(function (x) {
+          return '<span class="chip">' + esc(x) + '</span>';
+        }).join('') + '</div>';
+      }
+      if (sb.watchApis && sb.watchApis.length) {
+        html += '<div class="sub">关键 API</div><div class="chips">' + sb.watchApis.map(function (x) {
+          return '<span class="chip mono">' + esc(x) + '</span>';
+        }).join('') + '</div>';
+      }
+      if (sb.counts) {
+        var cnames = [['process', '进程'], ['network', '外连'], ['dns', 'DNS'],
+                      ['file', '文件'], ['registry', '注册表'], ['inject', '注入']];
+        var cparts = [];
+        cnames.forEach(function (p) { if (sb.counts[p[0]]) cparts.push(p[1] + ' ' + sb.counts[p[0]]); });
+        if (cparts.length) {
+          html += '<div class="hint" style="margin-top:6px">捕获行为：' + esc(cparts.join(' · ')) + '</div>';
+        }
+      }
+      if (sb.filed) {
+        html += '<div class="filed"><b>已入库</b> · 这份样本已标为恶意，客户端下次同步病毒库就会拦截它</div>';
+      }
+      if (sb.error) html += '<div class="hint" style="margin-top:8px">' + esc(sb.error) + '</div>';
+      else if (sb.apiCount) {
+        html += '<div class="hint" style="margin-top:8px">模拟执行记录 '
+          + sb.apiCount + ' 次 API 调用' + (sb.runtime ? '，走了 ' + sb.runtime + ' 秒' : '')
+          + (sb.score != null ? ' · 沙箱判定分 ' + sb.score : '') + '</div>';
+      }
+    }
+
+    html += '<div class="hash">SHA-256 ' + esc(j.sha256) + '</div>';
+    if (j.queued) html += '<div class="hint" style="margin-top:8px">这是新样本，已经排进分析队列，出结果会自动刷新。</div>';
+    html += '</div></div>';
+    $('scan-result').innerHTML = html;
+  }
+
+
+  /* ---------- 导航 ---------- */
+  var TITLES = { overview: '概览', scan: '样本检测', billing: '额度', keys: 'API Keys', logs: '调用日志', usage: '用量', docs: '接口文档', account: '账号' };
+  var loaders = { overview: loadOverview, keys: loadKeys, logs: loadLogs, usage: loadUsage, scan: loadScan, billing: loadBilling, account: loadAccount };
+
+  function go(tab) {
+    if (!TITLES[tab]) tab = 'overview';
+    Array.prototype.forEach.call(document.querySelectorAll('.side nav button[data-tab]'), function (b) {
+      var on = b.getAttribute('data-tab') === tab;
+      b.className = on ? 'on' : '';
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (p) {
+      p.classList.toggle('on', p.id === 'p-' + tab);
+    });
+    document.title = TITLES[tab] + ' · C2H6O 开放平台';
+    window.scrollTo(0, 0);
+    document.body.classList.remove('nav-open');
+    if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
+    if (tab !== 'billing' && state.ordersTimer) { clearInterval(state.ordersTimer); state.ordersTimer = null; }
+    if (loaders[tab]) loaders[tab]();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.side nav button[data-tab]'), function (b) {
+    b.onclick = function () { go(b.getAttribute('data-tab')); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab-jump]'), function (b) {
+    b.onclick = function () { go(b.getAttribute('data-tab-jump')); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-goto]'), function (b) {
+    b.onclick = function () { go(b.getAttribute('data-goto')); };
+  });
+  $('btn-nav').onclick = function () { document.body.classList.toggle('nav-open'); };
+
+  var menuOpen = false;
+  $('btn-account').onclick = function () { menuOpen = !menuOpen; $('menu-account').classList.toggle('show', menuOpen); };
+  document.addEventListener('click', function (e) {
+    if (!menuOpen) return;
+    if ($('menu-account').contains(e.target) || $('btn-account').contains(e.target)) return;
+    menuOpen = false; $('menu-account').classList.remove('show');
+  });
+
+  /* ---------- 概览 ---------- */
+  function loadOverview() {
+    var days = state.range;
+    $('ov-sub').textContent = '近 ' + days + ' 天的调用情况';
+    $('ov-range-label').textContent = '近 ' + days + ' 天';
+    $('ov-bars').innerHTML = skeleton(3);
+    return Promise.all([
+      api('/account/stats?days=' + days),
+      api('/account/billing').catch(function () { return null; }),
+      api('/account/keys').catch(function () { return { keys: [] }; }),
+      api('/account/logs?limit=5').catch(function () { return { logs: [] }; })
+    ]).then(function (rs) {
+      var j = rs[0], bill = rs[1], keys = rs[2].keys || [], recent = rs[3].logs || [];
+      state.keys = keys;
+
+      var total = (j.monthQuota || 0) + (j.credits || 0);
+      var used = j.month || 0;
+      $('m-month').textContent = num(used);
+      $('m-month-d').textContent = '额度 ' + num(total) + ' · 剩余 ' + num(Math.max(0, total - used));
+      $('m-month-bar').style.width = (total ? Math.min(100, used / total * 100) : 0) + '%';
+
+      $('m-today').textContent = num(j.today);
+      var rate = j.total ? (j.ok_ / j.total * 100) : null;
+      $('m-rate').textContent = rate === null ? '—' : rate.toFixed(rate >= 99.95 ? 0 : 1) + '%';
+      $('m-rate').title = '成功数 / 总请求数（近 ' + days + ' 天）；没有请求时显示 —';
+      $('m-rate-d').textContent = j.total ? (num(j.ok_) + ' / ' + num(j.total) + ' 次') : '近 ' + days + ' 天没有请求';
+
+      var live = keys.filter(function (k) { return !k.revokedAt; }).length;
+      $('m-keys').textContent = live;
+      $('m-keys-d').textContent = live + ' / 10';
+      $('m-keys-bar').style.width = Math.min(100, live * 10) + '%';
+      $('s-quota').textContent = '本月 ' + num(used) + ' / ' + num(total);
+
+      // 3 步上手
+      var step2 = (j.total || 0) > 0;
+      var st1 = document.querySelector('[data-step="1"]');
+      var st2 = document.querySelector('[data-step="2"]');
+      var st3 = document.querySelector('[data-step="3"]');
+      function mark(el, ok) { el.classList.toggle('done', !!ok); el.querySelector('.dot').textContent = ok ? '✓' : el.getAttribute('data-n'); }
+      [st1, st2, st3].forEach(function (el, i) { el.setAttribute('data-n', String(i + 1)); });
+      mark(st1, live > 0); mark(st2, step2); mark(st3, step2);
+
+      if (!j.daily || !j.daily.length) {
+        $('ov-bars').innerHTML = '<div class="empty2" style="padding:6px 0"><div class="big">这段时间还没有调用</div><div>先创建 Key，然后按文档调一次，图就会长出来。</div><button class="btn primary sm" data-tab-jump="keys">去创建 Key</button></div>';
+        $('ov-labels').innerHTML = '';
+      } else {
+        drawBars('ov-bars', 'ov-labels', j.daily);
+      }
+
+      $('ov-recent').innerHTML = recent.length ? logTable(recent, false)
+        : '<div class="empty2"><div class="big">还没有调用记录</div><div>照文档发一条请求，这里就会实时出现。</div></div>';
+      Array.prototype.forEach.call($('ov-recent').querySelectorAll('[data-tab-jump]'), function (b) {
+        b.onclick = function () { go(b.getAttribute('data-tab-jump')); };
+      });
+    }).catch(function (e) {
+      $('ov-bars').innerHTML = '<div class="empty2"><div class="big">数据没拉到</div><div>' + esc(e.message) + '</div><button class="btn ghost sm" id="ov-retry">重试</button></div>';
+      var r = $('ov-retry'); if (r) r.onclick = loadOverview;
+    });
+  }
+
+  Array.prototype.forEach.call($('ov-range').querySelectorAll('[data-days]'), function (b) {
+    b.onclick = function () {
+      state.range = parseInt(b.getAttribute('data-days'), 10) || 14;
+      Array.prototype.forEach.call($('ov-range').querySelectorAll('[data-days]'), function (x) { x.classList.toggle('on', x === b); });
+      loadOverview();
+    };
+  });
+
+  function drawBars(barId, labelId, daily) {
+    var max = Math.max.apply(null, [1].concat(daily.map(function (d) { return d.count; })));
+    $(barId).innerHTML = daily.map(function (d) {
+      return '<div class="bar" style="height:' + Math.max(2, Math.round(d.count / max * 100)) + '%">' +
+        '<span class="tip">' + d.day + ' · ' + d.count + ' 次</span></div>';
+    }).join('');
+    $(labelId).innerHTML = daily.map(function (d) { return '<span>' + d.day.slice(-2) + '</span>'; }).join('');
+  }
+
+  /* ---------- Keys ---------- */
+  function loadKeys() {
+    $('key-table').innerHTML = skeleton(3);
+    return api('/account/keys').then(function (j) {
+      state.keys = j.keys || [];
+      var live = state.keys.filter(function (k) { return !k.revokedAt; });
+      if (live.length) { state.keyPrefix = live[0].prefix; KEY_HOLDER = live[0].prefix + '…'; }
+      $('m-keys').textContent = live.length;
+      $('m-keys-d').textContent = live.length + ' / 10';
+      $('m-keys-bar').style.width = Math.min(100, live.length * 10) + '%';
+
+      var box = $('key-table');
+      if (!state.keys.length) {
+        box.innerHTML = '<div class="empty2"><div class="big">还没有 API Key</div>' +
+          '<div>建一枚，就能在代码里调 /v1/lookup 了。</div>' +
+          '<button class="btn primary sm" id="empty-newkey">新建 Key</button></div>';
+        $('empty-newkey').onclick = $('btn-newkey').onclick;
+        return;
+      }
+      box.innerHTML = '<table><tr><th>名称</th><th>Key 前缀</th><th>创建</th><th>最近使用</th><th>状态</th><th style="width:120px"></th></tr>' +
+        state.keys.map(function (k) {
+          var dead = !!k.revokedAt;
+          return '<tr' + (dead ? ' style="opacity:.55"' : '') + '>' +
+            '<td class="strong">' + esc(k.name) + '</td>' +
+            '<td class="mono">' + esc(k.prefix) + '… <button class="btn ghost sm" data-copy="' + esc(k.prefix) + '" style="margin-left:4px">复制</button></td>' +
+            '<td>' + fmt(k.createdAt) + '</td>' +
+            '<td title="' + fmt(k.lastUsedAt) + '">' + rel(k.lastUsedAt) + '</td>' +
+            '<td>' + (dead ? '<span class="tag off">已撤销</span>' : '<span class="tag ok">生效中</span>') + '</td>' +
+            '<td>' + (dead ? '' : '<button class="btn ghost sm" data-rename="' + k.id + '" data-name="' + esc(k.name) + '">改名</button> ' +
+                               '<button class="btn danger sm" data-revoke="' + k.id + '">撤销</button>') + '</td>' +
+            '</tr>';
+        }).join('') + '</table>';
+
+      Array.prototype.forEach.call(box.querySelectorAll('[data-copy]'), function (b) {
+        b.onclick = function () { copyText(b.getAttribute('data-copy'), b); };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-rename]'), function (b) {
+        b.onclick = function () {
+          var cur = b.getAttribute('data-name') || '';
+          var name = prompt('新的 Key 名称（不超过 40 字）', cur);
+          if (name === null) return;
+          if (!name.trim()) { toast('名称不能空着'); return; }
+          api('/account/keys/' + b.getAttribute('data-rename') + '/rename', {
+            method: 'POST', body: JSON.stringify({ name: name })
+          }).then(function () { toast('已改名'); loadKeys(); }).catch(function (e) { toast(e.message); });
+        };
+      });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-revoke]'), function (b) {
+        b.onclick = function () {
+          var row = b.closest('tr');
+          var name = row && row.querySelector('td.strong') ? row.querySelector('td.strong').textContent : '';
+          var typed = prompt('撤销后这枚 Key 立刻失效，且不可恢复。\n输入 Key 名称「' + name + '」确认：', '');
+          if (typed === null) return;
+          if (typed.trim() !== name.trim()) { toast('名称不一致，没有撤销'); return; }
+          api('/account/keys/' + b.getAttribute('data-revoke') + '/revoke', { method: 'POST' })
+            .then(function () { toast('已撤销'); loadKeys(); }).catch(function (e) { toast(e.message); });
+        };
+      });
+    }).catch(function (e) {
+      $('key-table').innerHTML = '<div class="empty2"><div class="big">没拉到 Key 列表</div><div>' + esc(e.message) + '</div></div>';
+    });
+  }
+
+  $('btn-newkey').onclick = function () {
+    var name = prompt('给这枚 Key 起个名字（比如 my-scanner），留空用 default', 'default');
+    if (name === null) return;
+    api('/account/keys', { method: 'POST', body: JSON.stringify({ name: name }) }).then(function (j) {
+      state.keyPrefix = j.prefix;
+      $('newkey-val').textContent = j.key;
+      $('newkey').className = 'newkey show';
+      $('newkey').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return loadKeys();
+    }).catch(function (e) { toast(e.message); });
+  };
+
+  $('btn-copy').onclick = function () { copyText($('newkey-val').textContent, $('btn-copy')); };
+  $('btn-saved').onclick = function () {
+    $('newkey').className = 'newkey';
+    $('newkey-val').textContent = '';
+    toast('已收起，刷新后不会再出现');
+  };
+
+  /* ---------- 日志 ---------- */
+  function statusTag(code) {
+    var cls = code < 300 ? 'ok' : (code < 500 ? 'warn' : 'bad');
+    return '<span class="tag ' + cls + '">' + code + '</span>';
+  }
+
+  function logTable(logs, detail) {
+    return '<table><tr><th style="width:140px">时间</th><th>端点</th><th style="width:70px">状态</th>' +
+      '<th style="width:90px">耗时</th><th style="width:70px">扣减</th><th style="width:150px">Key</th></tr>' +
+      logs.map(function (l, i) {
+        var row = '<tr class="logrow" data-i="' + i + '"><td class="mono">' + fmt(l.ts) + '</td>' +
+          '<td class="mono">' + esc(l.endpoint) + '</td>' +
+          '<td>' + statusTag(l.status) + '</td>' +
+          '<td class="mono">' + (l.durationMs == null ? '—' : l.durationMs + ' ms') + '</td>' +
+          '<td class="mono">' + (l.cost == null ? '—' : l.cost) + '</td>' +
+          '<td class="mono" style="color:var(--c-text-dim)">' + (l.key ? esc(l.key) + '…' : '—') + '</td></tr>';
+        if (detail) {
+          row += '<tr class="logdetail" data-d="' + i + '" style="display:none"><td colspan="6" style="background:var(--c-tint);font-size:12px">' +
+            '请求 ID：<code class="mono">' + esc(l.requestId || '—') + '</code>' +
+            ' · 端点：<code class="mono">' + esc(l.endpoint) + '</code></td></tr>';
+        }
+        return row;
+      }).join('') + '</table>';
+  }
+
+  function logQuery(offset) {
+    var parts = ['limit=50', 'offset=' + offset];
+    var st = $('flt-status').value;
+    var key = $('flt-key').value;
+    var days = $('flt-days').value;
+    if (st) parts.push('status=' + encodeURIComponent(st));
+    if (key) parts.push('key=' + encodeURIComponent(key));
+    if (days) parts.push('days=' + encodeURIComponent(days));
+    return '/account/logs?' + parts.join('&');
+  }
+
+  function fillKeyFilter() {
+    var sel = $('flt-key');
+    var cur = sel.value;
+    sel.innerHTML = '<option value="">全部 Key</option>' + state.keys.map(function (k) {
+      return '<option value="' + esc(k.prefix) + '">' + esc(k.name) + '（' + esc(k.prefix) + '…）</option>';
+    }).join('');
+    sel.value = cur;
+  }
+
+  function bindLogRows() {
+    Array.prototype.forEach.call($('log-table').querySelectorAll('.logrow'), function (r) {
+      r.onclick = function () {
+        var d = $('log-table').querySelector('.logdetail[data-d="' + r.getAttribute('data-i') + '"]');
+        if (d) d.style.display = d.style.display === 'none' ? '' : 'none';
+      };
+    });
+  }
+
+  function loadLogs() {
+    $('log-table').innerHTML = skeleton(4);
+    return Promise.all([api('/account/keys').catch(function () { return { keys: [] }; }), api(logQuery(0))]).then(function (rs) {
+      state.keys = rs[0].keys || [];
+      fillKeyFilter();
+      var j = rs[1];
+      state.logs = j.logs || [];
+      state.logsTotal = j.total || 0;
+      state.logsOffset = state.logs.length;
+      $('log-table').innerHTML = state.logs.length ? logTable(state.logs, true)
+        : '<div class="empty2"><div class="big">没有符合条件的记录</div><div>换个筛选条件，或者先发一条请求。</div>' +
+          '<pre>curl -s ' + location.origin + '/v1/lookup -H "Authorization: Bearer c2h6o_sk_xxx" \\\n  -H "Content-Type: application/json" -d \'{"sha256":"e3b0c442..."}\'</pre></div>';
+      bindLogRows();
+      $('btn-logs-more').style.display = state.logsOffset >= state.logsTotal ? 'none' : '';
+    }).catch(function (e) {
+      $('log-table').innerHTML = '<div class="empty2"><div class="big">日志没拉到</div><div>' + esc(e.message) + '</div></div>';
+    });
+  }
+
+  $('flt-apply').onclick = loadLogs;
+
+  $('btn-logs-more').onclick = function () {
+    api(logQuery(state.logsOffset)).then(function (j) {
+      var more = j.logs || [];
+      state.logs = state.logs.concat(more);
+      state.logsTotal = j.total || state.logsTotal;
+      state.logsOffset += more.length;
+      $('log-table').innerHTML = logTable(state.logs, true);
+      bindLogRows();
+      $('btn-logs-more').style.display = state.logsOffset >= state.logsTotal ? 'none' : '';
+    }).catch(function (e) { toast(e.message); });
+  };
+
+  $('btn-csv').onclick = function () {
+    if (!state.logs.length) { toast('没有可导出的记录'); return; }
+    var rows = [['time', 'endpoint', 'status', 'duration_ms', 'cost', 'key_prefix', 'request_id']];
+    state.logs.forEach(function (l) {
+      rows.push([new Date(l.ts).toISOString(), l.endpoint, l.status, l.durationMs || '', l.cost == null ? '' : l.cost, l.key || '', l.requestId || '']);
+    });
+    var csv = '\ufeff' + rows.map(function (r) {
+      return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
+    }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'c2h6o-logs-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  };
+
+  /* ---------- 用量 ---------- */
+  function loadUsage() {
+    return api('/account/stats?days=' + state.range).then(function (j) {
+      drawBars('us-bars', 'us-labels', j.daily || []);
+      var total = (j.endpoints || []).reduce(function (a, b) { return a + b.count; }, 0) || 1;
+      $('us-endpoints').innerHTML = (j.endpoints || []).length ? j.endpoints.map(function (e) {
+        var pct = Math.round(e.count / total * 100);
+        return '<div style="margin-bottom:12px">' +
+          '<div style="display:flex;justify-content:space-between;font-size:12.6px;margin-bottom:4px">' +
+          '<span class="mono" style="color:var(--c-text)">' + esc(e.endpoint) + '</span>' +
+          '<span style="color:var(--c-text-dim)">' + num(e.count) + ' · ' + pct + '%</span></div>' +
+          '<div style="height:6px;background:var(--c-tint);border-radius:3px;overflow:hidden">' +
+          '<div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#5b9bf5,#1a73e8)"></div></div></div>';
+      }).join('') : '<div class="empty2"><div>近 ' + state.range + ' 天没有调用</div></div>';
+
+      var quota = (j.monthQuota || 0) + (j.credits || 0);
+      var now = new Date();
+      var dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      var projected = Math.round((j.month || 0) / Math.max(1, now.getDate()) * dim);
+      var warn = $('usage-warn');
+      if (quota > 0 && projected >= quota * 0.8) {
+        warn.className = 'msg info show';
+        warn.innerHTML = '按当前节奏，本月预计用到 <b>' + num(projected) + '</b> 次，接近额度 ' + num(quota) + '。要么收一收，要么提前充一点。';
+      } else {
+        warn.className = 'msg info';
+        warn.innerHTML = '';
+      }
+    }).catch(function () { });
+  }
+
+  /* ---------- 额度 ---------- */
+  function planCard(p, j) {
+    var free = !!p.free;
+    var taken = free && j.freeClaimed;
+    var rec = p.id === 'standard';
+    var price = free ? '免费' : '¥' + (p.fen / 100).toFixed(0);
+    var per = (!free && p.credits) ? '折合每千次 ¥' + (p.fen / 100 / (p.credits / 1000)).toFixed(2) : '';
+    var label = free ? (taken ? '本期已领' : '免费领取') : '购买';
+    return '<div class="plan' + (free ? ' free' : '') + (rec ? ' rec' : '') + '">' +
+      (rec ? '<span class="pill">推荐</span>' : '') +
+      '<div class="nm">' + esc(p.name) + '</div>' +
+      '<div class="price">' + price + '</div>' +
+      '<div class="cr">' + num(p.credits) + ' 次</div>' +
+      (per ? '<div class="per">' + per + '</div>' : '<div class="per">&nbsp;</div>') +
+      '<div class="note">' + esc(p.note) + '</div>' +
+      (free && taken && j.freeResetAt ? '<div style="font-size:11.5px;color:var(--c-text-dim);margin-bottom:10px">' + fmt(j.freeResetAt) + ' 刷新</div>' : '') +
+      '<button class="btn ' + (rec ? 'primary' : 'ghost') + ' block" data-buy="' + esc(p.id) + '"' + (taken ? ' disabled' : '') + '>' + label + '</button>' +
+      '</div>';
+  }
+
+  function orderRow(o, payEnabled) {
+    var badge = o.status === 'paid' ? '<span class="badge ok">已支付</span>'
+      : o.status === 'pending' ? '<span class="badge warn">待支付</span>'
+      : o.status === 'expired' ? '<span class="badge off">已过期</span>'
+      : o.status === 'cancelled' ? '<span class="badge off">已取消</span>'
+      : '<span class="badge">' + esc(o.status) + '</span>';
+    var acts = '';
+    if (o.status === 'pending') {
+      acts = '<button class="btn ghost sm" data-pay="' + esc(o.id) + '">继续支付</button> ' +
+             '<button class="btn danger sm" data-cancel="' + esc(o.id) + '">取消</button>';
+    } else if (o.status === 'paid') {
+      acts = '<button class="btn ghost sm" data-copy-order="' + esc(o.id) + '">复制单号</button>';
+    }
+    return '<div class="order"><code>' + esc(o.id) + '</code><span>' + esc(o.plan) + '</span>' +
+      '<span class="num" style="text-align:right">' + num(o.credits) + ' 次</span>' +
+      '<span style="text-align:right">¥' + (o.fen / 100).toFixed(0) + '</span>' +
+      badge + '<span style="text-align:right">' + acts + '</span></div>';
+  }
+
+  function loadBilling() {
+    $('bill-plans').innerHTML = skeleton(3);
+    return Promise.all([api('/account/billing'), api('/account/stats?days=30').catch(function () { return {}; })]).then(function (rs) {
+      var j = rs[0], st = rs[1] || {};
+      j.monthUsage = st.month || 0;
+      j.monthQuota = st.monthQuota || 0;
+      var used = j.monthUsage || 0;
+      var total = (j.monthQuota || 0) + (j.credits || 0);
+      var left = Math.max(0, total - used);
+      $('bill-credits').textContent = num(left);
+      $('bill-formula').textContent = '已用 ' + num(used) + ' · 总额 ' + num(total) + ' · 剩余 ' + num(left);
+      $('bill-bar').style.width = (total ? Math.min(100, used / total * 100) : 0) + '%';
+      $('bill-reset').textContent = '免费额度下次刷新：' + (j.freeResetAt ? fmt(j.freeResetAt) : '—');
+      $('bill-breakdown').textContent = '本月额度 ' + num(j.monthQuota || 0) + (j.freeClaimed ? '（本周免费包已领）' : '（免费包本周还能领）') +
+        ' + 充值余额 ' + num(j.credits || 0);
+
+      $('s-quota').textContent = '本月 ' + num(used) + ' / ' + num(total);
+      $('bill-plans').innerHTML = (j.plans || []).map(function (p) { return planCard(p, j); }).join('');
+      Array.prototype.forEach.call($('bill-plans').querySelectorAll('[data-buy]'), function (b) {
+        b.onclick = function () { buyPlan(b.getAttribute('data-buy'), b); };
+      });
+
+      var orders = j.orders || [];
+      $('bill-orders').innerHTML = orders.length ? orders.map(function (o) { return orderRow(o, j.payEnabled); }).join('')
+        : '<div class="empty2"><div class="big">还没有订单</div><div>领取免费包后这里会出现第一条记录。</div></div>';
+
+      Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-cancel]'), function (b) {
+        b.onclick = function () {
+          if (!confirm('取消这张未支付订单？')) return;
+          api('/account/billing/order/' + b.getAttribute('data-cancel') + '/cancel', { method: 'POST' })
+            .then(function () { toast('已取消'); loadBilling(); })
+            .catch(function (e) { toast(e.message); loadBilling(); });
+        };
+      });
+      Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-pay]'), function (b) {
+        b.onclick = function () {
+          alert('在线支付还没接入。\n订单号：' + b.getAttribute('data-pay') + '\n\n可以先用兑换码入账，或来信 c2h6o@v.cd 人工处理。');
+        };
+      });
+      Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-copy-order]'), function (b) {
+        b.onclick = function () { copyText(b.getAttribute('data-copy-order'), b); };
+      });
+
+      if (state.ordersTimer) { clearInterval(state.ordersTimer); state.ordersTimer = null; }
+      if (orders.some(function (o) { return o.status === 'pending'; })) {
+        state.ordersTimer = setInterval(function () {
+          if (document.getElementById('p-billing').classList.contains('on')) loadBilling(); else { clearInterval(state.ordersTimer); state.ordersTimer = null; }
+        }, 30000);
+      }
+    }).catch(function (e) {
+      $('bill-orders').innerHTML = '<div class="empty2"><div>' + esc(e.message) + '</div></div>';
+    });
+  }
+
+  function buyPlan(planId, btn) {
+    btn.disabled = true;
+    api('/account/billing/order', { method: 'POST', body: JSON.stringify({ plan: planId }) })
+      .then(function (j) {
+        btn.disabled = false;
+        toast(j.hint || (j.fen === 0 ? '免费额度已到账' : '订单已创建'));
+        loadBilling();
+      }).catch(function (e) {
+        btn.disabled = false;
+        toast(e.message);
+        if (String(e.message).indexOf('领过') >= 0) loadBilling();
+      });
+  }
+
+  $('btn-billing-refresh').onclick = function () { loadBilling(); };
+  $('btn-redeem').onclick = function () {
+    var btn = $('btn-redeem');
+    var code = ($('bill-code').value || '').trim();
+    if (!code) { msg($('msg-redeem'), 'err', '先填兑换码'); return; }
+    btn.disabled = true;
+    api('/account/billing/redeem', { method: 'POST', body: JSON.stringify({ code: code }) })
+      .then(function (j) {
+        btn.disabled = false;
+        msg($('msg-redeem'), 'ok', '已到账，充值余额 ' + num(j.credits) + ' 次');
+        $('bill-code').value = '';
+        loadBilling();
+      }).catch(function (e) {
+        btn.disabled = false;
+        msg($('msg-redeem'), 'err', esc(e.message));
+      });
+  };
+
+  /* ---------- 账号 ---------- */
+  function loadAccount() {
+    return api('/account/me').then(function (j) {
+      $('ac-email').textContent = j.email;
+      $('ac-created').textContent = fmt(j.createdAt);
+      $('ac-verified').innerHTML = j.verifiedAt ? '<span class="tag ok">已验证</span>' : '<span class="tag warn">未验证</span>';
+      $('ac-login').textContent = j.lastLoginAt ? fmt(j.lastLoginAt) : '—';
+    }).catch(function () { });
+  }
+
+  $('btn-pw').onclick = function () {
+    var b = $('btn-pw');
+    b.disabled = true;
+    api('/account/password', {
+      method: 'POST',
+      body: JSON.stringify({ oldPassword: $('pw-old').value, newPassword: $('pw-new').value })
+    }).then(function () {
+      msg($('msg-pw'), 'ok', '密码已更新，所有登录状态都失效了，正在回到登录页…');
+      setTimeout(function () { location.reload(); }, 1400);
+    }).catch(function (e) {
+      msg($('msg-pw'), 'err', esc(e.message));
+      b.disabled = false;
+    });
+  };
+
+  $('btn-logout2').onclick = function () {
+    api('/account/logout', { method: 'POST' }).then(function () { location.reload(); });
+  };
+  $('btn-logout-all').onclick = function () {
+    if (!confirm('退出其它设备？除当前浏览器外的会话都会失效。')) return;
+    api('/account/logout-all', { method: 'POST' }).then(function (j) {
+      toast(j.removed > 0 ? ('已清掉 ' + j.removed + ' 个其它会话') : '没有其它在线设备');
+    }).catch(function (e) { toast(e.message); });
+  };
+  $('btn-logout').onclick = function () {
+    api('/account/logout', { method: 'POST' }).then(function () { location.reload(); });
+  };
+  $('btn-refresh').onclick = function () { loadOverview(); };
+
+  /* ---------- 密码强度 ---------- */
+  function strength(pw) {
+    var s = 0;
+    if (pw.length >= 10) s++;
+    if (pw.length >= 14) s++;
+    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+    if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) s++;
+    return Math.min(4, s);
+  }
+  function meter(pw, bar, tip) {
+    var s = strength(pw);
+    var colors = ['#d93025', '#f29900', '#f2c200', '#0f9d58', '#0b8043'];
+    var labels = ['太短', '偏弱', '一般', '够用', '很强'];
+    bar.style.width = (pw ? (s + 1) * 20 : 0) + '%';
+    bar.style.background = colors[s];
+    if (pw) tip.textContent = '强度：' + labels[s] + '（至少 10 位）';
+  }
+  var rp = $('r-pw');
+  if (rp) rp.oninput = function () { meter(rp.value, $('pw-meter'), $('pw-tip')); };
+  var np = $('pw-new');
+  if (np) np.oninput = function () { meter(np.value, $('pw-meter2'), $('pw-tip2')); };
+
+  /* ---------- 文档 ---------- */
+  var BASE = location.origin + '/v1';
+  var KEY_HOLDER = 'c2h6o_sk_你的Key';
+  function codesFor(key) {
+    return {
+      lookup: {
+        curl: 'curl -s ' + BASE + '/lookup \\\n  -H "Authorization: Bearer ' + key + '" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}\'',
+        py: 'import requests\n\nr = requests.post("' + BASE + '/lookup",\n    headers={"Authorization": "Bearer ' + key + '"},\n    json={"sha256": "e3b0c442...b855"},\n    timeout=10)\nprint(r.json()["verdict"], r.json().get("score"))',
+        js: 'const r = await fetch("' + BASE + '/lookup", {\n  method: "POST",\n  headers: {\n    "Authorization": "Bearer ' + key + '",\n    "Content-Type": "application/json"\n  },\n  body: JSON.stringify({ sha256: "e3b0c442...b855" })\n});\nconst { verdict, score } = await r.json();'
+      },
+      sample: {
+        curl: '# 直接推二进制\ncurl -s -X POST ' + BASE + '/samples \\\n  -H "Authorization: Bearer ' + key + '" \\\n  --data-binary @suspect.exe\n\n# 返回 202 + sha256，之后轮询：\ncurl -s ' + BASE + '/samples/<sha256> \\\n  -H "Authorization: Bearer ' + key + '"',
+        py: 'import requests\n\nwith open("suspect.exe", "rb") as f:\n    r = requests.post("' + BASE + '/samples",\n        headers={"Authorization": "Bearer ' + key + '"},\n        data=f, timeout=60)\n\nsha = r.json()["sha256"]\n# 处理是异步的，过几秒再问\nprint(requests.get(f"' + BASE + '/samples/{sha}",\n    headers={"Authorization": "Bearer ' + key + '"}).json())',
+        js: 'import { readFile } from "node:fs/promises";\n\nconst buf = await readFile("suspect.exe");\nconst r = await fetch("' + BASE + '/samples", {\n  method: "POST",\n  headers: { "Authorization": "Bearer ' + key + '" },\n  body: buf\n});\nconst { sha256 } = await r.json();'
+      }
+    };
+  }
+
+  function hl(s) {
+    return esc(s).replace(/(^|\n)(\s*#[^\n]*)/g, function (m, a, b) { return a + '<span class="c">' + b + '</span>'; });
+  }
+
+  function paintCode(box) {
+    var which = box.getAttribute('data-which');
+    var lang = localStorage.getItem('c2h6o-doc-lang') || 'curl';
+    var pre = box.querySelector('pre');
+    var codes = codesFor(KEY_HOLDER);
+    pre.innerHTML = hl(codes[which][lang] || codes[which].curl);
+    Array.prototype.forEach.call(box.querySelectorAll('.bar button[data-lang]'), function (b) {
+      b.className = b.getAttribute('data-lang') === lang ? 'on' : '';
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.codebox'), function (box) {
+    Array.prototype.forEach.call(box.querySelectorAll('.bar button[data-lang]'), function (b) {
+      b.onclick = function () {
+        localStorage.setItem('c2h6o-doc-lang', b.getAttribute('data-lang'));
+        paintCode(box);
+      };
+    });
+    var copyBtn = box.querySelector('.copy');
+    if (copyBtn) copyBtn.onclick = function () { copyText(box.querySelector('pre').textContent, copyBtn); };
+    paintCode(box);
+  });
+
+  /* ---------- 题内哈希查询 ---------- */
+  $('btn-hash').onclick = function () {
+    var sha = ($('hash-input').value || '').trim().toLowerCase();
+    var box = $('hash-result');
+    if (!/^[0-9a-f]{64}$/.test(sha)) { box.innerHTML = '<div class="msg show err">SHA-256 要是 64 位十六进制</div>'; return; }
+    if (!state.me) { box.innerHTML = '<div class="msg show info">查哈希要登录，或直接用 /v1/lookup 带 Key 调。</div>'; return; }
+    box.innerHTML = '<div class="sk" style="width:60%"></div>';
+    api('/account/lookup', { method: 'POST', body: JSON.stringify({ sha256: sha }) }).then(function (j) {
+      if (!j.known) {
+        box.innerHTML = '<div class="card" style="box-shadow:none"><div class="bd"><b>库里没有这个哈希</b>' +
+          '<div style="font-size:12.5px;color:var(--c-text-muted);margin-top:6px">可以把它当新样本上传分析，出结果后自动入库。</div>' +
+          '<div class="hash">SHA-256 ' + esc(sha) + '</div></div></div>';
+        return;
+      }
+      var v = j.verdict || 'pending';
+      var cls = v === 'malicious' ? 'v-bad' : v === 'suspicious' ? 'v-susp' : v === 'clean' ? 'v-ok' : 'v-wait';
+      var score = j.score == null ? 0 : Math.max(0, Math.min(100, j.score));
+      box.innerHTML = '<div class="card" style="box-shadow:none"><div class="bd">' +
+        '<span class="verdict ' + cls + '">' + esc(v) + '</span> ' +
+        '<span style="font-size:12.2px;color:var(--c-text-muted);margin-left:8px">' + esc(j.tier || '—') + ' · 首次见到 ' + fmt(j.firstSeen) + '</span>' +
+        '<div class="scorebar"><i style="width:' + score + '%;background:' + (score >= 70 ? '#d93025' : score >= 30 ? '#f2990a' : '#0f9d58') + '"></i></div>' +
+        '<div style="font-size:11.8px;color:var(--c-text-dim);margin-top:6px">风险分 ' + score + ' / 100</div>' +
+        '<div class="hash">SHA-256 ' + esc(j.sha256) + '</div>' +
+        (j.reportUrl ? '<p style="margin-top:10px"><a href="' + esc(j.reportUrl) + '" target="_blank">查看完整分析报告 →</a></p>' : '') +
+        '</div></div>';
+    }).catch(function (e) { box.innerHTML = '<div class="msg show err">' + esc(e.message) + '</div>'; });
+  };
+
+  /* ---------- 启动 ---------- */
+  function boot() {
+    return api('/account/me').then(function (me) {
+      state.me = me;
+      $('auth').style.display = 'none';
+      $('app').className = 'on';
+      $('s-email').textContent = me.email;
+      $('s-avatar').textContent = (me.email || 'C')[0].toUpperCase();
+      $('tb-avatar').textContent = (me.email || 'C')[0].toUpperCase();
+      refreshQuota();
+      return loadKeys().then(function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.codebox'), paintCode);
+        var tab = (location.hash || '#overview').slice(1);
+        if (!loaders[tab] && tab !== 'docs') tab = 'overview';
+        go(tab);
+      });
+    }).catch(function () {
+      guestMode();
+    });
+  }
+
+  function refreshQuota() {
+    api('/account/stats?days=1').then(function (j) {
+      var total = (j.monthQuota || 0) + (j.credits || 0);
+      $('s-quota').textContent = '本月 ' + num(j.month) + ' / ' + num(total);
+    }).catch(function () { });
+  }
+
+  function openAuth() {
+    document.body.classList.remove('guest');
+    $('app').className = '';
+    $('auth').style.display = '';
+    authTab('login');
+  }
+
+  function guestMode() {
+    state.me = null;
+    document.body.classList.add('guest');
+    $('auth').style.display = 'none';
+    $('app').className = 'on';
+    $('s-email').textContent = '未登录';
+    $('s-quota').textContent = '登录后可查看用量';
+    $('btn-signin').onclick = openAuth;
+    $('btn-signin2').onclick = openAuth;
+    var tab = (location.hash || '#scan').slice(1);
+    if (tab !== 'scan' && tab !== 'docs') tab = 'scan';
+    go(tab);
+  }
+
+  var q = new URLSearchParams(location.search);
+  if (q.get('verified') === '1') {
+    authTab('login');
+    msg($('msg-login'), 'ok', '邮箱验证成功，登录吧。');
+    history.replaceState(null, '', '/open.html');
+  }
+
+  bindScan();
+  boot();
+})();
+</script>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V10 · 2026-12-07</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body></html>

@@ -1,0 +1,48 @@
+{
+  "_comment": "事件日历：from/to 为含头含尾的日期（Asia/Shanghai）。当天命中谁，event-auto 就把 events/<name>.html 复制成 active.html 顶到首页；都不命中就撤下。memorial 是常设页，不在这里。",
+  "timezone": "Asia/Shanghai",
+  "events": [
+    {
+      "name": "firstmonth",
+      "from": "2026-12-28",
+      "to": "2026-12-29",
+      "title": "上线满月"
+    },
+    {
+      "name": "newyear",
+      "from": "2026-12-30",
+      "to": "2027-01-02",
+      "title": "跨年值守"
+    },
+    {
+      "name": "spring",
+      "from": "2027-02-04",
+      "to": "2027-02-21",
+      "title": "春节"
+    },
+    {
+      "name": "qingming",
+      "from": "2027-04-04",
+      "to": "2027-04-06",
+      "title": "清明"
+    },
+    {
+      "name": "labor",
+      "from": "2027-04-30",
+      "to": "2027-05-06",
+      "title": "劳动节"
+    },
+    {
+      "name": "dragonboat",
+      "from": "2027-06-08",
+      "to": "2027-06-10",
+      "title": "端午"
+    },
+    {
+      "name": "midautumn",
+      "from": "2027-09-14",
+      "to": "2027-09-16",
+      "title": "中秋"
+    }
+  ]
+}

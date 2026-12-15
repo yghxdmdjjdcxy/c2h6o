@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下载 · C2H6O</title>
+<meta name="description" content="C2H6O 安装包下载、校验与安装步骤。">
+<link rel="stylesheet" href="assets/site.css">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="features.html">能力</a><a href="console.html">界面</a><a href="docs.html">文档</a><a href="open.html">开放平台</a><a href="changelog.html">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="docs.html">接入云查</a><a class="btn primary" href="download.html">下载</a></div>
+</div></header>
+
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
+<div class="wrap" style="padding-top:64px">
+  <div class="eyebrow">DOWNLOAD</div>
+  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">下载与安装</h1>
+  <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">一个安装包，包含策略服务与控制台，纯用户态运行。卸载时一并移除服务与程序目录，不会留在系统里。</p>
+</div>
+
+<section class="pad"><div class="wrap">
+  <div class="cta-band">
+    <div>
+      <h2 style="font-size:24px">C2H6O 0.5.7</h2>
+      <p>Windows 10 20H1+ / Windows 11 · 64 位 · 在线安装器 1.9 MB（推荐，安装时联网拉组件）· 离线全量包 94 MB（自带运行时与 Sandboxie，装的时候不联网）</p>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn primary" href="#" id="btn-download" data-kind="online">下载在线安装器</a>
+      <a class="btn ghost" href="#" id="btn-download-offline" data-kind="offline">离线全量包 94 MB</a>
+      <a class="btn ghost" href="#verify">先看校验</a>
+    </div>
+  </div>
+  <p id="dl-msg" style="margin-top:12px;font-size:13px;color:var(--dim)"></p>
+
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">SIGNATURE DATABASE</div>
+  <h2 style="margin-top:10px">病毒库</h2>
+  <p style="color:var(--muted);max-width:760px;margin-top:12px">和火绒那种离线库一个思路：一个压缩包、一份签名清单。控制台里点"检查更新 → 下载并安装"会自动拉取、验签、热加载；也可以手动下包，搬进离线环境。</p>
+  <div class="grid g2" style="margin-top:22px">
+    <div class="card">
+      <h3>当前版本 2026.12.06.1</h3>
+      <p>哈希 17 条 · 特征 4 条 · YARA 规则 3 条 · 4 KB</p>
+      <p style="margin-top:12px"><a class="btn primary" href="/defs/latest.zip">下载病毒库压缩包</a></p>
+      <p style="margin-top:14px;font-size:13px;color:var(--muted)">SHA-256</p>
+      <pre style="margin-top:6px">cf942d43fd1d89827e9000c9127a728b4d184d9ed412d538e9f0f0837dc3f72c</pre>
+    </div>
+    <div class="card">
+      <h3>清单与签名</h3>
+      <p>客户端只认钉在程序里的 RSA 公钥。清单签名对不上、包对不上 SHA-256，一律拒收。</p>
+      <pre style="margin-top:14px"><span class="c"># 清单（含下载地址与哈希）</span>
+https://c2h6o-antivirus.ccwu.cc/defs/defs.json
+
+<span class="c"># 清单签名（PKCS#1 v1.5 / SHA-256，base64）</span>
+https://c2h6o-antivirus.ccwu.cc/defs/defs.sig</pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div id="verify" style="margin-top:34px" class="grid g2">
+    <div class="card">
+      <h3>校验安装包</h3>
+      <p>下载后先核对 SHA-256，再运行。哈希与发布记录不一致就说明文件被改过。</p>
+      <p style="margin-top:8px">安装包自己也会查：启动时向 <code class="inline">/verify.txt</code> 取对应哈希比对自身，对不上直接停下并提示重新下载。</p>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">在线安装器 · C2H6O-Online-0.5.7.exe · 1,967,146 字节</p>
+      <pre style="margin-top:6px">565b0bf1a3878c01e6d8ee3f265055a8c0014679f30c09f8edb968b2b894b183</pre>
+      <p style="margin-top:12px;font-size:13px;color:var(--muted)">离线全量包 · C2H6O-Setup-0.5.7.exe · 98,549,658 字节</p>
+      <pre style="margin-top:6px">818c14e94b4c5498244e84f05bc8675baac9caeafa16c267f1ec0d28809e7616</pre>
+    </div>
+    <div class="card">
+      <h3>在 PowerShell 里核对</h3>
+      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Online-0.5.7.exe -Algorithm SHA256
+
+<span class="c"># 或</span>
+certutil -hashfile C2H6O-Online-0.5.7.exe SHA256
+
+<span class="c"># 离线全量包同理，把文件名换成 C2H6O-Setup-0.5.7.exe</span></pre>
+      <p style="color:var(--dim);font-size:12.5px;margin-top:10px">签名尚未接入公有 CA，安装时 Windows 可能提示"未知发布者"。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">INSTALL</div>
+  <h2 style="margin-top:10px">安装步骤</h2>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card"><h3>① 退出旧版本</h3><p>如果装过旧版，先在控制台里退出，再从"应用和功能"卸载，避免文件被占用。</p></div>
+    <div class="card"><h3>② 以管理员运行</h3><p>安装器要注册系统服务，必须以管理员身份启动。装完服务自动起，不必重启。</p></div>
+    <div class="card"><h3>③ 确认服务在线</h3><p>打开控制台，状态卡应显示"设备已受保护"。若显示"联系不上策略服务"，点标题下方的诊断信息看服务状态与日志。</p></div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h3>首次配置（可选）</h3>
+    <p>默认是 audit 模式，只记录不拦截。想真正阻断，把 <code class="inline">C:\C2H6O\config.json</code> 里的 <code class="inline">Mode</code> 改成 <code class="inline">block</code> 并重启服务；想接云查，填 <code class="inline">CloudLookupEnabled</code> 与 <code class="inline">CloudToken</code>。</p>
+  </div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="eyebrow">UNINSTALL</div>
+  <h2 style="margin-top:10px">卸载与残留</h2>
+  <p style="color:var(--muted);max-width:720px;margin-top:12px">卸载器会停止服务、删除程序目录；隔离区文件与日志默认保留在 <code class="inline">C:\C2H6O\data</code>，需要手动清理。服务删除后如果报"标记为删除"，重启一次再装即可。</p>
+</div></section>
+
+<footer><div class="wrap"><div class="foot-note" style="border-top:0"><a href="mailto:c2h6o@v.cd">来信 c2h6o@v.cd</a><span>© 2026 C2H6O Project</span><a href="docs.html">云查 API →</a></div></div></footer>
+<script src="assets/status.js" defer></script>
+<script src="assets/captcha.js?v=9"></script>
+<script>
+(function () {
+  var tip = document.getElementById('dl-msg');
+  var buttons = [
+    { el: document.getElementById('btn-download'), kind: 'online', label: '下载在线安装器' },
+    { el: document.getElementById('btn-download-offline'), kind: 'offline', label: '离线全量包 94 MB' }
+  ].filter(function (b) { return b.el; });
+  if (!buttons.length) return;
+
+  buttons.forEach(function (b) {
+    b.el.onclick = function (e) {
+      e.preventDefault();
+      if (b.el.dataset.busy) return;
+      b.el.dataset.busy = '1';
+      b.el.textContent = '验证中…';
+      if (tip) tip.textContent = '';
+
+      C2H6O.captcha({ title: '下载前扫描', hint: '点掉伪装成文档的可执行文件，通过后立即开始下载。' })
+        .then(function (ticket) {
+          b.el.textContent = '开始下载…';
+          window.location.href = '/download/file?kind=' + b.kind + '&t=' + encodeURIComponent(ticket);
+          setTimeout(function () {
+            b.el.textContent = b.label;
+            delete b.el.dataset.busy;
+            if (tip) tip.textContent = '没反应就再点一次，通行证 5 分钟内有效。';
+          }, 1800);
+        })
+        .catch(function (err) {
+          b.el.textContent = b.label;
+          delete b.el.dataset.busy;
+          if (tip && err && err.message !== 'cancelled') tip.textContent = err.message || '验证没通过';
+        });
+    };
+  });
+})();
+</script>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V10 · 2026-12-07</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body></html>

@@ -98,6 +98,28 @@
   .card .hd .more{font-size:12.5px;color:var(--mut)}
   .card .hd .more:hover{color:var(--blue)}
 
+
+  /* ---------- 重启台 ---------- */
+  .rs-bar{height:6px;background:#eef1f6;border-radius:4px;overflow:hidden;margin-top:12px}
+  .rs-bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .18s}
+  .rs-steps{list-style:none;margin:0;padding:0}
+  .rs-steps li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid #f0f3f7;font-size:12.5px}
+  .rs-steps li:last-child{border-bottom:0}
+  .rs-steps .t{font-family:ui-monospace,Consolas,monospace;color:#94a3b8;min-width:58px}
+  .rs-steps .s{width:46px;font-size:11.5px;font-weight:600}
+  .rs-steps .l{color:var(--ink)}
+  .rs-steps .n{color:#6b7688;flex:1;font-size:11.5px;margin-left:6px}
+  .rs-steps .st-ok{color:var(--green)} .rs-steps .st-running{color:var(--blue)}
+  .rs-steps .st-fail{color:var(--red)} .rs-steps .st-pending{color:#94a3b8}
+  .rs-steps li.st-pending .l{color:#94a3b8}
+  .rs-steps li.st-fail .l{color:var(--red)}
+  .rs-sv{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--line);
+    border-radius:9px;font-size:12.5px;font-family:ui-monospace,Consolas,monospace;background:#fbfcfe}
+  .rs-sv .ok{color:#0f7a3d;background:#e8f7ee;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600}
+  .rs-sv .bad{color:#b42318;background:#fdeaea;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600}
+  .rs-sv .other{color:#8a5a12;background:#fff8e6;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600}
+  .rs-warn{background:#fff8e6;border:1px solid #f5e2b0;color:#8a5a12;border-radius:10px;padding:12px 14px;
+    font-size:12.5px;line-height:1.8;margin-top:12px}
   /* ---------- KPI ---------- */
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px 10px;box-shadow:var(--shadow);position:relative;overflow:hidden}
@@ -358,6 +380,7 @@
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
       <a href="#security" data-view="security">安全扫描</a>
+      <a href="#server" data-view="server" id="nav-server" style="display:none">服务器重启</a>
       <a href="/admin-workshop">协作审核 ↗</a>
     </nav>
     <div class="who">
@@ -606,6 +629,37 @@
         <div id="tb-sec-pages"><div class="empty">—</div></div>
       </div>
     </section>
+    <section id="v-server" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>服务器重启台</h2>
+          <span class="badge" style="background:var(--amber-bg);color:var(--amber)">仅超级管理员</span>
+          <button class="pri" id="rs-cache" type="button" style="width:auto;padding:8px 16px">① 缓存重启台到本机</button>
+          <button class="ghost" id="rs-open" type="button">打开缓存副本</button>
+          <button class="ghost" id="rs-refresh" type="button">刷新状态</button>
+        </div>
+        <div style="padding:14px 16px 16px">
+          <div style="font-size:12.5px;color:#6b7688;line-height:1.85">
+            顺序是固定的：<b>先把整页重启台缓存到这台设备</b>（带进度条，缓存完自动打开）→ 在缓存页里<b>二次确认并写明这次重启的原因</b> →
+            执行「停服务 → sync 落盘 → 干净重启 → 自动拉起 → 校验」。重启期间缓存页会显示离线重试，回线后自动续上每一步。
+          </div>
+          <div class="rs-bar" id="rs-barwrap" style="display:none"><i id="rs-bar"></i></div>
+          <div class="sub2" id="rs-msg" style="margin-top:10px">还没有缓存过重启台。</div>
+          <div class="rs-warn">
+            应用进程本身没有 root：它只往 <span class="mono">/var/lib/c2h6o/restart/request.json</span> 写一份请求，
+            服务器上的 systemd path 单元接手，再由 root 脚本停服与重启。所以这个按钮的权限边界是「ROOT 决定要不要按」，不是「应用能自己重启」。
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2>流水</h2><span id="rs-phase" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="rs-steps" style="padding:8px 16px 14px"><div class="empty">还没有重启记录</div></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>服务状态</h2><span id="rs-server" class="mono" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="rs-sv" style="padding:12px 16px 16px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px"></div>
+      </div>
+    </section>
     <section id="v-bans" style="display:none">
       <div class="card" style="margin-bottom:14px">
         <div class="hd"><h2>新增封禁</h2></div>
@@ -670,6 +724,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var me = null;
+  var CUR_VIEW = 'overview';
   var PAGE = 50;
   var state = { lv: 'all', q: '', score: 0, hide: true, offset: 0, total: 0 };
   var ovRange = 7;
@@ -818,7 +873,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security'].forEach(function (v) {
+    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -831,7 +886,8 @@
       bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
       feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
-      security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修']
+      security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修'],
+      server: ['服务器重启', '先把重启台缓存到本机，再确认原因、停服、落盘、干净重启']
     }[view];
     $('view-title').textContent = T[0];
     $('view-sub').textContent = T[1];
@@ -846,6 +902,9 @@
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
     if (view === 'security') loadSecurity();
+    if (view === 'server') { loadRestart(); if (!RS_TIMER) RS_TIMER = setInterval(loadRestart, 5000); }
+    else if (RS_TIMER) { clearInterval(RS_TIMER); RS_TIMER = null; }
+    CUR_VIEW = view;
   }
 
   function buildHeadTools(view) {
@@ -2009,7 +2068,147 @@
     secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.html', html, 'text/html');
   };
 
+  // ---------------- 服务器重启台 ----------------
+  var RS_TIMER = null;
+  var RS_DB = 'c2h6o-admin', RS_STORE = 'cache', RS_KEY = 'restart-console';
+
+  function rsIdb() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open(RS_DB, 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore(RS_STORE); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function rsPut(k, v) {
+    return rsIdb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(RS_STORE, 'readwrite');
+        t.objectStore(RS_STORE).put(v, k);
+        t.oncomplete = function () { res(); };
+        t.onerror = function () { rej(t.error); };
+      });
+    });
+  }
+  function rsGet(k) {
+    return rsIdb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(RS_STORE, 'readonly');
+        var q = t.objectStore(RS_STORE).get(k);
+        q.onsuccess = function () { res(q.result); };
+        q.onerror = function () { rej(q.error); };
+      });
+    });
+  }
+
+  function rsOpenBlob(blob) {
+    var url = URL.createObjectURL(blob);
+    var w = window.open(url, '_blank');
+    // 不立刻撤销：新标签页要用这个 blob 继续跑
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    return w;
+  }
+
+  function rsStepRow(st) {
+    var cls = st.state || 'pending';
+    var mark = { ok: '✓', running: '…', fail: '✗', pending: '·' }[cls] || '·';
+    return '<li class="st-' + cls + '">' +
+      '<span class="t">' + (st.at || '—') + '</span>' +
+      '<span class="s st-' + cls + '">' + mark + ' ' + (cls === 'pending' ? '待' : cls === 'ok' ? '完成' : cls === 'running' ? '进行' : '失败') + '</span>' +
+      '<span class="l">' + esc(st.label || st.key) + '</span>' +
+      (st.note ? '<span class="n">' + esc(st.note) + '</span>' : '') + '</li>';
+  }
+
+  function loadRestart() {
+    if (!$('v-server') || $('v-server').style.display === 'none') return;
+    api('/admin/api/restart/state').then(function (j) {
+      $('rs-server').textContent = j.server || '';
+      var st = j.state || {};
+      var phase = st.phase || '';
+      var label = {
+        queued: '排队中', stopping: '停服中', flushing: '落盘中', rebooting: '正在重启',
+        booting: '开机中', starting: '拉起服务', done: '已完成', failed: '失败'
+      }[phase] || '';
+      $('rs-phase').textContent = phase
+        ? (label + (st.mode === 'dry-run' ? ' · 演练' : '') + (st.reason ? ' · ' + st.reason : ''))
+        : '还没有重启记录';
+
+      var steps = st.steps || [];
+      $('rs-steps').innerHTML = steps.length
+        ? '<ul class="rs-steps">' + steps.map(rsStepRow).join('') + '</ul>'
+        : '<div class="empty">还没有重启记录</div>';
+
+      var sv = j.services || {};
+      var html = Object.keys(sv).map(function (k) {
+        var v = sv[k];
+        var cls = v === 'active' ? 'ok' : (v === 'failed' || v === 'inactive' ? 'bad' : 'other');
+        return '<div class="rs-sv"><span>' + k + '</span><span class="' + cls + '">' + v + '</span></div>';
+      }).join('');
+      $('rs-sv').innerHTML = html || '<div class="empty">—</div>';
+
+      $('rs-open').disabled = false;
+    }).catch(function (e) {
+      $('rs-phase').textContent = e.message || '读取状态失败';
+    });
+  }
+
+  $('rs-refresh').onclick = function () { loadRestart(); };
+
+  $('rs-cache').onclick = function () {
+    var btn = this;
+    btn.disabled = true;
+    var wrap = $('rs-barwrap'), bar = $('rs-bar'), msg = $('rs-msg');
+    wrap.style.display = ''; bar.style.width = '0%';
+    msg.textContent = '正在从服务器拉取重启台…';
+    fetch('/admin/api/restart/console', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var total = Number(r.headers.get('content-length') || 0);
+      var reader = r.body.getReader(), chunks = [], got = 0, ticks = 0;
+      function pump() {
+        return reader.read().then(function (x) {
+          if (x.done) return;
+          chunks.push(x.value); got += x.value.length; ticks++;
+          bar.style.width = (total ? Math.min(98, Math.round(got / total * 100)) : Math.min(90, ticks * 15)) + '%';
+          msg.textContent = '缓存中 ' + bytes(got) + (total ? ' / ' + bytes(total) : '') + ' …';
+          return pump();
+        });
+      }
+      return pump().then(function () {
+        var blob = new Blob(chunks, { type: 'text/html' });
+        bar.style.width = '100%';
+        return rsPut(RS_KEY, { blob: blob, ts: Date.now(), bytes: got }).then(function () {
+          msg.textContent = '已完整缓存到本机（' + bytes(got) + '）· 点右边的「② 打开缓存的重启台」，在那里二次确认并填写原因。';
+          var ob = $('rs-open');
+          ob.textContent = '② 打开缓存的重启台';
+          ob.className = 'pri';
+          ob.style.width = 'auto';
+          ob.style.padding = '8px 16px';
+          ob.disabled = false;
+          ob.focus();
+        });
+      });
+    }).catch(function (e) {
+      msg.textContent = '缓存失败：' + (e.message || e);
+    }).then(function () {
+      btn.disabled = false;
+      setTimeout(function () { wrap.style.display = 'none'; }, 1500);
+    });
+  };
+
+  $('rs-open').onclick = function () {
+    rsGet(RS_KEY).then(function (rec) {
+      if (!rec || !rec.blob) { $('rs-msg').textContent = '本机还没有缓存副本，先点「① 缓存重启台到本机」。'; return; }
+      $('rs-msg').textContent = '打开 ' + new Date(rec.ts).toLocaleString() + ' 缓存的副本（' + bytes(rec.bytes || 0) + '）。';
+      rsOpenBlob(rec.blob);
+    }).catch(function (e) { $('rs-msg').textContent = '读缓存失败：' + (e.message || e); });
+  };
+
+  rsGet(RS_KEY).then(function (rec) {
+    if (rec) $('rs-msg').textContent = '本机已有一份缓存副本 · ' + new Date(rec.ts).toLocaleString() + '（' + bytes(rec.bytes || 0) + '），可直接打开。';
+  }).catch(function () {});
+
   function guard(e) { if (/未登录/.test(e.message)) logout(); }
+
 
   function logout() {
     me = null; $('app').className = ''; $('gate').style.display = '';
@@ -2021,6 +2220,7 @@
     $('app').className = 'on';
     $('who-name').textContent = j.username || '管理员';
     $('who-role').textContent = j.role === 'super' ? '超级管理员' : '管理员';
+    $('nav-server').style.display = j.role === 'super' ? '' : 'none';
     show('overview');
   }
 

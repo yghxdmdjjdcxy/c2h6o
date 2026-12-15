@@ -15,8 +15,8 @@ public static class CaptchaApi
     /// 默认给在线安装器（小、优先引导）；要离线全量包（自带运行时与组件，装的时候不联网）
     /// 就带 ?kind=offline。
     /// </summary>
-    public const string DownloadFileOffline = "C2H6O-Setup-0.5.7.exe";
-    public const string DownloadFileOnline = "C2H6O-Online-0.5.7.exe";
+    public const string DownloadFileOffline = "C2H6O-Setup-0.6.0.exe";
+    public const string DownloadFileOnline = "C2H6O-Online-0.6.0.exe";
     public const string DownloadFile = DownloadFileOffline;
 
     private static readonly Dictionary<string, (int Count, DateTime Reset)> Hits = new();

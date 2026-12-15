@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>访问受限 · C2H6O</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:#0a0b0f;color:#e6e9ef;
+    font-family:"Segoe UI","Microsoft YaHei UI",-apple-system,sans-serif;padding:24px}
+  body::before{content:"";position:fixed;inset:0;
+    background:radial-gradient(circle at 50% 32%,rgba(190,30,45,.14),transparent 58%);pointer-events:none}
+  .wrap{position:relative;max-width:560px;width:100%;text-align:center}
+  .lock{width:76px;height:76px;margin:0 auto 26px;display:grid;place-items:center;
+    border-radius:20px;background:rgba(190,30,45,.1);border:1px solid rgba(190,30,45,.3)}
+  .code{font-size:11px;letter-spacing:.22em;color:#e05263;font-weight:600;margin-bottom:14px}
+  h1{font-size:26px;font-weight:600;margin:0 0 10px;color:#f4f6fa}
+  .sub{font-size:13.5px;color:#8a93a6;line-height:1.7;margin:0 0 26px}
+  .card{background:#12151c;border:1px solid #1f2532;border-radius:14px;padding:22px 24px;text-align:left;
+    font-size:14px;line-height:2;color:#c3cad8}
+  .card b{color:#f0f3f8;font-weight:600}
+  .mail{display:inline-block;margin-top:6px;padding:10px 20px;border-radius:9px;
+    background:#be1e2d;color:#fff;text-decoration:none;font-size:13.5px;font-weight:600;
+    transition:background .15s}
+  .mail:hover{background:#d32436}
+  .foot{margin-top:24px;font-size:11.5px;color:#4f586b}
+  .form{margin-top:18px;padding-top:18px;border-top:1px solid #1f2532}
+  .row{display:flex;gap:8px;margin-bottom:9px}
+  input,textarea{width:100%;background:#0d1016;border:1px solid #242b39;border-radius:8px;
+    padding:9px 11px;color:#e6e9ef;font-size:13px;font-family:inherit;outline:none}
+  input:focus,textarea:focus{border-color:#3d4a61}
+  textarea{resize:vertical;min-height:74px;line-height:1.6}
+  .send{width:100%;margin-top:4px;padding:10px;border:0;border-radius:8px;cursor:pointer;
+    background:#be1e2d;color:#fff;font-size:13.5px;font-weight:600;font-family:inherit}
+  .send:hover{background:#d32436}
+  .send:disabled{opacity:.55;cursor:default}
+  .tip{font-size:12px;color:#6b7488;margin-top:9px;line-height:1.6;min-height:17px}
+  .tip.ok{color:#4ec38a}.tip.bad{color:#e05263}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="lock">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#e05263" stroke-width="1.7"
+        stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="10.5" width="16" height="10.5" rx="2.2"/>
+        <path d="M8 10.5V7.2a4 4 0 0 1 8 0v3.3"/>
+        <circle cx="12" cy="15.6" r="1.35" fill="#e05263" stroke="none"/>
+      </svg>
+    </div>
+    <div class="code">ACCESS DENIED</div>
+    <h1>访问已被封禁</h1>
+    <p class="sub">您的来源 IP 已被列入访问限制名单，当前无法继续访问本站任何页面。</p>
+
+    <div class="card">
+      您好，用户。<br>
+      您因为某种原因，被封禁，请发送邮件至 <b>c2h6o@v.cd</b> 进行申诉，我们将快速审核。
+      <div style="margin-top:16px;text-align:center">
+        <a class="mail" href="mailto:c2h6o@v.cd?subject=%E8%A7%A3%E5%B0%81%E7%94%B3%E8%AF%89">发送申诉邮件</a>
+      </div>
+
+      <form class="form" id="fb" autocomplete="off">
+        <div style="font-size:12.5px;color:#8a93a6;margin-bottom:10px">
+          也可以直接在这里提交，会直接进站长的后台，比发邮件快。
+        </div>
+        <div class="row">
+          <input id="fb-mail" type="email" placeholder="回信邮箱（选填）">
+        </div>
+        <textarea id="fb-body" placeholder="说明一下情况：您的 IP、访问时间，以及认为被误封的理由"></textarea>
+        <button class="send" id="fb-btn" type="submit">提交申诉</button>
+        <div class="tip" id="fb-tip"></div>
+      </form>
+    </div>
+
+    <div class="foot">C2H6O Security · 封禁由站点管理员执行，申诉时请附上您的 IP 与访问时间</div>
+  </div>
+<script>
+(function(){
+  var f=document.getElementById('fb'),btn=document.getElementById('fb-btn'),tip=document.getElementById('fb-tip');
+  f.addEventListener('submit',async function(e){
+    e.preventDefault();
+    var body=document.getElementById('fb-body').value.trim();
+    if(body.length<5){tip.className='tip bad';tip.textContent='请把情况写清楚一点（至少五个字）';return;}
+    btn.disabled=true;tip.className='tip';tip.textContent='正在提交…';
+    try{
+      var r=await fetch('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({kind:'appeal',email:document.getElementById('fb-mail').value.trim(),
+                             subject:'解封申诉',body:body})});
+      var j=await r.json().catch(function(){return {}});
+      if(r.ok&&j.ok){tip.className='tip ok';tip.textContent='已收到，编号 #'+j.id+'。审核结果会发到您留下的邮箱。';
+        f.reset();}
+      else{tip.className='tip bad';tip.textContent=j.error||'提交失败，请改用邮件申诉';}
+    }catch(err){tip.className='tip bad';tip.textContent='网络不通，请改用邮件申诉';}
+    btn.disabled=false;
+  });
+})();
+</script>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V10 · 2026-12-07</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body>
+</html>

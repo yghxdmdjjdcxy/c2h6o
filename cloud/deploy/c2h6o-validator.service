@@ -1,0 +1,31 @@
+[Unit]
+Description=C2H6O Workshop Validator
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=c2h6o
+Group=c2h6o
+WorkingDirectory=/opt/c2h6o-cloud
+EnvironmentFile=/etc/c2h6o/worker.env
+ExecStart=/opt/c2h6o-cloud/venv/bin/python /opt/c2h6o-cloud/workshop_validator.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/data/workshop
+MemoryMax=512M
+CPUQuota=50%
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

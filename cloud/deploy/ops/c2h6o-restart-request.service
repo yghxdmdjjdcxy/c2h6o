@@ -1,0 +1,11 @@
+[Unit]
+Description=C2H6O restart request handler
+After=network.target
+ConditionPathExists=/var/lib/c2h6o/restart/request.json
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/c2h6o-restart-request
+StandardOutput=journal
+StandardError=journal

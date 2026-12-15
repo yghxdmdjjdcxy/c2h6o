@@ -24,6 +24,9 @@ REDIS_URL = os.environ.get("C2H6O_REDIS", "redis://127.0.0.1:6379/0")
 DATA = os.environ.get("C2H6O_DATA", "/data")
 
 QUEUE = "c2h6o:sandbox:pri"
+# 领取后超过这个时长还没写回，视为 worker 中途死亡，允许重新排队。
+# 否则 admin 的“沙箱运行中”会一直挂着一条永远不会结束的记录。
+LEASE_MINUTES = 30
 SCRIPT_EXT = {'.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.psm1', '.hta'}
 
 # 真实 Windows 虚拟机沙箱（QEMU/KVM + Sysmon）。跑不通就回退到 Speakeasy。
@@ -220,13 +223,43 @@ def connect_pg():
     return psycopg.connect(PG, autocommit=True, connect_timeout=5)
 
 
+def reclaim_stale(cur, r) -> int:
+    """把租约过期的 running 记录重新入队。
+
+    领取是 bzpopmin，进程被 kill 或机器重启时 Redis 里的条目已经出队，
+    但库里那行还停在 running 且没有 sandbox_at，只能靠租约兜底。
+    """
+    cur.execute(
+        "update samples set sandbox_status='queued', sandbox_at=null"
+        " where sandbox_status='running'"
+        " and (sandbox_at is null or sandbox_at < now() - interval '%d minutes')"
+        " returning sha256, size" % LEASE_MINUTES)
+    rows = cur.fetchall()
+    for sha, size in rows:
+        r.zadd(QUEUE, {sha: int(size or 0)})
+    if rows:
+        print('reclaimed %d stale running sample(s)' % len(rows), flush=True)
+    return len(rows)
+
+
 def main() -> None:
     r = connect_redis()
     conn = connect_pg()
     cur = conn.cursor()
+    try:
+        reclaim_stale(cur, r)
+    except Exception as exc:  # noqa: BLE001
+        print('reclaim failed: %s' % exc, file=sys.stderr, flush=True)
     print('sandbox worker ready', flush=True)
+    last_reclaim = time.time()
 
     while True:
+        if time.time() - last_reclaim > 300:
+            last_reclaim = time.time()
+            try:
+                reclaim_stale(cur, r)
+            except Exception as exc:  # noqa: BLE001
+                print('reclaim failed: %s' % exc, file=sys.stderr, flush=True)
         sha = None
         try:
             item = r.bzpopmin([QUEUE], timeout=5)
@@ -245,7 +278,7 @@ def main() -> None:
                     (json.dumps({'engine': 'none', 'error': '样本文件不在盘上'}, ensure_ascii=False), sha))
                 continue
 
-            cur.execute("update samples set sandbox_status='running' where sha256=%s", (sha,))
+            cur.execute("update samples set sandbox_status='running', sandbox_at=now() where sha256=%s", (sha,))
             started = time.time()
             report, kind = sandbox(path, name, sha)
             if report.get('verdict') == 'malicious':

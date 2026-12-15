@@ -57,6 +57,19 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .nquote p{margin:0;font-family:"Source Han Serif SC","Noto Serif SC",serif;
   font-size:clamp(22px,3.4vw,34px);line-height:1.65;letter-spacing:.06em;color:var(--n-ink)}
 .nquote small{display:block;margin-top:14px;font-size:11px;letter-spacing:.2em;color:var(--n-3)}
+
+.nbar{display:flex;flex-wrap:wrap;align-items:center;gap:22px;padding:0 0 20px;margin:0 0 10px;
+  border-bottom:1px solid var(--n-line);font-size:12.5px}
+.nbar a{color:var(--n-2);text-decoration:none;letter-spacing:.04em}
+.nbar a:hover{color:#fff}
+.nbar a.cta{margin-left:auto;color:#0b0d12;background:#e8e6e1;padding:6px 15px;border-radius:999px;
+  letter-spacing:.06em;font-weight:600}
+.nbar a.cta:hover{background:#fff}
+.nfoot{margin-top:34px;border-top:1px solid var(--n-line);padding:22px 0 46px;font-size:12px;color:var(--n-3)}
+.nfoot-in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+.nfoot a{color:var(--n-3);text-decoration:none;margin-left:16px}
+.nfoot a:first-child{margin-left:0}
+.nfoot a:hover{color:var(--n-ink)}
 @media(max-width:720px){
   .nw{padding:0 20px}
   .checks{grid-template-columns:1fr}
@@ -71,6 +84,13 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
     <b>跨年值守</b>
     <a href="/special">专题 →</a>
   </div>
+
+  <nav class="nbar">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a>
+    <a href="/future">未来</a><a href="/changelog">更新</a>
+    <a class="cta" href="/download">下载</a>
+  </nav>
 
   <div class="nhero">
     <div class="k">2026.12.31 18:00 — 2027.01.01 09:00</div>
@@ -137,5 +157,10 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
   tick();setInterval(tick,1000);
 })();
 </script>
+
+<footer class="nfoot"><div class="nw nfoot-in">
+  <span>© 2026 C2H6O Project</span>
+  <span><a href="/download">下载</a><a href="/docs">云查 API</a><a href="/things">服务状态</a><a href="/special">专题与纪念</a></span>
+</div></footer>
 </body>
 </html>

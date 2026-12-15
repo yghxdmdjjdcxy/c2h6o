@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文档 · C2H6O 云查 API</title>
+<meta name="description" content="C2H6O 云查 API：哈希查询、样本上传、规则清单与分片下载、客户端证书指纹钉死与验签流程。">
+<link rel="stylesheet" href="assets/site.css">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="features.html">能力</a><a href="console.html">界面</a><a class="on" href="docs.html">文档</a><a href="changelog.html">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/healthz">服务状态</a><a class="btn primary" href="download.html">下载</a></div>
+</div></header>
+
+<div class="wrap" style="padding-top:64px">
+  <div class="eyebrow">API REFERENCE</div>
+  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">云查 API</h1>
+  <p class="lede" style="color:var(--muted);max-width:700px;margin-top:14px">除 <code class="inline">/healthz</code> 外全部需要 <code class="inline">Authorization: Bearer &lt;token&gt;</code>。令牌可以是逗号分隔的多个值（轮换期新旧并存）。</p>
+</div>
+
+<section class="pad"><div class="wrap">
+  <div class="card" style="padding:8px 8px 0">
+    <table>
+      <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><b>GET</b></td><td class="mono">/healthz</td><td>数据库与队列连通性，免鉴权</td></tr>
+        <tr><td><b>POST</b></td><td class="mono">/v1/lookup</td><td>按 SHA-256 查判定；未知返回 <code class="inline">known:false</code></td></tr>
+        <tr><td><b>POST</b></td><td class="mono">/v1/samples</td><td>原始 body 上传样本（≤24MB），落盘入队，返回 sha256</td></tr>
+        <tr><td><b>GET</b></td><td class="mono">/v1/rules/manifest</td><td>规则清单 + base64(DER) 签名</td></tr>
+        <tr><td><b>GET</b></td><td class="mono">/v1/rules/{name}</td><td>规则分片，带 ETag，支持 If-None-Match</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="split">
+    <div>
+      <div class="eyebrow">LOOKUP</div>
+      <h2 style="margin-top:10px">查一个哈希</h2>
+      <p style="color:var(--muted);margin-top:12px">返回 <b>verdict / tier / score</b> 三个字段，客户端按 tier 决定动作，score 只作为融合输入。</p>
+      <pre style="margin-top:18px"><span class="k">curl</span> -s https://154.219.110.51/v1/lookup \
+  -H <span class="s">"Authorization: Bearer $TOKEN"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{"sha256":"275a021b…f651fd0f"}'</span></pre>
+    </div>
+    <div>
+      <pre style="margin-top:0">{
+  <span class="k">"known"</span>: true,
+  <span class="k">"sha256"</span>: "275a021b…f651fd0f",
+  <span class="k">"verdict"</span>: "malicious",
+  <span class="k">"tier"</span>: "block",
+  <span class="k">"score"</span>: 90,
+  <span class="k">"source"</span>: "agent",
+  <span class="k">"firstSeen"</span>: "2026-11-28T14:06:51Z",
+  <span class="k">"lastSeen"</span>: "2026-11-28T14:47:54Z"
+}</pre>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="eyebrow">TRANSPORT</div>
+  <h2 style="margin-top:10px">两条入口，同一套接口</h2>
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card"><h3>域名入口</h3><p><code class="inline">https://c2h6o-antivirus.ccwu.cc</code><br>Let's Encrypt 证书，标准 CA 校验。适合常规网络与浏览器调试。</p></div>
+    <div class="card"><h3>IP + 指纹钉死</h3><p><code class="inline">https://154.219.110.51</code><br>自签证书（含 IP SAN），客户端只比对指纹，不查系统 CA。部分线路对特定域名做 Host/SNI 拦截时走这条。</p></div>
+  </div>
+  <pre style="margin-top:18px">SHA-256 指纹：80382315C470B0BD21D7F77F580D35D0480FE0EB85168EC36A56140DC8F9CD2E
+SPKI pin     ：+wlhkWa/7fanA0bO8ij2e2oghacDqKvlxGLiay20+vg=</pre>
+</div></section>
+
+<section class="pad hair" id="client"><div class="wrap">
+  <div class="eyebrow">C# CLIENT</div>
+  <h2 style="margin-top:10px">客户端接入</h2>
+  <p style="color:var(--muted);margin-top:12px;max-width:720px">仓库里已经有可直接拖进项目的 <code class="inline">CloudClient.cs</code>：只认指纹、10 分钟后缓存过期、超时按"未知"处理。</p>
+  <pre style="margin-top:18px"><span class="k">var</span> handler = <span class="k">new</span> HttpClientHandler {
+    ServerCertificateCustomValidationCallback = (_, cert, _, _) =&gt;
+        cert <span class="k">is not null</span> &amp;&amp;
+        Convert.ToHexString(SHA256.HashData(cert.GetRawCertData()))
+               .Equals(PINNED_SHA256, StringComparison.OrdinalIgnoreCase)
+};
+
+<span class="k">var</span> cloud = <span class="k">new</span> CloudClient(<span class="s">"https://154.219.110.51"</span>, token);
+<span class="k">var</span> r = <span class="k">await</span> cloud.LookupAsync(sha256);
+<span class="k">if</span> (r.Known &amp;&amp; r.Tier == <span class="s">"block"</span>) { <span class="c">/* 走本地阻断流程 */</span> }</pre>
+  <p style="color:var(--dim);font-size:12.5px;margin-top:14px">断网、401、5xx、证书不匹配——全部等同于"云端没意见"，本地判定逻辑不得因此改变。</p>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="split">
+    <div>
+      <div class="eyebrow">RULES</div>
+      <h2 style="margin-top:10px">规则更新与验签</h2>
+      <p style="color:var(--muted);margin-top:12px">清单里列出每个文件的 name / sha256 / size，签名覆盖整个 manifest 字节。客户端验签通过才允许替换。</p>
+      <pre style="margin-top:16px">manifest = GET /v1/rules/manifest   <span class="c">// {keyId, manifest, signature}</span>
+sig      = Convert.FromBase64String(signature)
+ecdsa.ImportSubjectPublicKeyInfo(publicPem, out _)
+<span class="k">if</span> (!ecdsa.VerifyData(manifest, sig, SHA256))
+    <span class="k">throw new</span> InvalidDataException(<span class="s">"验签失败，拒绝更新"</span>)</pre>
+    </div>
+    <div>
+      <div class="eyebrow">CONFIG</div>
+      <h2 style="margin-top:10px">服务端配置（config.json）</h2>
+      <pre style="margin-top:16px">{
+  <span class="k">"CloudLookupEnabled"</span>: true,
+  <span class="k">"CloudBaseUrl"</span>: <span class="s">"https://154.219.110.51"</span>,
+  <span class="k">"CloudToken"</span>: <span class="s">"&lt;服务端 C2H6O_TOKEN&gt;"</span>,
+  <span class="k">"CloudTimeoutMs"</span>: 2500
+}</pre>
+      <p style="color:var(--dim);font-size:12.5px;margin-top:12px">没填 token 或关闭开关时，服务端完全不发起云查请求。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">ERRORS</div>
+  <h2 style="margin-top:10px">错误码</h2>
+  <div class="card" style="padding:8px 8px 0;margin-top:20px">
+    <table>
+      <tbody>
+        <tr><td style="width:90px"><b>401</b></td><td><code class="inline">{"error":"unauthorized"}</code> — 令牌缺失或不匹配</td></tr>
+        <tr><td><b>400</b></td><td>sha256 不是 64 位十六进制；或请求体超过上限</td></tr>
+        <tr><td><b>413</b></td><td>样本大于 <code class="inline">C2H6O_MAX_SAMPLE_MB</code>（默认 24MB）</td></tr>
+        <tr><td><b>429</b></td><td>上传限流（20 r/s，burst 10），客户端应退避重试</td></tr>
+        <tr><td><b>5xx</b></td><td>数据库或队列不可用；健康检查 <code class="inline">/healthz</code> 会同时报 db/redis 状态</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="changelog.html">更新日志 →</a></div></div></footer>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V3 · 2026-11-28</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body></html>

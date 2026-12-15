@@ -1,0 +1,10 @@
+# 应用（c2h6o 用户）只往这个文件写请求；root 侧的 path 单元 1 秒内接手。
+[Unit]
+Description=Watch for C2H6O restart request
+
+[Path]
+PathExists=/var/lib/c2h6o/restart/request.json
+Unit=c2h6o-restart-request.service
+
+[Install]
+WantedBy=paths.target

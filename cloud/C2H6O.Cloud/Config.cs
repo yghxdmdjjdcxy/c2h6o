@@ -19,7 +19,13 @@ public sealed record CloudConfig(
     string SmtpFrom,
     bool SmtpSsl,
     bool AllowSignup,
-    long DefaultMonthlyQuota)
+    long DefaultMonthlyQuota,
+    string ImapHost,
+    int ImapPort,
+    string ImapUser,
+    string ImapPass,
+    string ImapMailbox,
+    int ImapPollSeconds)
 {
     public static CloudConfig FromEnv()
     {
@@ -48,7 +54,13 @@ public sealed record CloudConfig(
             E("C2H6O_SMTP_FROM", ""),
             B("C2H6O_SMTP_SSL", true),
             B("C2H6O_ALLOW_SIGNUP", true),
-            long.TryParse(E("C2H6O_MONTHLY_QUOTA", "20000"), out var q) ? q : 20000);
+            long.TryParse(E("C2H6O_MONTHLY_QUOTA", "20000"), out var q) ? q : 20000,
+            E("C2H6O_IMAP_HOST", ""),
+            int.TryParse(E("C2H6O_IMAP_PORT", "993"), out var ip) ? ip : 993,
+            E("C2H6O_IMAP_USER", ""),
+            E("C2H6O_IMAP_PASS", ""),
+            E("C2H6O_IMAP_MAILBOX", "INBOX"),
+            int.TryParse(E("C2H6O_IMAP_POLL_SECONDS", "120"), out var ips) ? Math.Clamp(ips, 30, 3600) : 120);
 
         if (string.IsNullOrWhiteSpace(cfg.Token))
             throw new InvalidOperationException("C2H6O_TOKEN 未设置：拒绝以无鉴权模式启动");

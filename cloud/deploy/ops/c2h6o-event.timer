@@ -1,0 +1,11 @@
+[Unit]
+Description=Run C2H6O event takeover check hourly
+
+[Timer]
+OnBootSec=90s
+OnCalendar=*:05:00
+Persistent=true
+Unit=c2h6o-event.service
+
+[Install]
+WantedBy=timers.target

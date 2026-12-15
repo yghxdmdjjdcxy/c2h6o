@@ -50,3 +50,16 @@ events/
 - 首页 `try_files /events/active.html /index.html`：文件在就用活动页，不在就用 `index.html`，不会 404。
 - 活动页里的相对链接要指回正式页（`/features` 等），否则用户进来出不去。
 - `events/` 不参与协作编辑器白名单，改活动页仍然走仓库提交。
+## 到日子自动接管首页
+
+`calendar.json` 是事件窗口表（含头含尾日期），`scripts/event-auto.py` 装在服务器上作为 `c2h6o-event-auto`，由 `c2h6o-event.timer` 每小时跑一次：当天落在某个窗口里，就把对应的 `events/<slug>.html` 复制成 `events/active.html` 并写 `.active.json` 记录来源；不落在窗口里就删掉 `active.html`。nginx 的 `location = /` 用 `try_files /events/active.html /index.html` 接管，所以文档、下载、开放平台、后台这些路径完全不受影响。
+
+手动操作：
+
+```bash
+sudo c2h6o-event-auto --status          # 看今天是哪个窗口、当前接管的是谁
+sudo c2h6o-event-auto --now 2026-12-31  # 按指定日期演练一次
+sudo c2h6o-event-auto                 # 立即按今天重算
+```
+
+活动页里不能有站内 `.html` 链接（脚本会拒绝），一律写成 `/docs`、`/download` 这样的无后缀路径。

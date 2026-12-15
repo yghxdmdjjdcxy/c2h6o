@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旧版归档 · C2H6O</title>
+<meta name="description" content="C2H6O 官网前端的全部历史版本：从单页深色官网到多页面、浅色主题、开放平台与管理后台，按代际完整存档，可逐版打开查看。">
+<meta name="robots" content="index,follow">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .arch-hero{padding:62px 0 30px;background:linear-gradient(180deg,#f7faff,#fff 88%);position:relative;overflow:hidden}
+  .arch-hero:before{content:"";position:absolute;inset:-40% -10% auto -10%;height:520px;pointer-events:none;
+    background:radial-gradient(46% 44% at 42% 0%,rgba(31,111,235,.10),transparent 72%)}
+  .arch-hero .wrap{position:relative}
+  .arch-hero h1{font-size:clamp(30px,3.9vw,46px);margin:12px 0 14px}
+  .arch-hero h1 em{font-style:normal;color:var(--accent)}
+  .arch-hero p{max-width:720px;color:var(--muted);font-size:15.5px}
+
+  .arch-stats{display:flex;gap:34px;flex-wrap:wrap;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+  .arch-stats b{display:block;font-size:20px;font-weight:700;letter-spacing:-.01em}
+  .arch-stats span{color:var(--dim);font-size:12px}
+
+  .genbar{display:flex;gap:4px;margin:26px 0 0;padding:5px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow-x:auto}
+  .genbar a{flex:1;min-width:56px;text-align:center;padding:8px 4px;border-radius:8px;font-size:11.5px;color:var(--dim);
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;transition:.16s;white-space:nowrap}
+  .genbar a:hover{background:var(--accent-soft);color:var(--accent)}
+  .genbar a.cur{background:#0f1729;color:#fff}
+
+  .ver-list{display:flex;flex-direction:column;gap:20px}
+  .ver{display:grid;grid-template-columns:1.08fr 1fr;gap:0;background:#fff;border:1px solid var(--line);border-radius:18px;
+    overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:.2s}
+  .ver:hover{border-color:var(--accent-line);box-shadow:0 16px 38px rgba(31,111,235,.10)}
+  .ver:nth-child(even) .shot{order:2}
+  .shot{position:relative;background:#eef2f8;border-right:1px solid var(--line);overflow:hidden;aspect-ratio:16/11}
+  .ver:nth-child(even) .shot{border-right:0;border-left:1px solid var(--line)}
+  .shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top center;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+  .ver:hover .shot img{transform:scale(1.035)}
+  .shot .cap{position:absolute;left:10px;top:10px;font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:.1em;
+    padding:5px 9px;border-radius:6px;background:rgba(15,23,41,.78);color:#dbe6f7;backdrop-filter:blur(6px)}
+  .shot .live{position:absolute;right:10px;top:10px;font-size:10px;letter-spacing:.06em;padding:5px 9px;border-radius:999px;
+    background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-line);font-weight:650}
+
+  .meta{padding:24px 26px;display:flex;flex-direction:column;justify-content:center}
+  .meta .row1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .vtag{font-family:ui-monospace,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:.08em;
+    padding:3px 8px;border-radius:6px;background:#0f1729;color:#fff}
+  .vtag.cur{background:var(--accent)}
+  .vdate{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--dim)}
+  .meta h3{font-size:19px;margin:10px 0 6px;letter-spacing:-.01em}
+  .meta .desc{color:var(--muted);font-size:13.5px;line-height:1.75}
+  .meta .files{font-size:11.5px;color:var(--dim);margin-top:10px;font-family:ui-monospace,Consolas,monospace}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 0}
+  .tags i{font-style:normal;font-size:11px;color:var(--muted);border:1px solid var(--line);background:var(--bg-soft);
+    padding:3px 8px;border-radius:999px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;padding-top:0;align-items:center}
+  .actions .btn{font-size:12.5px;padding:8px 14px}
+  .idle{font-size:11.5px;color:var(--dim);display:inline-flex;align-items:center;gap:6px;padding:8px 0}
+
+  .note{margin-top:28px;padding:16px 18px;border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;background:#f8fbff;color:var(--muted);font-size:12.5px;line-height:1.85}
+  .note b{color:var(--text);font-weight:600}
+
+  @media(max-width:700px){
+    .site-head .nav{gap:10px;height:auto;min-height:60px;padding-top:9px;padding-bottom:9px}
+    .nav-cta .btn.ghost{display:none}
+    .nav-cta .btn{white-space:nowrap;padding:9px 13px;font-size:12.5px}
+    .site-head .logo small{font-size:9px}
+  }
+  @media(max-width:860px){
+    .ver{grid-template-columns:1fr}
+    .ver .shot{order:0 !important;min-height:0;aspect-ratio:16/10;border-right:0 !important;border-left:0 !important;border-bottom:1px solid var(--line)}
+    .meta{padding:20px 18px}
+    .arch-stats{gap:24px}
+  }
+  @media(max-width:520px){
+    .arch-hero{padding:44px 0 22px}
+    .meta h3{font-size:17px}
+    .genbar a{min-width:48px;font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features.html">能力</a><a href="/console.html">界面</a>
+    <a href="/docs.html">文档</a><a href="/open.html">开放平台</a><a href="/changelog.html">更新</a>
+    <a class="on" href="/older/">旧版归档</a>
+  </nav>
+  <div class="nav-cta"><a class="btn ghost" href="/things.html">服务状态</a><a class="btn primary" href="/download.html">下载</a></div>
+</div></header>
+
+<div class="arch-hero"><div class="wrap">
+  <div class="eyebrow">ARCHIVE · FRONTEND HISTORY</div>
+  <h1>十代前端，<em>一页看完。</em></h1>
+  <p>从最早的单页深色官网，到多页面、浅色主题、开放平台与管理后台。这里的每一版都是当时的完整站点快照，样式与资源已各自打包，打开即是它当年的样子。</p>
+
+  <div class="arch-stats">
+    <div><b>11</b><span>收录版本</span></div>
+    <div><b>2026.11 – 2026.12</b><span>时间跨度</span></div>
+    <div><b>V1 → 现役</b><span>演进区间</span></div>
+    <div><b>只读快照</b><span>存档方式</span></div>
+  </div>
+
+  <div class="genbar">
+    <a href="#v1">V1</a><a href="#v2">V2</a><a href="#v3">V3</a><a href="#v4">V4</a><a href="#v5">V5</a>
+    <a href="#v6">V6</a><a href="#v7">V7</a><a href="#v8">V8</a><a href="#v9">V9</a><a href="#v10">V10</a>
+    <a href="#live" class="cur">现役</a>
+  </div>
+</div></div>
+
+<section class="pad tight"><div class="wrap">
+
+  <div class="ver-list">
+
+    <article class="ver" id="v1">
+      <div class="shot"><span class="cap">V1 · 2026-11-28</span>
+        <img src="/older/shots/v1.png" alt="V1 单页深色官网截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V1</span><span class="vdate">2026-11-28</span></div>
+        <h3>单页官网 · 初版</h3>
+        <p class="desc">只有一个 index.html 的深色落地页，「先问清楚，再放行」配上五路证据的六宫格。整个站点还没有设计系统，样式全写在页面里。</p>
+        <div class="files">单页 · 自包含快照</div>
+        <div class="tags"><i>单文件</i><i>深色</i><i>单页</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v1/index.html">打开快照</a><a class="btn ghost" href="/older/v1/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v2">
+      <div class="shot"><span class="cap">V2 · 2026-11-28</span>
+        <img src="/older/shots/v2.png" alt="V2 多页面深色官网截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V2</span><span class="vdate">2026-11-28</span></div>
+        <h3>多页面架构</h3>
+        <p class="desc">拆成概览、能力、界面、文档、下载、更新六个页面，设计系统第一次抽到 assets/site.css。仍是深绿主色的暗色主题。</p>
+        <div class="files">6 页 · 自包含快照</div>
+        <div class="tags"><i>多页面</i><i>设计系统</i><i>深色</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v2/index.html">打开快照</a><a class="btn ghost" href="/older/v2/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v3">
+      <div class="shot"><span class="cap">V3 · 2026-11-28</span>
+        <img src="/older/shots/v3.png" alt="V3 浅色主题官网截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V3</span><span class="vdate">2026-11-28</span></div>
+        <h3>浅色主题</h3>
+        <p class="desc">整站改为蓝为主色的浅色主题，与产品界面示意对齐。深色底换成白底网格主视觉，之后所有版本都沿用这套基调。</p>
+        <div class="files">6 页 · 自包含快照</div>
+        <div class="tags"><i>浅色</i><i>蓝色主色</i><i>大改版</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v3/index.html">打开快照</a><a class="btn ghost" href="/older/v3/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v4">
+      <div class="shot"><span class="cap">V4 · 2026-11-28</span>
+        <img src="/older/shots/v4.png" alt="V4 服务状态条截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V4</span><span class="vdate">2026-11-28</span></div>
+        <h3>云端服务状态条</h3>
+        <p class="desc">导航下方加了常驻状态条，实时探测 /healthz，云端不可用时整条变红下沉提示，客户端仍按本地规则拦截。</p>
+        <div class="files">6 页 · 自包含快照</div>
+        <div class="tags"><i>状态条</i><i>/healthz</i><i>实时探测</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v4/index.html">打开快照</a><a class="btn ghost" href="/older/v4/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v5">
+      <div class="shot"><span class="cap">V5 · 2026-11-29</span>
+        <img src="/older/shots/v5.png" alt="V5 云端静态分析版官网截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V5</span><span class="vdate">2026-11-29</span></div>
+        <h3>云端静态分析</h3>
+        <p class="desc">接入 PE、导入表、字符串与行为画像的静态分析，文案从「五路证据」扩展为「云端哈希与静态分析」，文档页同步了报告接口。</p>
+        <div class="files">6 页 · 自包含快照</div>
+        <div class="tags"><i>静态分析</i><i>报告接口</i><i>文档同步</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v5/index.html">打开快照</a><a class="btn ghost" href="/older/v5/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v6">
+      <div class="shot"><span class="cap">V6 · 2026-12-05</span>
+        <img src="/older/shots/v6.png" alt="V6 开放平台账号体系版截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V6</span><span class="vdate">2026-12-05</span></div>
+        <h3>开放平台 · 账号体系</h3>
+        <p class="desc">导航新增「开放平台」，首次出现 open.html：注册、邮箱验证、API Key 与用量统计。站点从纯展示变成有账号的产品入口。</p>
+        <div class="files">7 页 · 自包含快照</div>
+        <div class="tags"><i>账号体系</i><i>API Key</i><i>新增页面</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v6/index.html">打开快照</a><a class="btn ghost" href="/older/v6/open.html">看控制台</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v7">
+      <div class="shot"><span class="cap">V7 · 2026-12-05</span>
+        <img src="/older/shots/v7.png" alt="V7 控制台侧边栏版截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V7</span><span class="vdate">2026-12-05</span></div>
+        <h3>控制台侧边栏</h3>
+        <p class="desc">开放平台控制台从单页堆叠改成侧边栏多面板：概览、密钥、用量、日志、账号分区，后续的面板结构都在这一版定型。</p>
+        <div class="files">7 页 · 自包含快照</div>
+        <div class="tags"><i>侧边栏</i><i>多面板</i><i>用量统计</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v7/index.html">打开快照</a><a class="btn ghost" href="/older/v7/open.html">看控制台</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v8">
+      <div class="shot"><span class="cap">V8 · 2026-12-05</span>
+        <img src="/older/shots/v8.png" alt="V8 管理后台上线截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V8</span><span class="vdate">2026-12-05</span></div>
+        <h3>管理后台上线</h3>
+        <p class="desc">新增 admin.html 与限流拦截页：概览分主次并带图表，样本页支持风险排序、筛选、分页与抽屉详情，站点第一次有内部运营界面。</p>
+        <div class="files">8 页 · 自包含快照</div>
+        <div class="tags"><i>后台</i><i>图表</i><i>拦截页</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v8/index.html">打开快照</a><a class="btn ghost" href="/older/v8/admin.html">看后台</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v9">
+      <div class="shot"><span class="cap">V9 · 2026-12-06</span>
+        <img src="/older/shots/v9.png" alt="V9 控制台重做版截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V9</span><span class="vdate">2026-12-06</span></div>
+        <h3>控制台重做 · 拦截与封禁页</h3>
+        <p class="desc">开放平台控制台统一额度口径、订单生命周期与日志筛选；同时补上 banned.html / blocked.html 两套状态页，异常访问有了正式出口。</p>
+        <div class="files">10 页 · 自包含快照</div>
+        <div class="tags"><i>控制台重做</i><i>封禁页</i><i>限流页</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v9/index.html">打开快照</a><a class="btn ghost" href="/older/v9/open.html">看控制台</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="v10">
+      <div class="shot"><span class="cap">V10 · 2026-12-07</span>
+        <img src="/older/shots/v10.png" alt="V10 0.5.7 版官网截图" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag">V10</span><span class="vdate">2026-12-07</span></div>
+        <h3>0.5.7 存档</h3>
+        <p class="desc">后台加入安全扫描、下载切换到 0.5.7。这是旧版归档里的最后一版，之后官网进入现役结构，只做内容和细节迭代。</p>
+        <div class="files">10 页 · 自包含快照</div>
+        <div class="tags"><i>0.5.7</i><i>安全扫描</i><i>最后一版</i></div>
+        <div class="actions"><a class="btn primary" href="/older/v10/index.html">打开快照</a><a class="btn ghost" href="/older/v10/index.html" target="_blank" rel="noopener">新窗口</a></div>
+      </div>
+    </article>
+
+    <article class="ver" id="live">
+      <div class="shot"><span class="live">现役版本</span><span class="cap">LIVE · 2026-12</span>
+        <img src="/older/shots/live.png" alt="现役官网首页" loading="lazy"></div>
+      <div class="meta">
+        <div class="row1"><span class="vtag cur">LIVE</span><span class="vdate">持续更新中</span></div>
+        <h3>现役站点</h3>
+        <p class="desc">当前线上版本：反馈邮箱接入、协作修改与鸣谢、服务状态页、云端沙箱与开放平台。它不在归档里，永远是最新的一份。</p>
+        <div class="tags"><i>线上</i><i>持续迭代</i></div>
+        <div class="actions"><a class="btn primary" href="/">进入现役站点</a><a class="btn ghost" href="/changelog.html">看更新日志</a></div>
+      </div>
+    </article>
+
+  </div>
+
+  <div class="note">
+    <b>关于这些快照。</b>每一版都取自当时提交的完整前端文件，样式与脚本随版本各自打包，因此打开看到的就是当年的样子，不会跟着现役站点变化。
+    快照是静态只读的：页面里的登录、下载、状态探测等真实请求不会执行，按钮点到的是当年的界面，而不是当年的服务。
+    归档按视觉代际收录，同一代际内的纯内容修订（版本号、文案微调）并入该代最新快照，不单独列代。
+  </div>
+
+</div></section>
+
+<footer class="site-foot"><div class="wrap">
+  <div class="foot-grid">
+    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
+    <div><h4>产品</h4><a href="/features.html">能力</a><a href="/console.html">界面</a><a href="/changelog.html">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs.html">云查 API</a><a href="/workshop.html">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/things.html">服务状态</a><a href="/older/">旧版归档</a><a href="mailto:feedback-c2h6o@v.cd">来信</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">archive · 11 snapshots</span></div>
+</div></footer>
+
+<script>
+(function(){
+  var links = [].slice.call(document.querySelectorAll('.genbar a'));
+  var sections = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (!e.isIntersecting) return;
+        links.forEach(function(l){ l.classList.toggle('cur', l.getAttribute('href') === '#' + e.target.id); });
+      });
+    }, {rootMargin:'-45% 0px -45% 0px'});
+    sections.forEach(function(s){ if (s) io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

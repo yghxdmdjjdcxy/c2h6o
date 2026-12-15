@@ -14,10 +14,21 @@ builder.Services.AddSingleton<Storage>();
 builder.Services.AddSingleton<Queue>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<IMailer, SmtpMailer>();
+builder.Services.AddHostedService<MailInbox>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
 builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
+builder.Services.AddSingleton<WorkshopApi>();
+builder.Services.AddHostedService<WorkshopNotifier>();
+builder.Services.AddCors(o => o.AddPolicy("c2h6o-api", p => p
+    // API 用 Bearer Key，不靠 Cookie；允许浏览器直接调用，预检不再被 401 挡掉
+    .AllowAnyOrigin()
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .WithExposedHeaders("X-Request-Id", "Retry-After")));
+builder.Services.AddSingleton<StatusStore>();
+builder.Services.AddHostedService<StatusMonitor>();
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -26,6 +37,17 @@ builder.WebHost.ConfigureKestrel(o =>
 });
 
 var app = builder.Build();
+
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Request-Id"] = ctx.TraceIdentifier;
+    await next();
+});
+app.UseCors("c2h6o-api");
+
+app.Logger.LogInformation("MailInbox config: host={Host}, port={Port}, user={User}, configured={Configured}",
+    cfg.ImapHost, cfg.ImapPort, cfg.ImapUser,
+    !string.IsNullOrWhiteSpace(cfg.ImapHost) && !string.IsNullOrWhiteSpace(cfg.ImapUser) && !string.IsNullOrWhiteSpace(cfg.ImapPass));
 
 var storage = app.Services.GetRequiredService<Storage>();
 await storage.EnsureSchemaAsync();
@@ -39,6 +61,12 @@ await billing.EnsureSchemaAsync();
 var adminApi = app.Services.GetRequiredService<AdminApi>();
 await adminApi.EnsureSchemaAsync();
 
+var workshopApi = app.Services.GetRequiredService<WorkshopApi>();
+await workshopApi.EnsureSchemaAsync();
+
+var statusStore = app.Services.GetRequiredService<StatusStore>();
+await statusStore.EnsureSchemaAsync();
+
 // 样本按危险等级镜像进自建云盘（Cloudreve）；没配就自动跳过
 Cloudrive.StartMirror(storage.Ds, cfg.DataDir);
 
@@ -47,10 +75,19 @@ Cloudrive.StartMirror(storage.Ds, cfg.DataDir);
 app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path;
+    // 浏览器预检不带 Authorization；CORS 中间件已处理，这里再兜底放行
+    if (HttpMethods.IsOptions(ctx.Request.Method))
+    {
+        await next();
+        return;
+    }
     if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/account")
         || path.StartsWithSegments("/scan")
         || path.StartsWithSegments("/admin")
         || path.StartsWithSegments("/feedback")
+        || path.StartsWithSegments("/workshop")
+        || path.StartsWithSegments("/status")
+        || path.StartsWithSegments("/thanks")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
         await next();
@@ -93,6 +130,7 @@ app.Use(async (ctx, next) =>
         ctx.Items["role"] = "user";
         ctx.Items["account"] = key.AccountId;
         ctx.Items["key"] = key.Id;
+        ctx.Items["keyData"] = key;
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -105,7 +143,7 @@ app.Use(async (ctx, next) =>
             var status = ctx.Response.StatusCode;
             var endpoint = path.Value ?? "";
             // 扣减：只有真正跑完的诊断类 2xx 记 1 次，401/429 等不扣
-            var cost = status is >= 200 and < 300 ? 1 : 0;
+            var cost = status is >= 200 and < 300 && endpoint != "/v1/whoami" ? 1 : 0;
             _ = accounts.LogUsageAsync(key.AccountId, key.Id, endpoint, status,
                 (int)Math.Min(sw.ElapsedMilliseconds, int.MaxValue), cost, ctx.TraceIdentifier);
             _ = accounts.TouchKeyAsync(key.Id);
@@ -127,6 +165,8 @@ app.MapCaptchaApi();
 app.MapSampleApi();
 app.MapBillingApi();
 AdminApi.MapAdminApi(app);
+WorkshopApi.MapWorkshopApi(app);
+StatusApi.MapStatusApi(app);
 
 app.MapGet("/healthz", async (Storage db, Queue q) =>
 {
@@ -136,31 +176,35 @@ app.MapGet("/healthz", async (Storage db, Queue q) =>
 });
 
 // 哈希查：客户端拿来问"这个文件你见过吗"
-app.MapPost("/v1/lookup", async (LookupRequest req, Storage db) =>
+app.MapPost("/v1/lookup", async (LookupRequest req, Storage db, CloudConfig c) =>
+    await DoLookupAsync(req.Sha256, db, c));
+
+// 浏览器/脚本都能直接 GET：/v1/lookup/<sha>
+app.MapGet("/v1/lookup/{sha}", async (string sha, Storage db, CloudConfig c) =>
+    await DoLookupAsync(sha, db, c));
+
+// 验证 Key、看本 Key 的额度和剩余；不计费
+app.MapGet("/v1/whoami", async (HttpContext ctx, Accounts acc) =>
 {
-    var sha = (req.Sha256 ?? "").Trim().ToLowerInvariant();
-    if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
-        return Results.BadRequest(new { error = "sha256 must be 64 hex chars" });
+    var role = ctx.Items["role"] as string;
+    if (role == "internal")
+        return Results.Ok(new { ok = true, role = "internal", key = (object?)null, used = 0L, remaining = (long?)null });
 
-    var row = await db.LookupAsync(sha);
-    if (row is null)
-        return Results.Ok(new { known = false, sha256 = sha });
-
-    await db.TouchAsync(sha);
-    return Results.Ok(new
+    if (ctx.Items["keyData"] is Accounts.KeyAuth key)
     {
-        known = true,
-        sha256 = row.Sha256,
-        status = row.Status,
-        verdict = row.Verdict ?? "pending",
-        tier = row.Tier,
-        score = row.Score,
-        source = row.Source,
-        firstSeen = row.FirstSeen,
-        lastSeen = row.LastSeen,
-        analysis = BuildSummary(row.Report),
-        reportUrl = row.Report is null ? null : $"/v1/analysis/{sha}",
-    });
+        var used = await acc.MonthUsageAsync(key.AccountId);
+        return Results.Ok(new
+        {
+            ok = true,
+            role = "user",
+            key = new { id = key.Id, prefix = key.Prefix, quota = key.Quota, credits = key.Credits },
+            used,
+            remaining = Math.Max(0, key.Quota + key.Credits - used),
+        });
+    }
+
+    return Results.Json(new { error = "unauthorized", hint = "请带 Authorization: Bearer <API Key>" },
+        statusCode: StatusCodes.Status401Unauthorized);
 });
 
 // 云端静态分析报告：客户端/控制台按 sha256 拉完整报告
@@ -192,7 +236,7 @@ app.MapGet("/v1/samples/{sha}", async (string sha, Storage db) =>
         sha256 = row.Sha256,
         status = row.Status,
         verdict = row.Verdict,
-        tier = row.Tier,
+        tier = NormalizeTier(row.Tier, row.Verdict),
         score = row.Score,
         firstSeen = row.FirstSeen,
         lastSeen = row.LastSeen,
@@ -243,6 +287,61 @@ app.MapPost("/v1/samples", async (HttpRequest request, Storage db, Queue q, Clou
     return Results.Accepted($"/v1/samples/{hex}", new { sha256 = hex, size = total, queued = inserted });
 });
 
+// 酒精之剑急救日志上传：只接收 ZIP，落盘到 /data/rescue；不执行包内任何内容
+app.MapPost("/v1/rescue/report", async (HttpRequest request, CloudConfig c) =>
+{
+    const long maxBytes = 64L * 1024 * 1024;
+    var dir = Path.Combine(c.DataDir, "rescue");
+    Directory.CreateDirectory(dir);
+    var id = Guid.NewGuid().ToString("N");
+    var tmp = Path.Combine(dir, $".upload-{id}.part");
+    long total = 0;
+    try
+    {
+        await using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            var buf = new byte[81920];
+            int read;
+            while ((read = await request.Body.ReadAsync(buf)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    await fs.DisposeAsync();
+                    try { File.Delete(tmp); } catch { }
+                    return Results.BadRequest(new { error = "rescue report exceeds 64 MB" });
+                }
+                await fs.WriteAsync(buf.AsMemory(0, read));
+            }
+        }
+        if (total == 0)
+        {
+            try { File.Delete(tmp); } catch { }
+            return Results.BadRequest(new { error = "empty rescue report" });
+        }
+
+        var final = Path.Combine(dir, id + ".zip");
+        File.Move(tmp, final);
+        var meta = new
+        {
+            id,
+            size = total,
+            receivedAt = DateTime.UtcNow,
+            version = request.Headers["X-C2H6O-Rescue-Version"].ToString(),
+            host = request.Headers["X-C2H6O-Host"].ToString(),
+            remote = request.HttpContext.Connection.RemoteIpAddress?.ToString()
+        };
+        await File.WriteAllTextAsync(Path.Combine(dir, id + ".json"),
+            System.Text.Json.JsonSerializer.Serialize(meta));
+        return Results.Accepted($"/v1/rescue/report/{id}", new { ok = true, id, size = total });
+    }
+    catch (Exception ex)
+    {
+        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        return Results.Problem("rescue upload failed: " + ex.Message, statusCode: 500);
+    }
+});
+
 // 云病毒库清单：客户端拉 manifest，用内置公钥验签后再决定要不要更新
 app.MapGet("/v1/rules/manifest", async (CloudConfig c) =>
 {
@@ -281,6 +380,55 @@ app.MapGet("/v1/rules/{name}", async (string name, CloudConfig c, HttpContext ct
     ctx.Response.Headers.ETag = etag;
     return Results.File(bytes, "application/octet-stream", enableRangeProcessing: true);
 });
+
+static string NormalizeTier(string? tier, string? verdict)
+{
+    // 早期数据把 tier 写成了 malicious；对外统一成客户端实际消费的四个动作档
+    return tier switch
+    {
+        "block" or "malicious" => "block",
+        "sandbox" or "suspicious" => "sandbox",
+        "observe" => "observe",
+        "clean" => "clean",
+        _ => verdict switch
+        {
+            "malicious" => "block",
+            "suspicious" => "sandbox",
+            _ => "clean",
+        },
+    };
+}
+
+static async Task<IResult> DoLookupAsync(string? rawSha, Storage db, CloudConfig c)
+{
+    var sha = (rawSha ?? "").Trim().ToLowerInvariant();
+    if (!IsSha256(sha))
+        return Results.BadRequest(new
+        {
+            error = "sha256 must be 64 hex chars",
+            hint = "传 64 位十六进制 SHA-256；大小写和首尾空格会先归一化",
+        });
+
+    var row = await db.LookupAsync(sha);
+    if (row is null)
+        return Results.Ok(new { known = false, sha256 = sha });
+
+    await db.TouchAsync(sha);
+    return Results.Ok(new
+    {
+        known = true,
+        sha256 = row.Sha256,
+        status = row.Status,
+        verdict = row.Verdict ?? "pending",
+        tier = NormalizeTier(row.Tier, row.Verdict),
+        score = row.Score,
+        source = row.Source,
+        firstSeen = row.FirstSeen,
+        lastSeen = row.LastSeen,
+        analysis = BuildSummary(row.Report),
+        reportUrl = row.Report is null ? null : $"{c.PublicUrl.TrimEnd('/')}/v1/analysis/{sha}",
+    });
+}
 
 app.Run();
 

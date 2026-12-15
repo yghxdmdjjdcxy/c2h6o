@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C2H6O · 执行门禁 + 反病毒</title>
+<meta name="description" content="C2H6O：内核级执行门禁与静态检测，可疑样本先沙箱复核再决定，云端哈希库与签名规则包双通道更新。">
+<style>
+:root{--bg:#0f1117;--panel:#161a24;--line:#232838;--text:#e7ecf5;--muted:#8b95ab;--accent:#00d4aa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none}.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{border-bottom:1px solid var(--line)}.nav{display:flex;align-items:center;justify-content:space-between;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700}.dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.nav nav a{color:var(--muted);margin-left:20px;font-size:14px}.nav nav a:hover{color:var(--text)}
+.hero{padding:76px 0 52px}.kicker{color:var(--accent);font-size:12px;letter-spacing:.18em;text-transform:uppercase}
+h1{font-size:42px;line-height:1.2;margin:14px 0 16px}h1 span{color:var(--accent)}
+.lead{max-width:640px;color:var(--muted)}.cta{display:flex;gap:12px;margin-top:28px;flex-wrap:wrap}
+.btn{padding:10px 20px;border-radius:10px;font-weight:600;font-size:14px;border:1px solid transparent}
+.btn-primary{background:var(--accent);color:#04130f}.btn-ghost{border-color:var(--line);color:var(--text)}
+section{padding:48px 0;border-top:1px solid var(--line)}h2{font-size:24px;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 26px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h3{margin:0 0 8px;font-size:16px}.card p{margin:0;color:var(--muted);font-size:14px}
+.tag{font-size:11px;color:var(--accent);border:1px solid rgba(0,212,170,.35);padding:2px 8px;border-radius:999px;background:rgba(0,212,170,.08)}
+.kv{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.kv small{display:block;color:var(--muted);font-size:12px}.kv strong{font-size:17px}
+code{font:13px/1.6 ui-monospace,Consolas,monospace;color:#b8c4da}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}
+@media(max-width:720px){h1{font-size:30px}.hero{padding:52px 0 36px}}
+</style>
+</head>
+<body>
+<header><div class="wrap nav">
+  <div class="brand"><span class="dot"></span> C2H6O</div>
+  <nav><a href="#how">工作原理</a><a href="#features">能力</a><a href="#status">服务状态</a><a href="#api">开发者</a></nav>
+</div></header>
+
+<div class="wrap hero">
+  <div class="kicker">Kernel-gated · Cloud-assisted</div>
+  <h1>先问清楚，<span>再放行</span>。</h1>
+  <p class="lead">C2H6O 是 Windows 上的执行门禁：进程启动前拦一道，规则、模型、PE 结构、发布者签名和云端哈希库一起投票，只有高置信结果才会阻断，其余交给沙箱复核或只记录。</p>
+  <div class="cta"><a class="btn btn-primary" href="#api">接入云查 API</a><a class="btn btn-ghost" href="#features">看检测能力</a></div>
+</div>
+
+<section id="how"><div class="wrap">
+  <h2>一次拦截，五路证据</h2>
+  <p class="sub">不靠单一引擎下结论，避免"规则一响就杀"和"模型一高就放"的两头翻车。</p>
+  <div class="grid">
+    <div class="card"><h3>① 内核门禁</h3><p>minifilter 在进程创建前拿到路径与哈希，命中策略先暂停，再决定阻断、放行还是送沙箱。</p></div>
+    <div class="card"><h3>② 本地规则</h3><p>YARA 风格规则覆盖 EICAR、编码 PowerShell、勒索文本等模式，带版本号与签名包。</p></div>
+    <div class="card"><h3>③ 模型与结构</h3><p>PE 特征 + 轻量模型给出风险分，熵、节表、导入表和叠加数据都参与打分。</p></div>
+    <div class="card"><h3>④ 云端哈希库</h3><p>已知样本直接给结论；没见过就老实说"未收录"，不编造。</p></div>
+    <div class="card"><h3>⑤ 沙箱复核</h3><p>高规则分但证据互相矛盾时，先在 Sandboxie 里跑一遍行为，再回到判定。</p></div>
+    <div class="card"><h3>⑥ 信任兜底</h3><p>已知良好缓存和可信发布者签名会把误报压下去，Windows 更新不会被拦。</p></div>
+  </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>能力边界说清楚</h2>
+  <p class="sub">写在明面上的取舍，比宣传语有用。</p>
+  <div class="grid">
+    <div class="card"><h3>静态为主 <span class="tag">云端</span></h3><p>云侧只做静态分析：哈希库 + YARA + 签名清单。动态行为不在云端跑，避免把样本执行面放到公网。</p></div>
+    <div class="card"><h3>签名规则包</h3><p>规则清单用 ECDSA P-256 签名，客户端本地验签通过才更新；验签失败一律拒绝。</p></div>
+    <div class="card"><h3>断网不变脸</h3><p>云查超时、证书不对、返回 5xx，一律当作"云端没意见"，本地判定逻辑完全不变。</p></div>
+    <div class="card"><h3>可审计</h3><p>每次拦截都有理由列表：规则名、模型分、结构分、云端结论、沙箱输出，能逐条对账。</p></div>
+  </div>
+</div></section>
+
+<section id="status"><div class="wrap">
+  <h2>服务状态</h2>
+  <p class="sub">这一页是静态页，下面数字是部署时的实测值，不实时刷新。</p>
+  <div class="grid">
+    <div class="kv"><small>云查接口</small><strong>在线 · <code>/v1/lookup</code></strong></div>
+    <div class="kv"><small>规则包</small><strong>2026.11.28 · 已签名</strong></div>
+    <div class="kv"><small>入口</small><strong>域名 + IP 双通道</strong></div>
+    <div class="kv"><small>样例判定</small><strong>EICAR → malicious / block / 90</strong></div>
+  </div>
+</div></section>
+
+<section id="api"><div class="wrap">
+  <h2>开发者</h2>
+  <p class="sub">除 <code>/healthz</code> 外都要 <code>Authorization: Bearer &lt;token&gt;</code>。</p>
+  <div class="grid">
+    <div class="card"><h3>POST /v1/lookup</h3><p><code>{"sha256":"..."}</code> → 判定、档位、分数；未知返回 <code>known:false</code>。</p></div>
+    <div class="card"><h3>POST /v1/samples</h3><p>原始 body 上传样本，落盘入队，返回 sha256。</p></div>
+    <div class="card"><h3>GET /v1/rules/manifest</h3><p>清单 + base64(DER) 签名，客户端验签后再更新。</p></div>
+    <div class="card"><h3>GET /healthz</h3><p>数据库与队列连通性，免鉴权，给探活用。</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  C2H6O · 执行门禁 + 反病毒 &nbsp;|&nbsp; 本站与云查服务同域，API 在 <code>/v1/</code> 下 &nbsp;|&nbsp; 规则包更新走签名链
+</div></footer>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V1 · 2026-11-28</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body>
+</html>

@@ -14,6 +14,7 @@ public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 public sealed record AllowReq(string? Sha256, string? Note);
 public sealed record FeedbackReq(string? Kind, string? Email, string? Subject, string? Body, string? Note);
+public sealed record AdminPasswordReq(string? OldPassword, string? NewPassword);
 
 /// <summary>
 /// 管理后台。跟开放平台的账号体系完全是两套东西：独立表、独立 Cookie，
@@ -150,7 +151,7 @@ public sealed class AdminApi
                 id         bigserial   primary key,
                 ip         text,
                 email      text,
-                kind       text        not null default 'appeal',   -- appeal | bug | other
+                kind       text        not null default 'appeal',   -- appeal | bug | other | mail
                 subject    text,
                 body       text        not null,
                 handled    boolean     not null default false,
@@ -159,6 +160,8 @@ public sealed class AdminApi
                 note       text,
                 created_at timestamptz not null default now()
             );
+            alter table feedback add column if not exists message_id text;
+            create unique index if not exists feedback_message_id_idx on feedback (message_id);
             create index if not exists feedback_at_idx on feedback (created_at desc);
             create index if not exists feedback_open_idx on feedback (handled) where handled = false;
             """;
@@ -428,6 +431,76 @@ public sealed class AdminApi
             return me is null
                 ? Results.Json(new { error = "未登录" }, statusCode: 401)
                 : Results.Json(new { ok = true, email = me.Email, username = me.Username, role = me.Role });
+        });
+
+        // 管理员改自己的密码：要先验旧密码，改完把其它设备上的会话踢掉
+        app.MapPost("/admin/api/password", async (AdminPasswordReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var oldPw = req.OldPassword ?? "";
+            var newPw = req.NewPassword ?? "";
+            if (newPw.Length < 10) return Results.Json(new { error = "新密码至少 10 位" }, statusCode: 400);
+            if (newPw == oldPw) return Results.Json(new { error = "新旧密码不能一样" }, statusCode: 400);
+
+            string? stored;
+            await using (var chk = self._ds.CreateCommand("select pass_hash from admins where id = $1"))
+            {
+                chk.Parameters.AddWithValue(me.Id);
+                stored = (string?)await chk.ExecuteScalarAsync();
+            }
+            if (stored is null || !VerifyPassword(oldPw, stored))
+                return Results.Json(new { error = "旧密码不对" }, statusCode: 401);
+
+            await using (var upd = self._ds.CreateCommand("update admins set pass_hash = $1 where id = $2"))
+            {
+                upd.Parameters.AddWithValue(HashPassword(newPw));
+                upd.Parameters.AddWithValue(me.Id);
+                await upd.ExecuteNonQueryAsync();
+            }
+
+            var sid = ctx.Request.Cookies[CookieName] ?? "";
+            await using (var kick = self._ds.CreateCommand(
+                "delete from admin_sessions where admin_id = $1 and sid <> $2"))
+            {
+                kick.Parameters.AddWithValue(me.Id);
+                kick.Parameters.AddWithValue(Sha256Hex(sid));
+                await kick.ExecuteNonQueryAsync();
+            }
+
+            await self.AuditAsync(me.Id, "password_change", null, ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true });
+        });
+
+        // 超级管理员重置某个开放平台账号的密码（不验旧密码，改完踢掉该账号所有会话）
+        app.MapPost("/admin/api/accounts/{id:guid}/password", async (Guid id, AdminPasswordReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super") return Results.Json(new { error = "只有超级管理员能重置" }, statusCode: 403);
+
+            var pw = req.NewPassword ?? "";
+            if (pw.Length < 10) return Results.Json(new { error = "新密码至少 10 位" }, statusCode: 400);
+
+            string? email;
+            await using (var upd = self._ds.CreateCommand(
+                "update accounts set pass_hash = $1 where id = $2 returning email"))
+            {
+                upd.Parameters.AddWithValue(HashPassword(pw));
+                upd.Parameters.AddWithValue(id);
+                email = (string?)await upd.ExecuteScalarAsync();
+            }
+            if (email is null) return Results.Json(new { error = "没有这个账号" }, statusCode: 404);
+
+            await using (var kick = self._ds.CreateCommand("delete from sessions where account_id = $1"))
+            {
+                kick.Parameters.AddWithValue(id);
+                await kick.ExecuteNonQueryAsync();
+            }
+
+            await self.AuditAsync(me.Id, "account_password_reset", email, ctx.Connection.RemoteIpAddress?.ToString());
+            return Results.Json(new { ok = true, email });
         });
 
         // ---- 网站安全扫描（管理后台）
@@ -1541,6 +1614,82 @@ public sealed class AdminApi
                     createdAt = rd.GetDateTime(5).ToString("MM-dd HH:mm"),
                 });
             return Results.Json(new { ok = true, items = rows });
+        });
+
+        // ---- VPS 重启台：只给超级管理员（ROOT）用
+        // 应用本身不碰 root：只往 /var/lib/c2h6o/restart 写一份请求，
+        // 服务器的 systemd path 单元接手，之后由 root 脚本停服、落盘、重启、拉起。
+        app.MapGet("/admin/api/restart/state", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super") return Results.Json(new { error = "只有超级管理员能看重启台" }, statusCode: 403);
+
+            var services = await RestartOps.ServiceStatesAsync();
+            System.Text.Json.Nodes.JsonNode stateNode;
+            try
+            {
+                stateNode = System.Text.Json.Nodes.JsonNode.Parse(RestartOps.ReadStateRaw())
+                            ?? new System.Text.Json.Nodes.JsonObject();
+            }
+            catch
+            {
+                stateNode = new System.Text.Json.Nodes.JsonObject();
+            }
+
+            var payload = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                ok = true,
+                server = Environment.MachineName,
+                busy = RestartOps.Busy(out _),
+                stateMtime = RestartOps.StateMtimeUnix(),
+                services,
+                state = stateNode,
+            });
+            return Results.Text(payload, "application/json; charset=utf-8");
+        });
+
+        app.MapGet("/admin/api/restart/console", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Text("未登录", "text/plain; charset=utf-8", statusCode: 401);
+            if (me.Role != "super") return Results.Text("只有超级管理员能打开重启台", "text/plain; charset=utf-8", statusCode: 403);
+
+            var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+            var html = RestartOps.ConsoleHtml(
+                origin,
+                Environment.MachineName,
+                me.Username,
+                DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"));
+            // 允许同源打开；不允许被别的站 iframe
+            ctx.Response.Headers["Cache-Control"] = "no-store";
+            return Results.Text(html, "text/html; charset=utf-8");
+        });
+
+        app.MapPost("/admin/api/restart/request", async (RestartRequestReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super") return Results.Json(new { error = "只有超级管理员能重启服务器" }, statusCode: 403);
+
+            var reason = (req.Reason ?? "").Trim();
+            var mode = (req.Mode ?? "restart").Trim();
+            if (reason.Length < 8) return Results.Json(new { error = "重启原因至少 8 个字，方便以后查" }, statusCode: 400);
+            if (reason.Length > 500) return Results.Json(new { error = "原因太长了，500 字以内" }, statusCode: 400);
+            if (mode is not ("restart" or "dry-run")) return Results.Json(new { error = "mode 只能是 restart 或 dry-run" }, statusCode: 400);
+
+            if (RestartOps.Busy(out var busyPhase))
+                return Results.Json(new { error = $"上一次重启还没结束（{busyPhase}），等它跑完" }, statusCode: 409);
+
+            if (!RestartOps.EnsureDir())
+                return Results.Json(new { error = $"写不了 {RestartOps.Dir}，检查目录权限（应属于 c2h6o）" }, statusCode: 500);
+
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "未知";
+            var id = RestartOps.WriteRequest(reason, mode, me.Username, ip);
+            await self.AuditAsync(me.Id, mode == "dry-run" ? "restart-dry-run" : "restart",
+                                  $"{id} · {reason}", ip);
+
+            return Results.Json(new { ok = true, id, mode });
         });
     }
 }

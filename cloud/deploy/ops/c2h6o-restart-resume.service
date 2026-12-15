@@ -1,0 +1,16 @@
+# 开机后把重启时停掉的服务拉回来。phase 不是 rebooting 时什么都不做。
+[Unit]
+Description=C2H6O resume services after a managed reboot
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/c2h6o-restart-resume
+TimeoutStartSec=240
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

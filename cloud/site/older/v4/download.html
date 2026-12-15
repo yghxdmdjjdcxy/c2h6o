@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下载 · C2H6O</title>
+<meta name="description" content="C2H6O 安装包下载、校验与安装步骤。">
+<link rel="stylesheet" href="assets/site.css">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="features.html">能力</a><a href="console.html">界面</a><a href="docs.html">文档</a><a href="changelog.html">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="docs.html">接入云查</a><a class="btn primary" href="download.html">下载</a></div>
+</div></header>
+
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
+<div class="wrap" style="padding-top:64px">
+  <div class="eyebrow">DOWNLOAD</div>
+  <h1 style="font-size:clamp(30px,3.6vw,44px);margin-top:12px">下载与安装</h1>
+  <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">一个安装包，包含驱动、策略服务与控制台。卸载时会一并移除驱动，不会留在系统里。</p>
+</div>
+
+<section class="pad"><div class="wrap">
+  <div class="cta-band">
+    <div>
+      <h2 style="font-size:24px">C2H6O 0.2.2</h2>
+      <p>Windows 10 20H1+ / Windows 11 · 64 位 · 安装包 71 MB · Inno Setup</p>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn primary" href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/releases">前往 Releases 下载</a>
+      <a class="btn ghost" href="#verify">先看校验</a>
+    </div>
+  </div>
+
+  <div id="verify" style="margin-top:34px" class="grid g2">
+    <div class="card">
+      <h3>校验安装包</h3>
+      <p>下载后先核对 SHA-256，再运行。哈希与发布记录不一致就说明文件被改过。</p>
+      <pre style="margin-top:14px">24ae85c62ca4776226a092cef6695282b5fab48beeae7445fd907685280ee2a3</pre>
+      <p class="mono" style="color:var(--dim);font-size:12px;margin-top:10px">文件：C2H6O-Setup-0.2.2-final.exe · 74,4xx,xxx 字节</p>
+    </div>
+    <div class="card">
+      <h3>在 PowerShell 里核对</h3>
+      <pre style="margin-top:14px">Get-FileHash .\C2H6O-Setup-0.2.2-final.exe -Algorithm SHA256
+
+<span class="c"># 或</span>
+certutil -hashfile C2H6O-Setup-0.2.2-final.exe SHA256</pre>
+      <p style="color:var(--dim);font-size:12.5px;margin-top:10px">签名尚未接入公有 CA，安装时 Windows 可能提示"未知发布者"。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="pad hair"><div class="wrap">
+  <div class="eyebrow">INSTALL</div>
+  <h2 style="margin-top:10px">安装步骤</h2>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card"><h3>① 退出旧版本</h3><p>如果装过旧版，先在控制台里退出，再从"应用和功能"卸载，避免驱动被占用。</p></div>
+    <div class="card"><h3>② 以管理员运行</h3><p>安装器需要加载 minifilter 驱动，必须以管理员身份启动；安装完成后建议重启一次。</p></div>
+    <div class="card"><h3>③ 确认驱动在线</h3><p>打开控制台，状态卡应显示"设备已受保护"。若显示"驱动离线"，看事件里的加载错误码。</p></div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h3>首次配置（可选）</h3>
+    <p>默认是 audit 模式，只记录不拦截。想真正阻断，把 <code class="inline">C:\C2H6O\config.json</code> 里的 <code class="inline">Mode</code> 改成 <code class="inline">block</code> 并重启服务；想接云查，填 <code class="inline">CloudLookupEnabled</code> 与 <code class="inline">CloudToken</code>。</p>
+  </div>
+</div></section>
+
+<section class="pad"><div class="wrap">
+  <div class="eyebrow">UNINSTALL</div>
+  <h2 style="margin-top:10px">卸载与残留</h2>
+  <p style="color:var(--muted);max-width:720px;margin-top:12px">卸载器会停止服务、卸载驱动、删除程序目录；隔离区文件与日志默认保留在 <code class="inline">C:\C2H6O\data</code>，需要手动清理。驱动卸载后建议重启，确保过滤框架里没有悬挂实例。</p>
+</div></section>
+
+<footer><div class="wrap"><div class="foot-note" style="border-top:0"><span>© 2026 C2H6O Project</span><a href="docs.html">云查 API →</a></div></div></footer>
+<script src="assets/status.js" defer></script>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V4 · 2026-11-28</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body></html>

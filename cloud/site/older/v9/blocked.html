@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>请求已被拦截 · C2H6O 安全</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:#070d18;color:#dfe8f6;
+    font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    display:grid;place-items:center;padding:28px 18px;
+    background-image:radial-gradient(900px 420px at 50% -12%,rgba(220,38,38,.16),transparent 70%),
+      radial-gradient(700px 380px at 50% 112%,rgba(37,99,235,.12),transparent 70%)}
+  .card{width:100%;max-width:520px;background:#0d1626;border:1px solid #1e2b42;border-radius:18px;
+    padding:38px 34px 28px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  .mark{width:58px;height:58px;margin:0 auto 18px}
+  .code{font-size:10.5px;letter-spacing:.16em;color:#7f8fa8;text-transform:uppercase;margin-bottom:9px}
+  h1{margin:0 0 10px;font-size:20px;font-weight:650;letter-spacing:.01em;color:#fff}
+  .sub{margin:0 0 22px;color:#93a5bd;font-size:13px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;
+    padding:12px 16px;border-radius:11px;border:1px solid #2b6fd6;
+    background:linear-gradient(180deg,#2f7ae5,#2563eb);color:#fff;font-size:13.5px;font-weight:600;
+    text-decoration:none;cursor:pointer;transition:.16s;box-shadow:0 8px 22px rgba(37,99,235,.28)}
+  .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn[disabled]{opacity:.55;cursor:default;transform:none;filter:none}
+  .note{margin:16px 0 0;padding:9px 12px;border-radius:9px;background:rgba(220,38,38,.09);
+    border:1px solid rgba(220,38,38,.26);color:#f0a3a3;font-size:12px}
+  .timer{margin-top:14px;font-size:12px;color:#8fa3bf}
+  .timer b{color:#dfe8f6;font-variant-numeric:tabular-nums;font-size:13px}
+  .bar{margin-top:10px;height:3px;border-radius:2px;background:#16233a;overflow:hidden}
+  .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#dc2626,#f59e0b);
+    transform-origin:left;transition:transform 1s linear}
+  .meta{margin-top:22px;padding-top:14px;border-top:1px solid #17233a;display:flex;flex-wrap:wrap;
+    gap:6px 16px;justify-content:center;font-size:10.5px;color:#5d6d85;
+    font-family:ui-monospace,Consolas,monospace}
+  .foot{margin-top:14px;font-size:10.5px;color:#4a5872}
+  .foot a{color:#6b7d99;text-decoration:none}
+  .foot a:hover{color:#9fb0c9}
+</style>
+</head>
+<body>
+  <div class="card">
+    <svg class="mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f87171"/><stop offset="1" stop-color="#b91c1c"/>
+        </linearGradient>
+      </defs>
+      <path d="M32 4 8 13v19c0 14 10.2 24.4 24 28 13.8-3.6 24-14 24-28V13L32 4Z"
+            fill="url(#sg)" opacity=".14" stroke="url(#sg)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M32 20v14" stroke="#fca5a5" stroke-width="3.4" stroke-linecap="round"/>
+      <circle cx="32" cy="43" r="2.4" fill="#fca5a5"/>
+    </svg>
+
+    <div class="code">HTTP 429 · Rate Limited</div>
+    <h1>您的请求已被 TCP 安全拦截</h1>
+    <p class="sub">请稍后再试，或完成人机验证后继续访问。</p>
+
+    <a class="btn" id="go" href="#verify">前往 C2H6O 安全人机验证通道</a>
+
+    <div class="note">您的 IP 已在 1 分钟内进行限制，请稍等</div>
+
+    <div class="timer">约 <b id="t">60</b> 秒后自动重试</div>
+    <div class="bar"><i id="bar"></i></div>
+
+    <div class="meta">
+      <span id="ts">—</span>
+      <span>规则 / 按来源 IP 限速</span>
+    </div>
+    <div class="foot">
+      由 <a href="/">C2H6O 安全网关</a> 拦截 · 如需申诉请附上时间与来源 IP
+    </div>
+  </div>
+
+<script src="assets/captcha.js?v=10"></script>
+<script>
+(function () {
+  var WAIT = 60, left = WAIT, timer = null, verified = false;
+  var tEl = document.getElementById('t');
+  var bar = document.getElementById('bar');
+  var go  = document.getElementById('go');
+
+  document.getElementById('ts').textContent = new Date().toLocaleString('zh-CN', { hour12: false });
+
+  function paint() {
+    tEl.textContent = left;
+    bar.style.transform = 'scaleX(' + (left / WAIT) + ')';
+  }
+  function tick() {
+    left--;
+    if (left < 0) left = 0;
+    paint();
+    if (left === 0) {
+      clearInterval(timer);
+      tEl.textContent = '即将重试';
+      location.reload();
+    }
+  }
+  paint();
+  timer = setInterval(tick, 1000);
+
+  go.addEventListener('click', function (e) {
+    e.preventDefault();
+    if (go.disabled) return;
+    if (!(window.C2H6O && window.C2H6O.captcha)) { location.href = '/'; return; }
+    go.disabled = true;
+    go.textContent = '验证通道加载中…';
+    try {
+      Promise.resolve(window.C2H6O.captcha({
+        title: '安全验证',
+        hint: '验证通过后会自动重试刚才的请求，不用手动刷新。'
+      })).then(function () {
+        verified = true;
+        go.textContent = '已验证 · 即将重试';
+        clearInterval(timer);
+        left = 3; paint();
+        timer = setInterval(function () {
+          left--; paint();
+          if (left <= 0) { clearInterval(timer); tEl.textContent = '正在重试'; location.reload(); }
+        }, 1000);
+      }).catch(function () {
+        go.disabled = false;
+        go.textContent = '前往 C2H6O 安全人机验证通道';
+      });
+    } catch (err) {
+      go.disabled = false;
+      go.textContent = '前往 C2H6O 安全人机验证通道';
+    }
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { clearInterval(timer); } else if (left > 0 && !verified) {
+      timer = setInterval(tick, 1000);
+    }
+  });
+})();
+</script>
+<div style="position:fixed;right:14px;bottom:14px;z-index:2147483647;font:500 11.5px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;"><a href="/older/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:rgba(15,23,41,.88);color:#e8eefb;border-radius:999px;text-decoration:none;box-shadow:0 8px 22px rgba(15,23,41,.28);backdrop-filter:blur(8px);"><span style="opacity:.55;font-size:10px;letter-spacing:.08em;">ARCHIVE</span><span>V9 · 2026-12-06</span><span style="opacity:.6">· 全部版本 ›</span></a></div></body>
+</html>

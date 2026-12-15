@@ -1,0 +1,14 @@
+# 事件日历 → 首页接管
+# 每小时跑一次：今天落在 calendar.json 的某个窗口里，就把 events/<name>.html 顶成首页；
+# 不在任何窗口里就撤下，回到默认 index.html。只动首页这一个位置，其余路由不受影响。
+[Unit]
+Description=C2H6O event page takeover (calendar driven)
+After=network.target
+Documentation=file:///srv/c2h6o-site/events/README.md
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/c2h6o-event-auto --site /srv/c2h6o-site
+StandardOutput=journal
+StandardError=journal
