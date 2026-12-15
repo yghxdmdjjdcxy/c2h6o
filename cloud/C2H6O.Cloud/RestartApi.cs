@@ -169,7 +169,9 @@ public static class RestartOps
     /// 生成一份完全自包含的控制台页面：ROOT 先把它整页缓存到本机，
     /// 服务器重启期间页面靠自己的那份副本继续运行（轮询失败就显示离线，回线后自动续上）。
     /// </summary>
-    public static string ConsoleHtml(string host, string server, string user, string cachedAt) => """
+    public static string ConsoleHtml(string host, string server, string user, string cachedAt)
+    {
+        var raw = """
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -307,6 +309,7 @@ textarea{min-height:78px;resize:vertical}
   // 后台走 nginx 反代，应用看到的 scheme 永远是 http；这里只用 Host，
   // scheme 由页面自己决定（blob: 打开时 location.protocol 是 blob:，跟随 https 走，避免混合内容被拦）。
   var HOST = "__HOST__";
+  if (!HOST || HOST.charAt(0) === '_' || !HOST) HOST = location.host;   // 兜底：占位符没被替换时用当前页面的主机名
   var SCHEME = (location.protocol === 'http:') ? 'http:' : 'https:';
   var ORIGIN = SCHEME + '//' + HOST;
   document.getElementById('back').href = ORIGIN + '/admin';
@@ -526,4 +529,9 @@ textarea{min-height:78px;resize:vertical}
 </body>
 </html>
 """;
-}
+        return raw
+            .Replace("__HOST__", host)
+            .Replace("__SERVER__", server)
+            .Replace("__USER__", user)
+            .Replace("__CACHED_AT__", cachedAt);
+    }}
