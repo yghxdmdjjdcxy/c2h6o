@@ -1649,11 +1649,25 @@ public sealed class AdminApi
             return Results.Text(payload, "application/json; charset=utf-8");
         });
 
-        app.MapGet("/admin/api/restart/console", async (HttpContext ctx) =>
+        // 注意：这里直接写 Response，不能返回 IResult —— (HttpContext) => Task 会被 ASP.NET Core 当成
+        // RequestDelegate 处理，返回值被丢弃，接口会变成空的 200。
+        async Task RestartConsoleAsync(HttpContext ctx)
         {
             var me = await self.SessionAdminAsync(ctx);
-            if (me is null) return Results.Text("未登录", "text/plain; charset=utf-8", statusCode: 401);
-            if (me.Role != "super") return Results.Text("只有超级管理员能打开重启台", "text/plain; charset=utf-8", statusCode: 403);
+            if (me is null)
+            {
+                ctx.Response.StatusCode = 401;
+                ctx.Response.ContentType = "text/plain; charset=utf-8";
+                await ctx.Response.WriteAsync("未登录");
+                return;
+            }
+            if (me.Role != "super")
+            {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.ContentType = "text/plain; charset=utf-8";
+                await ctx.Response.WriteAsync("只有超级管理员能打开重启台");
+                return;
+            }
 
             // 只传 Host：scheme 由页面按自身协议推断（反代后 Scheme 恒为 http，写死会造成混合内容被浏览器拦掉）
             var host = ctx.Request.Host.Value ?? "c2h6o-antivirus.ccwu.cc";
@@ -1664,8 +1678,14 @@ public sealed class AdminApi
                 DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"));
             // 允许同源打开；不允许被别的站 iframe
             ctx.Response.Headers["Cache-Control"] = "no-store";
-            return Results.Text(html, "text/html; charset=utf-8");
-        });
+            ctx.Response.ContentType = "text/html; charset=utf-8";
+            var bytes = System.Text.Encoding.UTF8.GetBytes(html);
+            ctx.Response.ContentLength = bytes.Length;
+            await ctx.Response.Body.WriteAsync(bytes, 0, bytes.Length);
+        }
+        // 同源地址：缓存副本在 blob 里跑不了联网，实时操作走这一份才稳
+        app.MapGet("/admin/restart", RestartConsoleAsync);
+        app.MapGet("/admin/api/restart/console", RestartConsoleAsync);
 
         app.MapPost("/admin/api/restart/request", async (RestartRequestReq req, HttpContext ctx) =>
         {

@@ -635,13 +635,15 @@
           <h2>服务器重启台</h2>
           <span class="badge" style="background:var(--amber-bg);color:var(--amber)">仅超级管理员</span>
           <button class="pri" id="rs-cache" type="button" style="width:auto;padding:8px 16px">① 缓存重启台到本机</button>
-          <button class="ghost" id="rs-open" type="button">打开缓存副本</button>
+          <button class="ghost" id="rs-online" type="button">打开在线重启台</button>
+          <button class="ghost" id="rs-open" type="button">离线副本</button>
           <button class="ghost" id="rs-refresh" type="button">刷新状态</button>
         </div>
         <div style="padding:14px 16px 16px">
           <div style="font-size:12.5px;color:#6b7688;line-height:1.85">
-            顺序是固定的：<b>先把整页重启台缓存到这台设备</b>（带进度条，缓存完自动打开）→ 在缓存页里<b>二次确认并写明这次重启的原因</b> →
-            执行「停服务 → sync 落盘 → 干净重启 → 自动拉起 → 校验」。重启期间缓存页会显示离线重试，回线后自动续上每一步。
+            顺序是固定的：<b>先把整页重启台缓存到这台设备</b>（带进度条）→ 打开<b>在线重启台</b>，在那里<b>二次确认并写明这次重启的原因</b> →
+            执行「停服务 → sync 落盘 → 干净重启 → 自动拉起 → 校验」。重启期间那个页面会自己离线重试，回线后续上每一步。
+            「离线副本」是保险：页面被误关时用它回看，只读。
           </div>
           <div class="rs-bar" id="rs-barwrap" style="display:none"><i id="rs-bar"></i></div>
           <div class="sub2" id="rs-msg" style="margin-top:10px">还没有缓存过重启台。</div>
@@ -2154,6 +2156,10 @@
 
   $('rs-refresh').onclick = function () { loadRestart(); };
 
+  $('rs-online').onclick = function () {
+    window.open('/admin/restart', '_blank');
+  };
+
   $('rs-cache').onclick = function () {
     var btn = this;
     btn.disabled = true;
@@ -2181,13 +2187,11 @@
         var mv = /name="c2h6o-console-ver" content="(\d+)"/.exec(head);
         var ver = mv ? Number(mv[1]) : 0;
         return rsPut(RS_KEY, { blob: blob, ts: Date.now(), bytes: got, ver: ver }).then(function () {
-          msg.textContent = '已完整缓存到本机（' + bytes(got) + '）· 点右边的「② 打开缓存的重启台」，在那里二次确认并填写原因。';
-          var ob = $('rs-open');
-          ob.textContent = '② 打开缓存的重启台';
+          msg.textContent = '已完整缓存到本机（' + bytes(got) + '）· 现在打开「在线重启台」，在那里二次确认并填写原因。';
+          var ob = $('rs-online');
           ob.className = 'pri';
           ob.style.width = 'auto';
           ob.style.padding = '8px 16px';
-          ob.disabled = false;
           ob.focus();
         });
       });
@@ -2207,11 +2211,11 @@
     }).catch(function (e) { $('rs-msg').textContent = '读缓存失败：' + (e.message || e); });
   };
 
-  var CONSOLE_VER = 2;
+  var CONSOLE_VER = 3;
   rsGet(RS_KEY).then(function (rec) {
     if (!rec) return;
     if ((rec.ver || 0) < CONSOLE_VER) {
-      $('rs-msg').textContent = '本机缓存的是旧版重启台（打开会一直显示离线），请重新点「① 缓存重启台到本机」。';
+      $('rs-msg').textContent = '本机缓存的副本是旧版（联网逻辑有问题），请重新点「① 缓存重启台到本机」；实时操作请直接点「打开在线重启台」。';
       return;
     }
     $('rs-msg').textContent = '本机已有一份缓存副本 · ' + new Date(rec.ts).toLocaleString() + '（' + bytes(rec.bytes || 0) + '），可直接打开。';

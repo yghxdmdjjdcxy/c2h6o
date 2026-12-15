@@ -175,7 +175,7 @@ public static class RestartOps
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="c2h6o-console-ver" content="2">
+<meta name="c2h6o-console-ver" content="3">
 <title>C2H6O · 服务器重启台（ROOT）</title>
 <style>
 :root{--bg:#0b1014;--card:#121a20;--line:#1f2b33;--ink:#e6eef2;--ink2:#9fb0ba;--dim:#647884;
@@ -310,6 +310,17 @@ textarea{min-height:78px;resize:vertical}
   var SCHEME = (location.protocol === 'http:') ? 'http:' : 'https:';
   var ORIGIN = SCHEME + '//' + HOST;
   document.getElementById('back').href = ORIGIN + '/admin';
+
+  // blob 副本只用于查看：浏览器把它当独立文档，联网请求不保证带得上登录态，实时操作请回同源页面。
+  if (location.protocol === 'blob:') {
+    var bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;background:#2a1d0b;border-top:1px solid #4a3410;color:#f0c98a;font-size:12px;line-height:1.6;padding:9px 14px;text-align:center';
+    bar.innerHTML = '这是本机离线副本（只读，可能连不上服务器）。要看实时状态、提交重启，请打开 ' +
+      '<a style="color:#7dd3fc;text-decoration:underline" target="_blank" href="' + ORIGIN + '/admin/restart">在线重启台</a>' +
+      '；它会把每一步续上。';
+    document.body.appendChild(bar);
+    document.body.style.paddingBottom = '44px';
+  }
   var PLAN = [
     ["preflight","校验请求与运行环境"],
     ["record","记录原因并落盘"],
@@ -406,6 +417,7 @@ textarea{min-height:78px;resize:vertical}
         var sig = JSON.stringify(st);
         if(sig !== LAST){
           LAST = sig;
+          try{ localStorage.setItem('c2h6o.restart.lastState', sig); }catch(e){}
           render(st);
           (st.steps||[]).forEach(function(s){
             if(s.state==='ok' || s.state==='fail'){
@@ -444,7 +456,16 @@ textarea{min-height:78px;resize:vertical}
       });
   }
 
-  function start(){ if(TIMER) return; poll(); TIMER = setInterval(poll, 2000); }
+  function start(){
+    if(TIMER) return;
+    // 先把上一次落在本机的状态画出来，服务器不在时也不至于整页空白
+    try{
+      var last = localStorage.getItem('c2h6o.restart.lastState');
+      if(last){ LAST = last; render(JSON.parse(last)); }
+    }catch(e){}
+    poll();
+    TIMER = setInterval(poll, 2000);
+  }
   function stop(){ if(TIMER){ clearInterval(TIMER); TIMER = null; } }
 
   function formOk(){
