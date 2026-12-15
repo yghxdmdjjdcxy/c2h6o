@@ -169,12 +169,13 @@ public static class RestartOps
     /// 生成一份完全自包含的控制台页面：ROOT 先把它整页缓存到本机，
     /// 服务器重启期间页面靠自己的那份副本继续运行（轮询失败就显示离线，回线后自动续上）。
     /// </summary>
-    public static string ConsoleHtml(string origin, string server, string user, string cachedAt) => """
+    public static string ConsoleHtml(string host, string server, string user, string cachedAt) => """
 <!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="c2h6o-console-ver" content="2">
 <title>C2H6O · 服务器重启台（ROOT）</title>
 <style>
 :root{--bg:#0b1014;--card:#121a20;--line:#1f2b33;--ink:#e6eef2;--ink2:#9fb0ba;--dim:#647884;
@@ -297,13 +298,18 @@ textarea{min-height:78px;resize:vertical}
 
   <div class="foot">
     <span>C2H6O · restart console · 页面由 /admin/api/restart/console 生成并缓存在本机</span>
-    <a href="__ORIGIN__/admin">回到后台</a>
+    <a href="#" id="back">回到后台</a>
   </div>
 </div>
 
 <script>
 (function(){
-  var ORIGIN = "__ORIGIN__";
+  // 后台走 nginx 反代，应用看到的 scheme 永远是 http；这里只用 Host，
+  // scheme 由页面自己决定（blob: 打开时 location.protocol 是 blob:，跟随 https 走，避免混合内容被拦）。
+  var HOST = "__HOST__";
+  var SCHEME = (location.protocol === 'http:') ? 'http:' : 'https:';
+  var ORIGIN = SCHEME + '//' + HOST;
+  document.getElementById('back').href = ORIGIN + '/admin';
   var PLAN = [
     ["preflight","校验请求与运行环境"],
     ["record","记录原因并落盘"],
@@ -383,8 +389,16 @@ textarea{min-height:78px;resize:vertical}
   function poll(){
     var ctl = new AbortController();
     var to = setTimeout(function(){ ctl.abort(); }, 6000);
-    fetch(ORIGIN + '/admin/api/restart/state?_=' + Date.now(), { credentials:'include', signal: ctl.signal })
-      .then(function(r){ clearTimeout(to); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    fetch(ORIGIN + '/admin/api/restart/state?_=' + Date.now(), { credentials:'include', referrerPolicy:'no-referrer', signal: ctl.signal })
+      .then(function(r){
+        clearTimeout(to);
+        if(r.status === 401) throw new Error('SESSION');
+        if(r.status === 403) throw new Error('FORBIDDEN');
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text().then(function(t){
+          try { return JSON.parse(t); } catch(e){ throw new Error('BLOCKED'); }
+        });
+      })
       .then(function(j){
         FAILS = 0; setLink(true, '在线');
         drawServices(j.services || {});
@@ -404,6 +418,25 @@ textarea{min-height:78px;resize:vertical}
       })
       .catch(function(e){
         clearTimeout(to);
+        var msg = (e && e.message) || '';
+        if(msg === 'SESSION'){
+          setLink(false, '会话已过期');
+          $('status-line').textContent = '登录状态失效了：回后台重新登录，再点「① 缓存重启台到本机」重新存一份。';
+          stop();
+          return;
+        }
+        if(msg === 'FORBIDDEN'){
+          setLink(false, '无权限');
+          $('status-line').textContent = '这个账号不是超级管理员，重启台只给 ROOT 用。';
+          stop();
+          return;
+        }
+        if(msg === 'BLOCKED'){
+          setLink(false, '被站点拦截');
+          $('status-line').textContent = '请求被站点防护或登录页接管了（返回的不是状态数据）。回后台用「② 打开缓存的重启台」重新打开一次。';
+          stop();
+          return;
+        }
         FAILS++;
         setLink(false, '离线 · 第 ' + FAILS + ' 次重试');
         if(FAILS===1) logLine('× 连不上服务器（' + (e && e.message ? e.message : '网络中断') + '），如果正在重启这是正常的，页面会自己续上');
@@ -435,7 +468,7 @@ textarea{min-height:78px;resize:vertical}
     $('form-msg').className = 'msg';
     $('form-msg').textContent = '提交中…';
     fetch(ORIGIN + '/admin/api/restart/request', {
-      method:'POST', credentials:'include',
+      method:'POST', credentials:'include', referrerPolicy:'no-referrer',
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ reason: reason, mode: mode })
     }).then(function(r){ return r.json().catch(function(){return {};}).then(function(j){

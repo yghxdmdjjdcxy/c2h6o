@@ -2176,7 +2176,11 @@
       return pump().then(function () {
         var blob = new Blob(chunks, { type: 'text/html' });
         bar.style.width = '100%';
-        return rsPut(RS_KEY, { blob: blob, ts: Date.now(), bytes: got }).then(function () {
+        var head = '';
+        try { head = new TextDecoder().decode(chunks[0]).slice(0, 4000); } catch (e) {}
+        var mv = /name="c2h6o-console-ver" content="(\d+)"/.exec(head);
+        var ver = mv ? Number(mv[1]) : 0;
+        return rsPut(RS_KEY, { blob: blob, ts: Date.now(), bytes: got, ver: ver }).then(function () {
           msg.textContent = '已完整缓存到本机（' + bytes(got) + '）· 点右边的「② 打开缓存的重启台」，在那里二次确认并填写原因。';
           var ob = $('rs-open');
           ob.textContent = '② 打开缓存的重启台';
@@ -2203,8 +2207,14 @@
     }).catch(function (e) { $('rs-msg').textContent = '读缓存失败：' + (e.message || e); });
   };
 
+  var CONSOLE_VER = 2;
   rsGet(RS_KEY).then(function (rec) {
-    if (rec) $('rs-msg').textContent = '本机已有一份缓存副本 · ' + new Date(rec.ts).toLocaleString() + '（' + bytes(rec.bytes || 0) + '），可直接打开。';
+    if (!rec) return;
+    if ((rec.ver || 0) < CONSOLE_VER) {
+      $('rs-msg').textContent = '本机缓存的是旧版重启台（打开会一直显示离线），请重新点「① 缓存重启台到本机」。';
+      return;
+    }
+    $('rs-msg').textContent = '本机已有一份缓存副本 · ' + new Date(rec.ts).toLocaleString() + '（' + bytes(rec.bytes || 0) + '），可直接打开。';
   }).catch(function () {});
 
   function guard(e) { if (/未登录/.test(e.message)) logout(); }

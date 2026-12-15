@@ -1655,9 +1655,10 @@ public sealed class AdminApi
             if (me is null) return Results.Text("未登录", "text/plain; charset=utf-8", statusCode: 401);
             if (me.Role != "super") return Results.Text("只有超级管理员能打开重启台", "text/plain; charset=utf-8", statusCode: 403);
 
-            var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+            // 只传 Host：scheme 由页面按自身协议推断（反代后 Scheme 恒为 http，写死会造成混合内容被浏览器拦掉）
+            var host = ctx.Request.Host.Value ?? "c2h6o-antivirus.ccwu.cc";
             var html = RestartOps.ConsoleHtml(
-                origin,
+                host,
                 Environment.MachineName,
                 me.Username,
                 DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"));
