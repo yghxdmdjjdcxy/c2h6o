@@ -34,7 +34,11 @@ WINVM_DIR = os.environ.get('C2H6O_WINVM_DIR', '/opt/c2h6o-cloud/tools/winvm')
 WINVM_PY = os.environ.get('C2H6O_WINVM_PY', '/opt/c2h6o-cloud/venv/bin/python')
 WINVM_ENABLED = os.environ.get('C2H6O_WINVM', '1') != '0'
 WINVM_EXT = {'.exe', '.dll', '.sys', '.scr', '.com', '.cpl',
-             '.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.hta', '.psm1'}
+             '.ps1', '.bat', '.cmd', '.vbs', '.js', '.wsf', '.hta', '.psm1',
+             # Office 文档：VM 里装了 Office，真打开文档让宏跑起来（勒索/钓鱼文档）
+             '.doc', '.docx', '.docm', '.dotm', '.rtf',
+             '.xls', '.xlsx', '.xlsm', '.xlsb', '.xltm',
+             '.ppt', '.pptx', '.pptm', '.ppsx'}
 
 INJECT = ('virtualallocex', 'writeprocessmemory', 'createremotethread',
           'ntmapviewofsection', 'queueuserapc', 'setthreadcontext')
@@ -187,11 +191,11 @@ def sandbox(path: str, name: str | None, sha: str = '') -> tuple[dict, str]:
     runnable = ext in WINVM_EXT or head == b'MZ'
     print('dispatch ext=%r runnable=%s enabled=%s sha=%s' % (ext, runnable, WINVM_ENABLED, bool(sha)), flush=True)
     if runnable and WINVM_ENABLED and sha:
+        # 只用真实 Windows VM，不再退回 Speakeasy 模拟执行。
         report = run_winvm(path, sha, ext.lstrip('.'))
         if report.get('verdict') in ('malicious', 'suspicious', 'clean'):
             return report, 'winvm'
-        # 虚拟机没跑起来就退回模拟执行，至少别让整条链路停摆
-        report['fallback'] = 'speakeasy'
+        return report, 'winvm-failed'
 
     if ext in SCRIPT_EXT:
         return analyze_script(path, ext), 'script'
@@ -200,18 +204,8 @@ def sandbox(path: str, name: str | None, sha: str = '') -> tuple[dict, str]:
     if head != b'MZ':
         return {'engine': 'none', 'verdict': 'skip', 'error': '不是 PE，也没匹配到脚本类型'}, 'skip'
 
-    q = mp.Queue()
-    p = mp.Process(target=run_pe, args=(path, q))
-    p.start()
-    p.join(120)
-    if p.is_alive():
-        p.terminate()
-        p.join(5)
-        return {'engine': 'speakeasy', 'verdict': 'unknown', 'error': '模拟执行超时（120 秒）'}, 'timeout'
-    try:
-        return q.get_nowait(), 'pe'
-    except Exception:  # noqa: BLE001
-        return {'engine': 'speakeasy', 'verdict': 'unknown', 'error': '子进程没有返回报告'}, 'error'
+    return {'engine': 'none', 'verdict': 'skip',
+            'error': '未识别的样本类型，VM 无法执行'}, 'skip'
 
 
 def connect_redis():
@@ -226,8 +220,8 @@ def connect_pg():
 def reclaim_stale(cur, r) -> int:
     """把租约过期的 running 记录重新入队。
 
-    领取是 bzpopmin，进程被 kill 或机器重启时 Redis 里的条目已经出队，
-    但库里那行还停在 running 且没有 sandbox_at，只能靠租约兜底。
+    领取是 bzpopmin，进程被 kill 或机器重启时 Redis 里那条已经出队，
+    但库里这行还停在 running，没有沙箱报告也没有 sandbox_at，只能靠租约兜底。
     """
     cur.execute(
         "update samples set sandbox_status='queued', sandbox_at=null"

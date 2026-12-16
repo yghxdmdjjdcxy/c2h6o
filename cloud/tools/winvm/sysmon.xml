@@ -41,6 +41,14 @@
         <TargetFilename condition="begin with">C:\ProgramData\Microsoft\Windows\WER\</TargetFilename>
       </FileCreate>
 
+      <FileDelete onmatch="exclude">
+        <TargetFilename condition="begin with">C:\Windows\Prefetch\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\SoftwareDistribution\</TargetFilename>
+        <TargetFilename condition="end with">.tmp</TargetFilename>
+        <TargetFilename condition="end with">.etl</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Logs\</TargetFilename>
+      </FileDelete>
+
       <RegistryEvent onmatch="exclude">
         <TargetObject condition="begin with">HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Diagnostics\</TargetObject>
         <TargetObject condition="begin with">HKLM\SYSTEM\CurrentControlSet\Services\EventLog\</TargetObject>
@@ -51,6 +59,12 @@
         <QueryName condition="is">wpad</QueryName>
         <QueryName condition="is">isatap</QueryName>
       </DnsQuery>
+
+      <ProcessTerminate onmatch="exclude">
+        <Image condition="end with">\conhost.exe</Image>
+        <Image condition="end with">\dwm.exe</Image>
+        <Image condition="end with">\fontdrvhost.exe</Image>
+      </ProcessTerminate>
 
       <ProcessAccess onmatch="include">
         <TargetImage condition="end with">\lsass.exe</TargetImage>

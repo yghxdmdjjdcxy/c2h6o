@@ -34,6 +34,7 @@ _job = {
     "args": "",
     "state": "idle",     # idle | queued | dispatched | done
     "queued_at": 0.0,
+    "started_at": 0.0,
     "done_at": 0.0,
 }
 _hello = {"at": 0.0, "name": "", "ready": False}
@@ -43,7 +44,7 @@ _stats = {"hello": 0, "downloads": 0, "uploads": 0, "done": 0, "queued": 0}
 def queue_job(sha: str, ext: str, args: str = "") -> None:
     with _lock:
         _job.update(sha=sha, ext=ext, args=args, state="queued",
-                    queued_at=time.time(), done_at=0.0)
+                    queued_at=time.time(), started_at=0.0, done_at=0.0)
 
 
 def job_state() -> dict:
@@ -119,6 +120,10 @@ class Handler(BaseHTTPRequestHandler):
             sha = path[4:].split(".")[0]
             if len(sha) != 64 or not all(c in "0123456789abcdef" for c in sha):
                 return self._send(400, b"bad sha")
+            # guest 拉完样本后大约 2 秒就会执行，用这个时刻作为截图计时起点
+            with _lock:
+                if _job["sha"] == sha and not _job["started_at"]:
+                    _job["started_at"] = time.time() + 2.0
             fp = os.path.join(IN_DIR, sha)
             if not os.path.exists(fp):
                 return self._send(404, b"missing")
@@ -155,10 +160,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok")
 
         if path == "/hello":
+            q = parse_qs(urlparse(full).query)
+            started = (q.get("started") or [""])[0]
             with _lock:
                 _hello["at"] = time.time()
                 _hello["name"] = body.decode(errors="replace")[:64]
                 _stats["hello"] += 1
+                # 复用已打通的 /hello 通道回传「样本已拉起」时刻
+                if started and _job["sha"] == started and not _job["started_at"]:
+                    _job["started_at"] = time.time()
             return self._send(200, b"ok")
 
         if path.startswith("/up/"):
@@ -171,6 +181,14 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(body)
             with _lock:
                 _stats["uploads"] += 1
+            return self._send(200, b"ok")
+
+        if path.startswith("/started/"):
+            # guest 在拉起样本前一刻打过来，截图线程按这个时刻对齐
+            sha = path[9:]
+            with _lock:
+                if _job["sha"] == sha and not _job["started_at"]:
+                    _job["started_at"] = time.time()
             return self._send(200, b"ok")
 
         if path.startswith("/done/"):

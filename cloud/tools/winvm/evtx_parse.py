@@ -1,3 +1,4 @@
+import re
 #!/usr/bin/env python3
 """Score a Sysmon EVTX export captured inside the Windows sandbox VM.
 
@@ -38,6 +39,8 @@ TEMP_MARKERS = ("\\temp\\", "\\tmp\\", "\\appdata\\", "\\programdata\\",
                 "\\users\\public\\", "\\downloads\\", "\\desktop\\")
 
 NOISE_SERVICES = ("\\services\\tcpip\\", "\\services\\dnscache\\",
+                  "\\services\\bam\\", "\\services\\dam\\",
+                  "\\services\\vss\\", "\\services\\swprv\\",
                   "\\services\\dhcp\\", "\\services\\dnsclient\\",
                   "\\services\\nlasvc\\", "\\services\\bfe\\",
                   "\\services\\mpssvc\\", "\\services\\wuauserv\\")
@@ -65,6 +68,31 @@ OFFICE_PARENTS = ("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe",
 
 MALICIOUS_AT = 70
 SUSPICIOUS_AT = 40
+
+# ---- ransomware vocabulary ---------------------------------------------------
+# 蜜罐/用户目录里的“重要文件”：真勒索会成片地读写、改名、删除这里
+USER_DOC_MARKERS = ("\\users\\analyst\\documents\\", "\\users\\analyst\\desktop\\",
+                    "\\users\\analyst\\pictures\\", "\\users\\analyst\\downloads\\",
+                    "\\users\\analyst\\videos\\", "\\users\\analyst\\music\\")
+DOC_EXTS = (".doc", ".docx", ".docm", ".xls", ".xlsx", ".xlsm", ".ppt", ".pptx",
+            ".pdf", ".jpg", ".jpeg", ".png", ".bmp", ".txt", ".csv", ".md",
+            ".zip", ".rar", ".7z", ".mp4", ".mp3", ".dbf", ".sql", ".psd", ".ai")
+RANSOM_NOTE_RE = re.compile(
+    r"(readme|read[ _-]?me|how[ _-]?to[ _-]?(restore|decrypt|recover)|"
+    r"restore[ _-]?(my[ _-]?)?files|decrypt[ _-]?files|recover[ _-]?files|"
+    r"your[ _-]?files|file[ _-]?backup|important[ _-]?note|"
+    r"恢复文件|解密文件|解密方法|勒索|数据恢复|重要提示)", re.I)
+SHADOW_CMD_RE = re.compile(
+    r"(vssadmin\s+delete\s+shadows|wbadmin\s+delete|wmic\s+shadowcopy\s+delete|"
+    r"bcdedit[^\n]*(recoveryenabled\s+no|ignoreallfailures|bootstatuspolicy\s+ignoreallfailures)|"
+    r"wevtutil\s+cl|cipher\s+/w)", re.I)
+
+
+def _bn(path: str) -> str:
+    """Windows 路径取文件名。os.path.basename 在 Linux 上只认 /，而 evtx 里
+    全是 C:\\... 的反斜杠路径，直接 basename 会原样返回整条路径，导致
+    LOLBIN、办公软件父进程、伪装进程名这些按文件名匹配的规则全部失效。"""
+    return (path or "").lower().rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
 
 
 def _data(record_xml: str):
@@ -116,6 +144,10 @@ class Scorer:
         self.files = []
         self.registry = []
         self.dns = []
+        self.deletes = []
+        self.terminates = []
+        self.user_writes = []     # 用户目录里被新建/改写的文件（勒索加密的证据）
+        self.user_deletes = []    # 用户目录里被删掉的文件
         self._blocked = set()       # dedupe keys for capped rules
 
     # -- scoring helpers ---------------------------------------------------
@@ -139,10 +171,10 @@ class Scorer:
     # -- event handlers ----------------------------------------------------
     def on_process(self, f: dict) -> None:
         image = (f.get("Image") or "").lower()
-        base = os.path.basename(image)
+        base = _bn(image)
         cmd = f.get("CommandLine") or ""
         cmd_l = cmd.lower()
-        parent = os.path.basename((f.get("ParentImage") or "").lower())
+        parent = _bn(f.get("ParentImage") or "")
 
         if base in NOISE_IMAGES or not image:
             return
@@ -188,6 +220,13 @@ class Scorer:
         if parent in OFFICE_PARENTS:
             self.hit("proc.office_parent", "办公软件派生进程（钓鱼文档特征）", 12,
                      f"{parent} -> {base}")
+            # 文档实体打开了却拉起命令行/脚本宿主，基本就是宏在干活
+            if base in ("cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe",
+                        "cscript.exe", "mshta.exe", "rundll32.exe",
+                        "regsvr32.exe", "certutil.exe", "bitsadmin.exe",
+                        "curl.exe", "schtasks.exe", "msiexec.exe"):
+                self.hit("proc.office_shell", "办公软件宏拉起命令行 / 脚本宿主",
+                         28, f"{parent} -> {base}: {cmd[:120]}")
 
         if base in ("svchost.exe", "lsass.exe", "csrss.exe", "winlogon.exe",
                     "services.exe", "explorer.exe", "smss.exe") \
@@ -195,9 +234,15 @@ class Scorer:
             self.hit("proc.masquerade", "伪装系统进程名但路径异常", 20,
                      f.get("Image", ""))
 
+        # 勒索软件开工前最爱先断后路：删卷影副本、关恢复、清日志
+        if SHADOW_CMD_RE.search(cmd_l):
+            self.hit("proc.shadow_del",
+                     "删除卷影副本 / 关闭系统恢复 / 清日志（勒索前置动作）", 26,
+                     cmd[:220], cap=2, cap_total=30)
+
     def on_network(self, f: dict) -> None:
         image = (f.get("Image") or "").lower()
-        if os.path.basename(image) in NOISE_IMAGES:
+        if _bn(image) in NOISE_IMAGES:
             return
         ip = f.get("DestinationIp", "")
         port = f.get("DestinationPort", "")
@@ -223,20 +268,79 @@ class Scorer:
         if len(self.dns) < 60:
             self.dns.append({"query": q, "image": f.get("Image", "")})
         self.counts["dns"] += 1
+        if q.startswith("c2h6o") or q in ("wpad", "isatap"):
+            return  # 沙箱自己的主机名 / Windows 局域网探测
         if q.endswith(SUSPECT_TLDS):
             self.hit("net.bad_tld", "查询高风险顶级域", 10, q)
         elif _looks_dga(q):
             self.hit("net.dga", "疑似 DGA 随机域名", 8, q)
 
+    # -- 文件删除：Sysmon 26 -----------------------------------------------
+    def on_delete(self, f: dict) -> None:
+        image = (f.get("Image") or "").lower()
+        if _bn(image) in NOISE_IMAGES:
+            return
+        path = f.get("TargetFilename", "")
+        if not path:
+            return
+        # 我们自己的运行目录和 Windows 自维护的缓存目录，删了也没分析价值
+        low0 = path.lower()
+        if low0.startswith("c:\\run\\") or "apprepository" in low0 or \
+                "regid." in low0 or low0.endswith(".swidtag"):
+            return
+        if len(self.deletes) < 40:
+            self.deletes.append({"path": path, "image": f.get("Image", "")})
+        if any(m in low0 for m in USER_DOC_MARKERS) and \
+                not low0.endswith((".tmp", ".lnk")) and not _bn(low0).startswith("~$"):
+            self.user_deletes.append(path)
+        self.counts["delete"] += 1
+        low = path.lower()
+        if "\\system volume information\\" in low or "\\$recycle.bin\\" in low:
+            self.hit("del.shadow", "删除卷影副本或回收站内容，反取证", 24, path)
+        elif "\\winevt\\logs\\" in low or ("\\windows\\" in low and low.endswith(".evtx")):
+            self.hit("del.log", "删除系统事件日志，反取证", 20, path)
+
+    # -- 进程终止：Sysmon 5 ------------------------------------------------
+    def on_terminate(self, f: dict) -> None:
+        image = (f.get("Image") or "").lower()
+        base = _bn(image)
+        if base in NOISE_IMAGES or not image:
+            return
+        if len(self.terminates) < 40:
+            self.terminates.append({
+                "image": f.get("Image", ""),
+                "pid": f.get("ProcessId", ""),
+            })
+        self.counts["terminate"] += 1
+        if re.search(r"(defender|msmpeng|avp|360|huorong|qqpcmgr|sysmon)", base):
+            self.hit("kill.av", "终止安全软件或监控进程", 30, base)
+
     def on_file(self, f: dict) -> None:
         image = (f.get("Image") or "").lower()
-        if os.path.basename(image) in NOISE_IMAGES:
+        if _bn(image) in NOISE_IMAGES:
             return
         path = f.get("TargetFilename", "")
         low = path.lower()
         if len(self.files) < 60:
             self.files.append({"path": path, "image": f.get("Image", "")})
         self.counts["file"] += 1
+
+        # ---- ransomware: 成片改写用户文档 / 追加后缀 / 勒索说明 ----
+        base_name = _bn(low)
+        in_user = any(m in low for m in USER_DOC_MARKERS)
+        if in_user and not base_name.startswith("~$") and not low.endswith(".tmp"):
+            if len(self.user_writes) < 5000:
+                self.user_writes.append(path)
+            segs = base_name.split(".")
+            # 报告.docx.locked / 照片.jpg.crypt：原扩展名后又追加新后缀
+            if len(segs) >= 3 and ("." + segs[-2]) in DOC_EXTS \
+                    and ("." + segs[-1]) not in DOC_EXTS:
+                self.hit("file.ext_append", "文档被追加陌生扩展名（勒索加密特征）", 20,
+                         path, cap=2, cap_total=30)
+            if RANSOM_NOTE_RE.search(base_name) and low.endswith(
+                    (".txt", ".html", ".htm", ".hta", ".rtf", ".bmp", ".png", ".url")):
+                self.hit("file.ransom_note", "释放勒索 / 解密说明文件", 22,
+                         path, cap=2, cap_total=26)
 
         if "\\start menu\\programs\\startup\\" in low or \
                 "\\startup\\" in low and low.endswith(SCRIPT_EXT + EXEC_EXT):
@@ -323,6 +427,17 @@ class Scorer:
             self.hit("chain.download_drop", "下载并落地载荷", 10,
                      "命令行下载 + 文件落地")
 
+        # ---- ransomware: 批量改写 / 批量删除用户文档 ----
+        n_w = len(self.user_writes)
+        n_d = len(self.user_deletes)
+        if n_w >= 5:
+            self.hit("file.user_mass", "短时间内批量改写用户文档（疑似批量加密）",
+                     min(34, 14 + (n_w // 3) * 2),
+                     f"写入 {n_w} 个，例：{_bn(self.user_writes[0])}")
+        if n_d >= 4:
+            self.hit("del.user_mass", "短时间内批量删除用户文档", 24,
+                     f"删除 {n_d} 个，例：{_bn(self.user_deletes[0])}")
+
         total = 0
         for h in self.hits.values():
             total += h["weight"]
@@ -344,7 +459,7 @@ def parse(evtx_path: str) -> dict:
         return {"engine": "WINVM-1.0", "verdict": "unknown", "score": 0,
                 "error": "no sysmon export received",
                 "counts": {}, "indicators": [], "processes": [],
-                "network": [], "files": [], "registry": [], "dns": []}
+                "network": [], "files": [], "registry": [], "dns": [], "deletes": [], "terminates": []}
 
     sc = Scorer()
     records = 0
@@ -370,6 +485,10 @@ def parse(evtx_path: str) -> dict:
                     sc.on_file(f)
                 elif eid in (12, 13, 14):
                     sc.on_registry(f)
+                elif eid in (23, 26):
+                    sc.on_delete(f)
+                elif eid == 5:
+                    sc.on_terminate(f)
                 elif eid == 8:
                     sc.on_inject(f)
                 elif eid == 10:
@@ -378,7 +497,7 @@ def parse(evtx_path: str) -> dict:
         return {"engine": "WINVM-1.0", "verdict": "unknown", "score": 0,
                 "error": f"evtx parse failed: {exc}",
                 "counts": {}, "indicators": [], "processes": [],
-                "network": [], "files": [], "registry": [], "dns": []}
+                "network": [], "files": [], "registry": [], "dns": [], "deletes": [], "terminates": []}
 
     verdict, score = sc.score()
     inds = sorted(sc.hits.values(), key=lambda h: -h["weight"])
@@ -398,6 +517,8 @@ def parse(evtx_path: str) -> dict:
         "files": sc.files[:20],
         "registry": sc.registry[:20],
         "dns": sc.dns[:20],
+        "deletes": sc.deletes[:20],
+        "terminates": sc.terminates[:20],
     }
 
 

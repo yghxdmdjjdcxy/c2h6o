@@ -9,6 +9,7 @@ rem ---------------------------------------------------------------------------
 set HOST=http://10.0.2.2:8899
 set RUN=C:\run
 set WINEVT=Microsoft-Windows-Sysmon/Operational
+set OFFICE=C:\Program Files\Microsoft Office\root\Office16
 
 if not exist "%RUN%" mkdir "%RUN%"
 cd /d "%RUN%"
@@ -19,6 +20,11 @@ if not exist C:\Windows\Sysmon64.exe goto harden
 
 curl -sf -o "%RUN%\sysmon.xml" %HOST%/sysmon.xml 2>nul
 C:\Windows\Sysmon64.exe -c "%RUN%\sysmon.xml" >nul 2>&1
+rem -i rebuilds the driver subscription so newly added event classes take effect.
+rem when the driver is already running, -c alone is enough (saves a few
+sc query Sysmon64 | findstr /i RUNNING >nul 2>&1
+if not errorlevel 1 goto ready
+C:\Windows\Sysmon64.exe -i "%RUN%\sysmon.xml" >nul 2>&1
 goto ready
 
 :harden
@@ -65,8 +71,10 @@ if "!SHA!"=="" goto wait
 
 echo [job] !SHA! .!EXT!
 del /q "%RUN%\sample.*" >nul 2>&1
-curl -sf -o "%RUN%\sample.!EXT!" %HOST%/in/!SHA!
+curl -sf -o "%RUN%\sample.!EXT!" %HOST%/in/!SHA!?v=2
 if errorlevel 1 goto wait
+curl -sf -X POST -d "!SHA!" %HOST%/started/!SHA! >nul 2>&1
+curl -sf -X POST -d "boot" "%HOST%/hello?started=!SHA!" >nul 2>&1
 
 rem start from a clean channel so only this run is exported
 wevtutil cl "%WINEVT%" >nul 2>&1
@@ -74,6 +82,7 @@ wevtutil cl "%WINEVT%" >nul 2>&1
 rem launch as SYSTEM through a scheduled task: no UAC prompt, full token
 > "%RUN%\run.bat" echo @echo off
 >> "%RUN%\run.bat" echo cd /d "%RUN%"
+rem tell the host the exact moment the sample is launched (screenshot clock)
 if /i "!EXT!"=="exe"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.exe" !ARGS!
 if /i "!EXT!"=="scr"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.scr" !ARGS!
 if /i "!EXT!"=="com"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.com" !ARGS!
@@ -87,9 +96,24 @@ if /i "!EXT!"=="vbs"  >> "%RUN%\run.bat" echo start "" wscript.exe //nologo "%RU
 if /i "!EXT!"=="js"   >> "%RUN%\run.bat" echo start "" wscript.exe //nologo "%RUN%\sample.js" !ARGS!
 if /i "!EXT!"=="wsf"  >> "%RUN%\run.bat" echo start "" wscript.exe //nologo "%RUN%\sample.wsf" !ARGS!
 if /i "!EXT!"=="hta"  >> "%RUN%\run.bat" echo start "" mshta.exe "%RUN%\sample.hta" !ARGS!
+rem Office documents: really open them so macros run (ransomware / phish docs)
+if /i "!EXT!"=="doc"  >> "%RUN%\run.bat" echo start "" "%OFFICE%\WINWORD.EXE" "%RUN%\sample.doc" !ARGS!
+if /i "!EXT!"=="docx" >> "%RUN%\run.bat" echo start "" "%OFFICE%\WINWORD.EXE" "%RUN%\sample.docx" !ARGS!
+if /i "!EXT!"=="docm" >> "%RUN%\run.bat" echo start "" "%OFFICE%\WINWORD.EXE" "%RUN%\sample.docm" !ARGS!
+if /i "!EXT!"=="dotm" >> "%RUN%\run.bat" echo start "" "%OFFICE%\WINWORD.EXE" "%RUN%\sample.dotm" !ARGS!
+if /i "!EXT!"=="rtf"  >> "%RUN%\run.bat" echo start "" "%OFFICE%\WINWORD.EXE" "%RUN%\sample.rtf" !ARGS!
+if /i "!EXT!"=="xls"  >> "%RUN%\run.bat" echo start "" "%OFFICE%\EXCEL.EXE" "%RUN%\sample.xls" !ARGS!
+if /i "!EXT!"=="xlsx" >> "%RUN%\run.bat" echo start "" "%OFFICE%\EXCEL.EXE" "%RUN%\sample.xlsx" !ARGS!
+if /i "!EXT!"=="xlsm" >> "%RUN%\run.bat" echo start "" "%OFFICE%\EXCEL.EXE" "%RUN%\sample.xlsm" !ARGS!
+if /i "!EXT!"=="xlsb" >> "%RUN%\run.bat" echo start "" "%OFFICE%\EXCEL.EXE" "%RUN%\sample.xlsb" !ARGS!
+if /i "!EXT!"=="xltm" >> "%RUN%\run.bat" echo start "" "%OFFICE%\EXCEL.EXE" "%RUN%\sample.xltm" !ARGS!
+if /i "!EXT!"=="ppt"  >> "%RUN%\run.bat" echo start "" "%OFFICE%\POWERPNT.EXE" "%RUN%\sample.ppt" !ARGS!
+if /i "!EXT!"=="pptx" >> "%RUN%\run.bat" echo start "" "%OFFICE%\POWERPNT.EXE" "%RUN%\sample.pptx" !ARGS!
+if /i "!EXT!"=="pptm" >> "%RUN%\run.bat" echo start "" "%OFFICE%\POWERPNT.EXE" "%RUN%\sample.pptm" !ARGS!
+if /i "!EXT!"=="ppsx" >> "%RUN%\run.bat" echo start "" "%OFFICE%\POWERPNT.EXE" "%RUN%\sample.ppsx" !ARGS!
 
 schtasks /delete /tn c2h6o-run /f >nul 2>&1
-schtasks /create /tn c2h6o-run /tr "%RUN%\run.bat" /sc once /st 00:00 /rl highest /ru analyst /rp sandbox /f >nul 2>&1
+schtasks /create /tn c2h6o-run /tr "%RUN%\run.bat" /sc once /st 00:00 /rl highest /ru analyst /rp sandbox /it /f >nul 2>&1
 schtasks /run /tn c2h6o-run >nul 2>&1
 
 rem observation window
@@ -107,6 +131,9 @@ taskkill /f /t /im cscript.exe >nul 2>&1
 taskkill /f /t /im mshta.exe >nul 2>&1
 taskkill /f /t /im rundll32.exe >nul 2>&1
 taskkill /f /t /im regsvr32.exe >nul 2>&1
+taskkill /f /t /im WINWORD.EXE >nul 2>&1
+taskkill /f /t /im EXCEL.EXE >nul 2>&1
+taskkill /f /t /im POWERPNT.EXE >nul 2>&1
 timeout /t 3 /nobreak >nul
 
 wevtutil epl "%WINEVT%" "%RUN%\e.evtx" /ow:true >nul 2>&1
@@ -117,6 +144,10 @@ del /q "%RUN%\sample.*" >nul 2>&1
 del /q "%RUN%\e.evtx" >nul 2>&1
 del /q "%RUN%\job.txt" >nul 2>&1
 schtasks /delete /tn c2h6o-run /f >nul 2>&1
+goto loop
+
+:wait
+timeout /t 2 /nobreak >nul
 goto loop
 
 :provfail
