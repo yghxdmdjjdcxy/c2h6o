@@ -475,6 +475,7 @@ body.guest .main{margin-left:0}
         <h4>开发</h4>
         <button data-tab="keys"><span class="ico">⌘</span>API Keys</button>
         <button data-tab="docs"><span class="ico">▤</span>接口文档</button>
+        <button type="button" onclick="location.href='/studio'"><span class="ico">✦</span>软件 UI 自定义</button>
       </div>
       <div class="navgroup user-only">
         <h4>账户</h4>
@@ -542,6 +543,15 @@ body.guest .main{margin-left:0}
           <div class="step" data-step="2"><span class="dot">2</span><div><b>调一次 /v1/lookup</b><span>拿一个哈希试查，确认能通</span></div></div>
           <div class="step" data-step="3"><span class="dot">3</span><div><b>看调用日志</b><span>状态码、耗时、扣减一目了然</span></div></div>
         </div>
+
+        <a href="/studio" class="panel" style="display:flex;align-items:center;gap:14px;padding:14px 16px;margin:0 0 18px;border:1px solid var(--c-border);border-radius:12px;text-decoration:none">
+          <span style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(145deg,#0f766e,#065f46);color:#d1fae5;font-weight:800;font-size:13px;flex:none">UI</span>
+          <span style="flex:1;min-width:0">
+            <b style="display:block;font-size:14px;color:var(--c-text)">软件 UI 自定义 · 新</b>
+            <span style="display:block;font-size:12.5px;color:var(--c-text-muted)">像 Scratch 一样把组件拖到舞台上，给 C2H6O 客户端画一套自己的界面，直接生成可用的定制 EXE（服务端限 2 核编译）。</span>
+          </span>
+          <span class="btn ghost sm" style="flex:none">进入工作室 →</span>
+        </a>
 
         <div class="grid g4" style="margin-bottom:18px">
           <div class="kpi">

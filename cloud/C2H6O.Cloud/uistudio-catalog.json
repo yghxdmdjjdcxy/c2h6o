@@ -1,0 +1,1616 @@
+{
+ "version": 1,
+ "appVersion": "0.6.2",
+ "product": "C2H6O.UI",
+ "screens": [
+  {
+   "key": "main.home",
+   "group": "主界面",
+   "label": "首页",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageHome",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:EventEmpty",
+     "label": "事件流空状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HomeEventHint",
+     "label": "事件流提示",
+     "kind": "text"
+    },
+    {
+     "key": "txt:StatPending",
+     "label": "待决数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:StatBlocked",
+     "label": "今日拦截数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:StatEvents",
+     "label": "今日事件数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroScoreLabel",
+     "label": "评分后缀（/ 100）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroScoreText",
+     "label": "防护评分数字",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ProtectionLine",
+     "label": "防护能力明细",
+     "kind": "text"
+    },
+    {
+     "key": "txt:VersionText",
+     "label": "版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroServiceText",
+     "label": "服务状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroEngineText",
+     "label": "引擎状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroSubtitle",
+     "label": "副标题说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeroTitle",
+     "label": "主标题结论",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "list:EventList",
+     "label": "事件流列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "content:重新读取",
+     "label": "点击「重新读取」"
+    }
+   ]
+  },
+  {
+   "key": "main.scan",
+   "group": "主界面",
+   "label": "扫描",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageScan",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:ScanEmpty",
+     "label": "命中空状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanFindingsHint",
+     "label": "命中列表提示",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanElapsedText",
+     "label": "已用时间",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanCacheText",
+     "label": "缓存跳过数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanMlText",
+     "label": "模型标记数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanRuleText",
+     "label": "规则命中文件数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanSuspiciousText",
+     "label": "可疑文件数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanMaliciousText",
+     "label": "恶意命中数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanIndexText",
+     "label": "扫描进度（计数）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanDetailText",
+     "label": "扫描详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanFileText",
+     "label": "当前扫描文件",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanPercentText",
+     "label": "扫描进度（%）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScanPhaseText",
+     "label": "扫描阶段",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "list:ScanFindings",
+     "label": "命中列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:ScanStartButton",
+     "label": "开始快速查杀"
+    },
+    {
+     "id": "content:全盘扫描",
+     "label": "点击「全盘扫描」"
+    },
+    {
+     "id": "content:扫描目录",
+     "label": "点击「扫描目录」"
+    },
+    {
+     "id": "content:扫描单个文件",
+     "label": "点击「扫描单个文件」"
+    }
+   ]
+  },
+  {
+   "key": "main.verdict",
+   "group": "主界面",
+   "label": "待决",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageVerdict",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:EmptyPending",
+     "label": "待决空状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:VerdictSubtitle",
+     "label": "待决页说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "list:PendingList",
+     "label": "待决列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    }
+   ]
+  },
+  {
+   "key": "main.quarantine",
+   "group": "主界面",
+   "label": "隔离区",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageQuarantine",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:EmptyQuarantine",
+     "label": "隔离区空状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:QuarantineSubtitle",
+     "label": "隔离区说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "list:QuarantineList",
+     "label": "隔离区列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "content:一键消毒",
+     "label": "点击「一键消毒」"
+    },
+    {
+     "id": "content:重新扫描",
+     "label": "点击「重新扫描」"
+    }
+   ]
+  },
+  {
+   "key": "main.history",
+   "group": "主界面",
+   "label": "历史",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageHistory",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:HistoryEmpty",
+     "label": "历史空状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HistoryCountText",
+     "label": "历史条数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HistorySearchHint",
+     "label": "搜索占位提示",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HistorySubtitle",
+     "label": "历史页说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "list:HistoryList",
+     "label": "历史列表",
+     "kind": "list"
+    },
+    {
+     "key": "in:HistorySearch",
+     "label": "历史搜索框",
+     "kind": "input"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "content:查询",
+     "label": "点击「查询」"
+    }
+   ]
+  },
+  {
+   "key": "main.policy",
+   "group": "主界面",
+   "label": "策略",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PagePolicy",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:SettingsStatus",
+     "label": "设置保存状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RollbackCaption",
+     "label": "回滚说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:EngineChipText",
+     "label": "引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RuleChipText",
+     "label": "规则条数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RuleCaption",
+     "label": "规则说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:CacheChipText",
+     "label": "缓存命中数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:MlCaption",
+     "label": "模型说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    },
+    {
+     "key": "in:TimeoutBox",
+     "label": "待决超时秒数（输入框）",
+     "kind": "input"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:RollbackToggle",
+     "label": "切换回滚保护开关"
+    },
+    {
+     "id": "click:MlToggle",
+     "label": "切换模型打分开关"
+    },
+    {
+     "id": "click:PreScanToggle",
+     "label": "切换预扫描开关"
+    },
+    {
+     "id": "click:SandboxToggle",
+     "label": "切换沙箱复核开关"
+    },
+    {
+     "id": "click:ModeToggle",
+     "label": "切换 audit / block 模式"
+    },
+    {
+     "id": "content:保存",
+     "label": "点击「保存」"
+    }
+   ]
+  },
+  {
+   "key": "main.tools",
+   "group": "主界面",
+   "label": "工具与病毒库",
+   "file": "MainWindow.xaml",
+   "cls": "MainWindow",
+   "page": "PageTools",
+   "width": 1180,
+   "height": 760,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:AboutText",
+     "label": "关于信息",
+     "kind": "text"
+    },
+    {
+     "key": "txt:DefsCaption",
+     "label": "病毒库说明",
+     "kind": "text"
+    },
+    {
+     "key": "txt:DefsVersionText",
+     "label": "病毒库版本",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ModePillText",
+     "label": "模式徽章（audit / block）",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailEngineText",
+     "label": "侧栏 · 引擎状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailServiceText",
+     "label": "侧栏 · 服务状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:RailVersionText",
+     "label": "侧栏 · 版本号",
+     "kind": "text"
+    },
+    {
+     "key": "txt:NavVerdictCount",
+     "label": "侧栏 · 待决角标",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "click:NavHome",
+     "label": "切到首页"
+    },
+    {
+     "id": "click:NavScan",
+     "label": "切到扫描页"
+    },
+    {
+     "id": "click:NavVerdict",
+     "label": "切到待决页"
+    },
+    {
+     "id": "click:NavHistory",
+     "label": "切到历史页"
+    },
+    {
+     "id": "click:NavQuarantine",
+     "label": "切到隔离区"
+    },
+    {
+     "id": "click:NavPolicy",
+     "label": "切到策略页"
+    },
+    {
+     "id": "click:NavTools",
+     "label": "切到工具页"
+    },
+    {
+     "id": "win.minimize",
+     "label": "最小化窗口"
+    },
+    {
+     "id": "win.maximize",
+     "label": "最大化 / 还原窗口"
+    },
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:DefsInstallBtn",
+     "label": "下载并安装病毒库"
+    },
+    {
+     "id": "click:DefsCheckBtn",
+     "label": "检查病毒库更新"
+    }
+   ]
+  },
+  {
+   "key": "dlg.decision",
+   "group": "独立窗口",
+   "label": "待决倒计时弹窗",
+   "file": "DecisionDialog.xaml",
+   "cls": "DecisionDialog",
+   "page": "",
+   "width": 680,
+   "height": 520,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:CountdownText",
+     "label": "倒计时",
+     "kind": "text"
+    },
+    {
+     "key": "txt:FileNameText",
+     "label": "文件名",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathText",
+     "label": "路径",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HashText",
+     "label": "哈希",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ScoreText",
+     "label": "分数",
+     "kind": "text"
+    },
+    {
+     "key": "txt:SandboxOutputText",
+     "label": "沙箱输出",
+     "kind": "text"
+    },
+    {
+     "key": "list:ReasonList",
+     "label": "理由列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "content:阻止",
+     "label": "点击「阻止」"
+    },
+    {
+     "id": "content:仅本次",
+     "label": "点击「仅本次」"
+    },
+    {
+     "id": "content:始终允许",
+     "label": "点击「始终允许」"
+    },
+    {
+     "id": "content:继续观察",
+     "label": "点击「继续观察」"
+    }
+   ]
+  },
+  {
+   "key": "dlg.deepcheck",
+   "group": "独立窗口",
+   "label": "深度检查窗口",
+   "file": "DeepCheckWindow.xaml",
+   "cls": "DeepCheckWindow",
+   "page": "",
+   "width": 520,
+   "height": 600,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:BodyText",
+     "label": "正文",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathDetail",
+     "label": "路径详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HashDetail",
+     "label": "哈希详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:VerdictDetail",
+     "label": "判定详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:CloudDetail",
+     "label": "云端详情",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:CloseCountdown",
+     "label": "立即关闭（不等倒计时）"
+    },
+    {
+     "id": "click:MoreBtn",
+     "label": "更多选项"
+    },
+    {
+     "id": "click:DetailsToggle",
+     "label": "展开 / 收起详情"
+    },
+    {
+     "id": "content:打开隔离区",
+     "label": "点击「打开隔离区」"
+    },
+    {
+     "id": "content:复制文件哈希",
+     "label": "点击「复制文件哈希」"
+    },
+    {
+     "id": "content:查看判定详情",
+     "label": "点击「查看判定详情」"
+    }
+   ]
+  },
+  {
+   "key": "dlg.notice",
+   "group": "独立窗口",
+   "label": "通知弹窗",
+   "file": "NoticeWindow.xaml",
+   "cls": "NoticeWindow",
+   "page": "",
+   "width": 520,
+   "height": 500,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:ScopeText",
+     "label": "作用域文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:IconGlyph",
+     "label": "文本 IconGlyph",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeadlineText",
+     "label": "大标题",
+     "kind": "text"
+    },
+    {
+     "key": "txt:BodyText",
+     "label": "正文",
+     "kind": "text"
+    },
+    {
+     "key": "txt:DetailText",
+     "label": "详情正文",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:SecondaryButton",
+     "label": "次按钮"
+    },
+    {
+     "id": "click:PrimaryButton",
+     "label": "主按钮（弹窗默认动作）"
+    }
+   ]
+  },
+  {
+   "key": "dlg.onboarding",
+   "group": "独立窗口",
+   "label": "首次运行引导",
+   "file": "OnboardingWindow.xaml",
+   "cls": "OnboardingWindow",
+   "page": "",
+   "width": 640,
+   "height": 640,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:PathText",
+     "label": "路径",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathHint",
+     "label": "路径提示",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:OpenFolderButton",
+     "label": "打开数据目录"
+    },
+    {
+     "id": "click:EnterButton",
+     "label": "进入主界面"
+    }
+   ]
+  },
+  {
+   "key": "dlg.protection",
+   "group": "独立窗口",
+   "label": "防护告警弹窗",
+   "file": "ProtectionAlertWindow.xaml",
+   "cls": "ProtectionAlertWindow",
+   "page": "",
+   "width": 560,
+   "height": 620,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:ScopeText",
+     "label": "作用域文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:IconGlyph",
+     "label": "文本 IconGlyph",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeadlineText",
+     "label": "大标题",
+     "kind": "text"
+    },
+    {
+     "key": "txt:BodyText",
+     "label": "正文",
+     "kind": "text"
+    },
+    {
+     "key": "txt:FooterText",
+     "label": "页脚文案",
+     "kind": "text"
+    },
+    {
+     "key": "list:IssueList",
+     "label": "问题列表",
+     "kind": "list"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:SecondaryButton",
+     "label": "次按钮"
+    },
+    {
+     "id": "click:PrimaryButton",
+     "label": "主按钮（弹窗默认动作）"
+    }
+   ]
+  },
+  {
+   "key": "dlg.suspicious",
+   "group": "独立窗口",
+   "label": "沙箱复核进度窗",
+   "file": "SuspiciousScanWindow.xaml",
+   "cls": "SuspiciousScanWindow",
+   "page": "",
+   "width": 520,
+   "height": 460,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:FileText",
+     "label": "文件名",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PhaseText",
+     "label": "阶段文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathDetail",
+     "label": "路径详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HashDetail",
+     "label": "哈希详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:StageDetail",
+     "label": "阶段详情",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:DetailsToggle",
+     "label": "展开 / 收起详情"
+    }
+   ]
+  },
+  {
+   "key": "dlg.threat",
+   "group": "独立窗口",
+   "label": "威胁拦截弹窗",
+   "file": "ThreatAlertWindow.xaml",
+   "cls": "ThreatAlertWindow",
+   "page": "",
+   "width": 560,
+   "height": 660,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:ScopeText",
+     "label": "作用域文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:FolderGlyph",
+     "label": "文本 FolderGlyph",
+     "kind": "text"
+    },
+    {
+     "key": "txt:BadgeGlyph",
+     "label": "文本 BadgeGlyph",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HeadlineText",
+     "label": "大标题",
+     "kind": "text"
+    },
+    {
+     "key": "txt:SubText",
+     "label": "副标题",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ToggleText",
+     "label": "展开按钮文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ToggleChevron",
+     "label": "文本 ToggleChevron",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ThreatNameText",
+     "label": "威胁名称",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathText",
+     "label": "路径",
+     "kind": "text"
+    },
+    {
+     "key": "txt:ProcessText",
+     "label": "进程",
+     "kind": "text"
+    },
+    {
+     "key": "txt:DetectorText",
+     "label": "检出方",
+     "kind": "text"
+    },
+    {
+     "key": "txt:StateText",
+     "label": "处置状态",
+     "kind": "text"
+    },
+    {
+     "key": "txt:FooterText",
+     "label": "页脚文案",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:PrimaryButton",
+     "label": "主按钮（弹窗默认动作）"
+    },
+    {
+     "id": "click:SecondaryButton",
+     "label": "次按钮"
+    },
+    {
+     "id": "click:ToggleButton",
+     "label": "展开 / 收起详细信息"
+    }
+   ]
+  },
+  {
+   "key": "dlg.toast",
+   "group": "独立窗口",
+   "label": "右下角轻提示",
+   "file": "ToastWindow.xaml",
+   "cls": "ToastWindow",
+   "page": "",
+   "width": 396,
+   "height": 250,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:IconGlyph",
+     "label": "文本 IconGlyph",
+     "kind": "text"
+    },
+    {
+     "key": "txt:TitleText",
+     "label": "标题",
+     "kind": "text"
+    },
+    {
+     "key": "txt:MessageText",
+     "label": "消息正文",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:CloseButton",
+     "label": "关闭提示"
+    },
+    {
+     "id": "click:ActionButton",
+     "label": "操作按钮"
+    }
+   ]
+  },
+  {
+   "key": "dlg.upload",
+   "group": "独立窗口",
+   "label": "上传进度窗",
+   "file": "UploadWindow.xaml",
+   "cls": "UploadWindow",
+   "page": "",
+   "width": 520,
+   "height": 460,
+   "bg": "#0f1117",
+   "sources": [
+    {
+     "key": "txt:FileText",
+     "label": "文件名",
+     "kind": "text"
+    },
+    {
+     "key": "txt:UploadText",
+     "label": "上传状态文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PercentText",
+     "label": "百分比",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PhaseText",
+     "label": "阶段文案",
+     "kind": "text"
+    },
+    {
+     "key": "txt:PathDetail",
+     "label": "路径详情",
+     "kind": "text"
+    },
+    {
+     "key": "txt:HashDetail",
+     "label": "哈希详情",
+     "kind": "text"
+    }
+   ],
+   "actions": [
+    {
+     "id": "win.close",
+     "label": "关闭这个窗口"
+    },
+    {
+     "id": "click:DetailsToggle",
+     "label": "展开 / 收起详情"
+    }
+   ]
+  }
+ ],
+ "components": [
+  {
+   "type": "text",
+   "label": "文本",
+   "desc": "标题、说明、数字都行；可绑定实时数据",
+   "props": {
+    "text": "文本内容",
+    "size": 16,
+    "bold": false,
+    "color": "#e6edf3",
+    "align": "left"
+   }
+  },
+  {
+   "type": "button",
+   "label": "按钮",
+   "desc": "可绑内置动作、网址或本地程序",
+   "props": {
+    "text": "按钮",
+    "icon": "",
+    "size": 14,
+    "bg": "#00d4aa",
+    "fg": "#06121a",
+    "border": "#00d4aa",
+    "radius": 8
+   }
+  },
+  {
+   "type": "panel",
+   "label": "卡片 / 面板",
+   "desc": "带底色和圆角的容器，可加左上角小标题",
+   "props": {
+    "title": "",
+    "bg": "#161c28",
+    "border": "#253044",
+    "radius": 12
+   }
+  },
+  {
+   "type": "icon",
+   "label": "图标",
+   "desc": "系统 Fluent 图标字形或任意 emoji",
+   "props": {
+    "glyph": "",
+    "size": 28,
+    "color": "#00d4aa"
+   }
+  },
+  {
+   "type": "image",
+   "label": "图片",
+   "desc": "填 https 图片地址或本机绝对路径",
+   "props": {
+    "src": ""
+   }
+  },
+  {
+   "type": "progress",
+   "label": "进度条 / 进度环",
+   "desc": "绑定百分比或计数类数据源",
+   "props": {
+    "style": "bar",
+    "color": "#00d4aa",
+    "track": "#1e293b",
+    "thickness": 8
+   }
+  },
+  {
+   "type": "badge",
+   "label": "状态徽章",
+   "desc": "胶囊 + 小圆点，可绑实时状态文案",
+   "props": {
+    "text": "状态",
+    "bg": "#132a2a",
+    "fg": "#00d4aa",
+    "dot": "#00d4aa",
+    "size": 12
+   }
+  },
+  {
+   "type": "divider",
+   "label": "分割线",
+   "props": {
+    "color": "#253044"
+   },
+   "desc": "一条细线"
+  },
+  {
+   "type": "list",
+   "label": "数据列表",
+   "desc": "绑定事件流 / 待决 / 隔离区 / 历史 / 命中列表",
+   "props": {
+    "bg": "transparent"
+   }
+  },
+  {
+   "type": "input",
+   "label": "输入框",
+   "desc": "绑定原界面里的输入框（搜索、超时秒数）",
+   "props": {
+    "bg": "#0f1117",
+    "fg": "#e6edf3",
+    "border": "#253044",
+    "radius": 8,
+    "placeholder": "输入…",
+    "size": 13
+   }
+  }
+ ],
+ "icons": [
+  {
+   "glyph": "",
+   "name": "盾牌"
+  },
+  {
+   "glyph": "",
+   "name": "警告"
+  },
+  {
+   "glyph": "",
+   "name": "盾牌(实)"
+  },
+  {
+   "glyph": "",
+   "name": "锁"
+  },
+  {
+   "glyph": "",
+   "name": "搜索"
+  },
+  {
+   "glyph": "",
+   "name": "历史"
+  },
+  {
+   "glyph": "",
+   "name": "文件"
+  },
+  {
+   "glyph": "",
+   "name": "设置"
+  },
+  {
+   "glyph": "",
+   "name": "刷新"
+  },
+  {
+   "glyph": "",
+   "name": "下载"
+  },
+  {
+   "glyph": "",
+   "name": "上传"
+  },
+  {
+   "glyph": "",
+   "name": "关闭"
+  },
+  {
+   "glyph": "",
+   "name": "返回"
+  },
+  {
+   "glyph": "",
+   "name": "收藏"
+  },
+  {
+   "glyph": "",
+   "name": "收藏(实)"
+  },
+  {
+   "glyph": "",
+   "name": "用户"
+  },
+  {
+   "glyph": "",
+   "name": "消息"
+  },
+  {
+   "glyph": "",
+   "name": "云"
+  },
+  {
+   "glyph": "",
+   "name": "终端"
+  },
+  {
+   "glyph": "",
+   "name": "信息"
+  },
+  {
+   "glyph": "",
+   "name": "闪电"
+  },
+  {
+   "glyph": "",
+   "name": "时钟"
+  },
+  {
+   "glyph": "",
+   "name": "文档"
+  },
+  {
+   "glyph": "",
+   "name": "勾"
+  }
+ ]
+}

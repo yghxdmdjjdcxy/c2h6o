@@ -21,6 +21,8 @@ builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
 builder.Services.AddSingleton<WorkshopApi>();
 builder.Services.AddHostedService<WorkshopNotifier>();
+builder.Services.AddSingleton<UiStudioApi>();
+builder.Services.AddHostedService<UiStudioBuildWorker>();
 builder.Services.AddCors(o => o.AddPolicy("c2h6o-api", p => p
     // API 用 Bearer Key，不靠 Cookie；允许浏览器直接调用，预检不再被 401 挡掉
     .AllowAnyOrigin()
@@ -67,6 +69,9 @@ await workshopApi.EnsureSchemaAsync();
 var statusStore = app.Services.GetRequiredService<StatusStore>();
 await statusStore.EnsureSchemaAsync();
 
+var uiStudio = app.Services.GetRequiredService<UiStudioApi>();
+await uiStudio.EnsureSchemaAsync();
+
 // 样本按危险等级镜像进自建云盘（Cloudreve）；没配就自动跳过
 Cloudrive.StartMirror(storage.Ds, cfg.DataDir);
 
@@ -86,6 +91,7 @@ app.Use(async (ctx, next) =>
         || path.StartsWithSegments("/admin")
         || path.StartsWithSegments("/feedback")
         || path.StartsWithSegments("/workshop")
+        || path.StartsWithSegments("/studio")
         || path.StartsWithSegments("/status")
         || path.StartsWithSegments("/thanks")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
@@ -167,6 +173,7 @@ app.MapBillingApi();
 AdminApi.MapAdminApi(app);
 WorkshopApi.MapWorkshopApi(app);
 StatusApi.MapStatusApi(app);
+uiStudio.MapUiStudioApi(app);
 
 app.MapGet("/healthz", async (Storage db, Queue q) =>
 {

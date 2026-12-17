@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>软件 UI 自定义 · C2H6O</title>
+<meta name="description" content="C2H6O 软件 UI 自定义：像 Scratch 一样从左侧组件库拖内容到舞台，画完直接生成属于你自己的 C2H6O 客户端 EXE。">
+<link rel="stylesheet" href="/assets/site.css?v=20261217a">
+<link rel="stylesheet" href="/assets/studio.css?v=20261217a">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a class="on" href="/studio">UI 工作室</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/open">控制台</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div id="gate" class="sb-gate">
+  <div class="card">
+    <h2>先登录一下</h2>
+    <p>「软件 UI 自定义」跟着 C2H6O 开放平台账号走。登录后画好的界面和生成的 EXE 都会存在你自己的账号下。</p>
+    <a class="btn primary" href="/open">去开放平台登录</a>
+  </div>
+</div>
+
+<div id="app" class="studio" hidden>
+  <!-- 顶栏 -->
+  <div class="sb-top">
+    <div class="sb-title"><i>UI</i>软件 UI 自定义</div>
+    <select id="projSel" class="sb-sel" title="切换项目" style="max-width:180px"></select>
+    <button class="sb-btn sm" id="btnNewProj" title="新建一个界面项目">＋ 新建</button>
+    <button class="sb-btn sm danger" id="btnDelProj" title="删除当前项目">删除</button>
+    <input id="projName" class="sb-in" style="width:150px" maxlength="30" placeholder="项目名">
+    <span class="sb-spacer"></span>
+    <span id="saveState" class="sb-saved">已保存</span>
+    <button class="sb-btn sm" id="btnUndo" title="撤销 Ctrl+Z">↶ 撤销</button>
+    <button class="sb-btn sm" id="btnRedo" title="重做 Ctrl+Y">↷ 重做</button>
+    <button class="sb-btn sm" id="btnSave" title="保存 Ctrl+S">保存</button>
+    <button class="sb-btn sm" id="btnPreview" title="隐藏选框，预览实际观感">预览</button>
+    <button class="sb-btn primary" id="btnBuild" title="保存并把画布编译成你自己的 C2H6O.UI.exe">⚡ 生成 EXE</button>
+  </div>
+
+  <div class="sb-main">
+    <!-- 左侧组件库 -->
+    <aside class="sb-palette" id="palette">
+      <h4>内容组件</h4>
+      <div id="palList"></div>
+      <h4>怎么玩</h4>
+      <div style="color:#5c6d85;font-size:12px;line-height:1.75;padding:0 4px">
+        · 把左侧组件<b style="color:#8ea0b8">拖</b>到中间舞台，或直接点一下加到舞台中央<br>
+        · 选中组件后，右边改<b style="color:#8ea0b8">内容 / 样式 / 绑定 / 动作</b><br>
+        · 「数据绑定」能让组件显示真实运行数据（扫描进度、事件流、待决数…）<br>
+        · 没画过的页面保持原界面不变；画了 ≥1 个组件才接管那一页<br>
+        · 生成由服务器交叉编译，<b style="color:#8ea0b8">CPU 限制 2 核</b>，大约 1～3 分钟
+      </div>
+    </aside>
+
+    <!-- 中间舞台 -->
+    <main class="sb-center">
+      <div class="sb-screenbar" id="screenBar"></div>
+      <div class="sb-stagescroll" id="stageScroll">
+        <div class="stage-box" id="stageBox">
+          <div class="sb-stage grid" id="stage"></div>
+        </div>
+      </div>
+      <div class="sb-hint">
+        <span>舞台尺寸：<b id="hintSize">—</b></span>
+        <span>当前屏幕：<b id="hintScreen">—</b></span>
+        <span>组件：<b id="hintCount">0</b></span>
+        <span>选中后 Del 删除 · 方向键微调 · Ctrl+D 复制</span>
+      </div>
+    </main>
+
+    <!-- 右侧属性面板 -->
+    <aside class="sb-inspect" id="inspect"></aside>
+  </div>
+</div>
+
+<!-- 生成进度弹窗 -->
+<div class="sb-modal" id="buildModal">
+  <div class="sb-dialog">
+    <h3 id="bmTitle">正在生成你的专属 EXE</h3>
+    <p class="sub" id="bmSub">服务端：生成 XAML + C# 代码 → 交叉编译 win-x64 单文件 → 打包完成即可下载</p>
+    <div class="steps" id="bmSteps">
+      <div class="step" data-s="queued"><span class="sd">1</span><span><b>排队</b><small>等编译位（同一时间只跑一个构建）</small></span></div>
+      <div class="step" data-s="generating"><span class="sd">2</span><span><b>生成界面代码</b><small>把舞台翻译成完整 XAML 与 C# 代码</small></span></div>
+      <div class="step" data-s="compiling"><span class="sd">3</span><span><b>编译 EXE（限 2 核）</b><small>dotnet publish · win-x64 自包含单文件</small></span></div>
+      <div class="step" data-s="done"><span class="sd">4</span><span><b>完成</b><small>下载后双击即可运行，替换原 C2H6O.UI.exe</small></span></div>
+    </div>
+    <div id="bmDetail" style="font-size:12.5px;color:#8ea0b8;min-height:18px"></div>
+    <div class="sb-log" id="bmLog" style="display:none"></div>
+    <div class="actions">
+      <button class="sb-btn sm" id="bmLogBtn" type="button">查看编译日志</button>
+      <button class="sb-btn" id="bmClose" type="button">关闭</button>
+      <a class="dl-link" id="bmDownload" style="display:none" href="#">⬇ 下载 C2H6O.UI.exe</a>
+    </div>
+  </div>
+</div>
+
+<div class="sb-toast" id="toast"></div>
+
+<script src="/assets/studio.js?v=20261217a" defer></script>
+</body></html>
