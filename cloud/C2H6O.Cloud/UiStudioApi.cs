@@ -137,7 +137,7 @@ public sealed class UiStudioApi
             var list = new List<object>();
             await using var conn = await Ds.OpenConnectionAsync();
             await using var cmd = new NpgsqlCommand("""
-                select p.id, p.name, p.revision, p.updated_at, p.layout,
+                select p.id, p.name, p.revision, p.updated_at,
                        (select count(*) from jsonb_object_keys(coalesce(p.layout->'screens', '{}'::jsonb))) as screens
                   from studio_projects p
                  where p.account_id = $1

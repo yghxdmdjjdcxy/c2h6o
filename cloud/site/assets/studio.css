@@ -6,8 +6,14 @@
   --sb-danger:#ff6b6b;
   background:#070b11; color:var(--sb-text);
   font: 13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  display:flex; flex-direction:column; height:calc(100vh - 66px); min-height:560px;
+  display:flex; flex-direction:column; height:calc(100vh - 67px); min-height:560px;
 }
+body.sb-live{ overflow:hidden; }
+.studio *::-webkit-scrollbar{ width:10px; height:10px; }
+.studio *::-webkit-scrollbar-track{ background:transparent; }
+.studio *::-webkit-scrollbar-thumb{ background:#1e2a3d; border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+.studio *::-webkit-scrollbar-thumb:hover{ background:#2c3d57; background-clip:padding-box; border:2px solid transparent; }
+.studio *{ scrollbar-width:thin; scrollbar-color:#1e2a3d transparent; }
 .studio button, .studio input, .studio select, .studio textarea{ font:inherit; color:inherit; }
 .sb-top{
   display:flex; align-items:center; gap:10px; padding:10px 16px; background:var(--sb-panel);
@@ -63,8 +69,8 @@
 /* 中间舞台 */
 .sb-center{ flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; }
 .sb-screenbar{
-  display:flex; align-items:center; gap:6px; padding:8px 14px; background:var(--sb-panel2); border-bottom:1px solid var(--sb-line);
-  overflow-x:auto; flex:none;
+  display:flex; align-items:center; gap:6px; row-gap:6px; padding:8px 14px; background:var(--sb-panel2); border-bottom:1px solid var(--sb-line);
+  flex-wrap:wrap; flex:none;
 }
 .sb-grp{ font-size:11px; color:var(--sb-dim); letter-spacing:.1em; margin:0 2px 0 8px; white-space:nowrap; }
 .sb-grp:first-child{ margin-left:0; }
@@ -154,11 +160,11 @@
 .sb-dialog .actions{ display:flex; gap:10px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
 .dl-link{ display:inline-flex; align-items:center; gap:8px; background:var(--sb-accent); color:#04211b; font-weight:700; padding:9px 18px; border-radius:10px; }
 .dl-link:hover{ background:var(--sb-accent2); }
-.sb-gate{ display:none; min-height:60vh; place-items:center; background:#070b11; color:#e6edf3; padding:40px 20px; }
-.sb-gate.show{ display:grid; }
-.sb-gate .card{ max-width:420px; text-align:center; background:#111823; border:1px solid #1f2a3c; border-radius:16px; padding:28px; }
-.sb-gate h2{ margin:0 0 8px; font-size:19px; color:#e6edf3; }
-.sb-gate p{ margin:0 0 18px; color:#8ea0b8; font-size:13px; }
+/* 未登录：沿用官网首页的浅色 Hero，登录后才进入深色工作台 */
+.sb-gate{ display:none; background:#fff; }
+.sb-gate.show{ display:block; }
+.studio[hidden]{ display:none !important; }
+.sb-gate .hero{ padding:64px 0 72px; }
 .sb-toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(10px); z-index:200; background:#16283a; border:1px solid #2a3a54;
   color:#e6edf3; padding:9px 18px; border-radius:10px; font-size:13px; opacity:0; transition:.2s; pointer-events:none; }
 .sb-toast.show{ opacity:1; transform:translateX(-50%); }

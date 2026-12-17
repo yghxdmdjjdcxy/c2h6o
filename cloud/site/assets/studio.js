@@ -34,6 +34,7 @@
   function showGate() {
     $('gate').classList.add('show');
     $('app').hidden = true;
+    document.body.classList.remove('sb-live');
   }
   async function api(path, opts) {
     opts = opts || {};
@@ -133,6 +134,7 @@
     S.me = me;
     $('gate').classList.remove('show');
     $('app').hidden = false;
+    document.body.classList.add('sb-live');
 
     try { S.catalog = await api('/studio/api/catalog'); }
     catch (e) { toast(e.message); return; }

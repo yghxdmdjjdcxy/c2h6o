@@ -865,6 +865,7 @@ body.guest .main{margin-left:0}
 
 <div id="toasts"></div>
 
+<script src="/assets/captcha.js?v=10"></script>
 <script>
 (function () {
   'use strict';
@@ -994,7 +995,11 @@ body.guest .main{margin-left:0}
           body: JSON.stringify({ email: email, password: $('l-pw').value, ticket: ticket })
         });
       })
-      .then(function () { return boot(); })
+      .then(function () {
+        var nx = new URLSearchParams(location.search).get('next') || '';
+        if (/^\/(?!\/)/.test(nx)) { location.href = nx; return; }
+        return boot();
+      })
       .catch(function (err) {
         if (err && err.message === 'cancelled') return;
         msg($('msg-login'), 'err', esc(err.message) + (err.code === 403 ? '　<a href="#" id="quick-resend">重发验证邮件</a>' : ''));
