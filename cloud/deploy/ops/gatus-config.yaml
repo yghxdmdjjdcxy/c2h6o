@@ -1,0 +1,121 @@
+# C2H6O 服务拨测（Gatus）
+# 部署位置：/opt/gatus/config.yaml；数据：/opt/gatus/data/gatus.db
+web:
+  address: 127.0.0.1
+  port: 3301
+
+storage:
+  type: sqlite
+  path: /opt/gatus/data/gatus.db
+  maximum-number-of-results: 1500   # 60s 间隔约保留 25 小时
+  maximum-number-of-events: 50
+
+ui:
+  title: C2H6O 服务拨测
+  description: C2H6O 官网、云端接口与核心服务的实时拨测状态
+  header: C2H6O 服务拨测
+  dashboard-heading: 实时拨测
+  dashboard-subheading: 每分钟对官网、接口与核心服务做一次真实探测
+  dark-mode: false
+
+endpoints:
+  # ---------------- 网站 ----------------
+  - name: 官网首页
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY] == pat(*C2H6O*)"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+
+  - name: 下载页
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/download"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 开放平台
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/open"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 软件 UI 自定义
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/studio"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 文档中心
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/docs"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 病毒库清单
+    group: 网站
+    url: "https://c2h6o-antivirus.ccwu.cc/defs/defs.json"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "has([BODY].version) == true"
+
+  # ---------------- 云端服务 ----------------
+  - name: 云端 API（公网）
+    group: 云端服务
+    url: "https://c2h6o-antivirus.ccwu.cc/healthz"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+
+  - name: 云端 API（源站）
+    group: 云端服务
+    url: "http://127.0.0.1:5080/healthz"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[BODY].db == true"
+      - "[BODY].redis == true"
+
+  - name: 服务状态接口
+    group: 云端服务
+    url: "https://c2h6o-antivirus.ccwu.cc/status/api/summary"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "has([BODY].components) == true"
+
+  - name: PostgreSQL
+    group: 云端服务
+    url: "tcp://127.0.0.1:5432"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: Redis
+    group: 云端服务
+    url: "tcp://127.0.0.1:6379"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: 沙箱宿主中继
+    group: 云端服务
+    url: "tcp://127.0.0.1:8899"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: 远程桌面代理
+    group: 云端服务
+    url: "tcp://127.0.0.1:6080"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"

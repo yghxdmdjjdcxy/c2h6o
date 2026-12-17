@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实时拨测 · C2H6O</title>
+<meta name="description" content="C2H6O 实时拨测：由 Gatus 每分钟对官网、云端接口与核心服务做一次真实探测。">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+  .up-hero{padding:64px 0 28px;background:linear-gradient(180deg,#f7faff,#fff 85%)}
+  .up-hero h1{font-size:clamp(30px,3.6vw,44px);margin:12px 0 12px}
+  .up-hero h1 em{font-style:normal;color:var(--accent)}
+  .up-hero p{max-width:720px;color:var(--muted);font-size:15.5px}
+  .overall{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;
+    margin-top:26px;padding:18px 22px;border-radius:16px;border:1px solid var(--ok-line);background:var(--ok-bg)}
+  .overall.warn{border-color:var(--warn-line);background:var(--warn-bg)}
+  .overall.bad{border-color:var(--danger-line);background:var(--danger-bg)}
+  .overall h2{font-size:21px;display:flex;align-items:center;gap:10px}
+  .overall .pulse{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(6,118,71,.4);animation:pulse 2s infinite}
+  .overall.warn .pulse{background:var(--warn);box-shadow:0 0 0 0 rgba(181,71,8,.4)}
+  .overall.bad .pulse{background:var(--danger);box-shadow:0 0 0 0 rgba(217,45,32,.4)}
+  .overall .stamp{color:var(--muted);font-size:12px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:18px 0 6px;font-size:12px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .legend .ok{background:#12b76a}.legend .down{background:#f04438}.legend .nodata{background:#d0d5dd}
+  .grp-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.08em;margin:26px 0 10px}
+  .svc-list{display:flex;flex-direction:column;gap:14px}
+  .svc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 1px 2px rgba(16,24,40,.03);
+    opacity:0;transform:translateY(10px);animation:rise .55s cubic-bezier(.2,.7,.2,1) forwards}
+  .svc-head{display:flex;justify-content:space-between;gap:16px;align-items:start}
+  .svc h3{font-size:16px}.svc .desc{color:var(--muted);font-size:12.5px;margin-top:3px}
+  .badge{font-size:11px;padding:3px 10px;border-radius:999px;border:1px solid var(--ok-line);background:var(--ok-bg);color:var(--ok);font-weight:650;white-space:nowrap}
+  .badge.down{border-color:var(--danger-line);background:var(--danger-bg);color:var(--danger)}
+  .badge.nodata{border-color:var(--line);background:var(--bg-soft);color:var(--dim)}
+  .svc-meta{display:flex;gap:18px;flex-wrap:wrap;margin:9px 0 12px;font-size:11.5px;color:var(--dim)}
+  .svc-meta b{color:var(--muted);font-weight:650}
+  .bars{display:flex;gap:3px;align-items:end;height:38px;padding-top:3px}
+  .bar{flex:1;min-width:2px;height:100%;border:0;padding:0;border-radius:3px;cursor:pointer;background:#12b76a;
+    transform:scaleY(.08);transform-origin:bottom;transition:transform .18s ease, filter .18s ease}
+  .bar.ok{background:#12b76a}.bar.down{background:#f04438}.bar.nodata{background:#d0d5dd;cursor:default}
+  .bar:hover{filter:brightness(.9)}.bar.active{outline:2px solid var(--accent);outline-offset:1px}
+  .bar.done{transform:scaleY(1)}
+  .svc-detail{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--bg-soft);border:1px solid var(--line);font-size:12px;color:var(--muted);display:none}
+  .svc-detail.open{display:block}
+  .svc-detail .row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px}
+  .svc-detail .row b{color:var(--ink)}
+  .svc-detail .err{color:var(--danger);word-break:break-all;margin-top:4px}
+  .skeleton{height:150px;border-radius:16px;background:linear-gradient(90deg,#f1f4f9 25%,#e9eef6 37%,#f1f4f9 63%);background-size:400% 100%;animation:sh 1.4s infinite}
+  .empty{padding:26px;text-align:center;color:var(--dim);border:1px dashed var(--line);border-radius:14px}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(6,118,71,0)}100%{box-shadow:0 0 0 0 rgba(6,118,71,0)}}
+  @keyframes rise{to{opacity:1;transform:none}}
+  @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
+  @media(max-width:820px){.bars{gap:2px}.svc-meta{gap:10px}}
+  @media(max-width:520px){.up-hero{padding:46px 0 18px}.svc{padding:15px 14px}.svc h3{font-size:14.5px}.bar{border-radius:2px}}
+  @media(prefers-reduced-motion:reduce){.svc{opacity:1;transform:none;animation:none}.bar{transform:none;transition:none}.overall .pulse,.skeleton{animation:none}}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links">
+    <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+    <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a>
+    <a href="/things">服务状态</a>
+  </nav>
+  <div class="nav-cta"><a class="btn ghost" href="/thanks">鸣谢</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="up-hero"><div class="wrap">
+  <div class="eyebrow">LIVE PROBE · GATUS · 60S</div>
+  <h1>每一次拨测，<em>都摆在明面上。</em></h1>
+  <p>这一页由 Gatus 驱动：每分钟从源站对官网页面、云端接口和核心服务做一次真实探测。每格代表最近一次探测，绿色正常、红色异常；点任意一格可以看当次的延迟和判定条件。逐次数据保留最近约 25 小时，页面每 30 秒自动刷新。</p>
+  <div class="overall" id="overall"><h2><span class="pulse"></span><span id="overall-text">正在读取拨测数据…</span></h2><span class="stamp" id="overall-stamp">—</span></div>
+  <div class="legend"><span><i class="ok"></i>正常</span><span><i class="down"></i>异常</span><span><i class="nodata"></i>等待探测</span><span style="color:var(--dim)">拨测与站点在同一台源站上运行，源站整体失联时本页也会一起不可用。</span></div>
+</div></div>
+
+<section class="pad tight"><div class="wrap">
+  <div class="sec-head"><div><div class="eyebrow">ENDPOINTS</div><h2>拨测项目</h2><p>分三组：网站页面、云端服务与本机核心端口。所有条件都必须通过才算正常。</p></div>
+    <a class="btn ghost" href="/things">查看 90 天统计</a></div>
+  <div id="groups"><div class="skeleton" style="margin-top:20px"></div><div class="skeleton" style="margin-top:14px"></div></div>
+  <p style="color:var(--dim);font-size:11.5px;margin-top:18px">探测结果来自源站的一次真实请求，延迟包含网络往返，不代表单一用户的实际访问速度；内部端口只做连通性探测，页面不展示端口号与内部地址。</p>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p></div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/workshop">协作修改</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/thanks">鸣谢</a><a href="mailto:feedback-c2h6o@v.cd">来信</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><span class="mono">probe · gatus · live</span></div>
+</div></footer>
+
+<script>
+(function () {
+  var groupOrder = ['网站', '云端服务'];
+  var groupDesc = {
+    '网站': '公网访问官网页面与公开接口，验证 Cloudflare → nginx → 源站整条链路。',
+    '云端服务': '直接访问云端 API、服务状态接口与本机核心端口，绕开公网链路看源站自身是否健康。'
+  };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var dt = function (v) { if (!v) return '—'; try { return new Date(v).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai', hour12:false}); } catch (e) { return String(v); } };
+  var msFmt = function (ns) { if (ns == null) return '—'; var ms = ns / 1e6; return (ms >= 1000 ? (ms/1000).toFixed(2) + ' s' : Math.round(ms) + ' ms'); };
+  function cleanPath(u) {
+    if (!u) return '';
+    try {
+      if (u.indexOf('tcp://') === 0) return '本机端口连通性探测';
+      var x = new URL(u);
+      if (x.hostname === '127.0.0.1') return '源站内部接口 · 本机直连';
+      return x.host + x.pathname;
+    } catch (e) { return u; }
+  }
+  function detailHtml(r) {
+    if (!r) return '';
+    var conds = (r.conditionResults || []).map(function (c) {
+      return '<div>' + (c.success ? '✓ ' : '✗ ') + esc(c.condition) + '</div>';
+    }).join('');
+    var errs = (r.errors || []).map(function (e) { return '<div class="err">' + esc(e) + '</div>'; }).join('');
+    return '<div class="row"><span>时间 <b>' + esc(dt(r.timestamp)) + '</b></span><span>结果 <b>' + (r.success ? '正常' : '异常') + '</b></span>' +
+      '<span>耗时 <b>' + esc(msFmt(r.duration)) + '</b></span>' + (r.status != null ? '<span>HTTP <b>' + esc(r.status) + '</b></span>' : '') + '</div>' +
+      '<div class="row" style="gap:8px;flex-direction:column">' + conds + '</div>' + errs;
+  }
+
+  var lastData = [];
+
+  function render(list) {
+    lastData = list || [];
+    var groups = {};
+    lastData.forEach(function (ep) { (groups[ep.group || '其他'] = groups[ep.group || '其他'] || []).push(ep); });
+    var names = Object.keys(groups).sort(function (a, b) {
+      var ia = groupOrder.indexOf(a), ib = groupOrder.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+    });
+    var total = lastData.length, down = 0, noData = 0;
+    lastData.forEach(function (ep) {
+      var rs = ep.results || [];
+      if (!rs.length) { noData++; return; }
+      if (!rs[rs.length - 1].success) down++;
+    });
+    var overall = document.getElementById('overall');
+    overall.className = 'overall' + (down ? ' bad' : (noData && noData === total ? '' : ''));
+    document.getElementById('overall-text').textContent = down ? (down + ' 项拨测异常') : (total && noData === total ? '等待首次探测…' : '全部拨测正常');
+    document.getElementById('overall-stamp').textContent = '更新于 ' + dt(new Date().toISOString()) + ' · 每分钟探测';
+
+    var host = document.getElementById('groups');
+    if (!total) { host.innerHTML = '<div class="empty">还没有拨测项目。</div>'; return; }
+    host.innerHTML = names.map(function (g) {
+      var eps = groups[g];
+      return '<div class="grp-title">' + esc(g) + ' · ' + eps.length + ' 项</div>' +
+        (groupDesc[g] ? '<p style="color:var(--muted);font-size:12.5px;margin:-4px 0 12px">' + esc(groupDesc[g]) + '</p>' : '') +
+        '<div class="svc-list">' + eps.map(function (ep, ei) {
+          var rs = (ep.results || []).slice().sort(function (a, b) { return new Date(a.timestamp) - new Date(b.timestamp); });
+          var last = rs[rs.length - 1];
+          var ok = last && last.success;
+          var state = !last ? 'nodata' : (ok ? 'ok' : 'down');
+          var label = !last ? '等待探测' : (ok ? '正常' : '异常');
+          var win = rs.slice(-1440);
+          var ups = win.filter(function (r) { return r.success; }).length;
+          var pct = win.length ? (ups / win.length * 100).toFixed(2) + '%' : '—';
+          var goodLat = win.filter(function (r) { return typeof r.duration === 'number'; }).slice(-20);
+          var avg = goodLat.length ? goodLat.reduce(function (s, r) { return s + r.duration; }, 0) / goodLat.length : null;
+          var shown = rs.slice(-72);
+          var bars = shown.map(function (r, i) {
+            return '<button type="button" class="bar ' + (r.success ? 'ok' : 'down') + '" data-i="' + (rs.length - shown.length + i) + '" ' +
+              'title="' + esc(dt(r.timestamp) + ' · ' + (r.success ? '正常' : '异常') + ' · ' + msFmt(r.duration)) + '" style="transition-delay:' + (i * 2) + 'ms"></button>';
+          }).join('');
+          if (!shown.length) bars = '<div class="bar nodata"></div>';
+          return '<article class="svc" data-eps-index="' + lastData.indexOf(ep) + '" style="animation-delay:' + (ei * 50) + 'ms">' +
+            '<div class="svc-head"><div><h3>' + esc(ep.name) + '</h3><div class="desc">' + esc(cleanPath(ep.url)) + '</div></div>' +
+            '<span class="badge ' + (state === 'ok' ? '' : state) + '">' + label + '</span></div>' +
+            '<div class="svc-meta"><span>可用性 <b>' + pct + '</b> 最近 ' + win.length + ' 次</span>' +
+            '<span>平均延迟 <b>' + msFmt(avg) + '</b></span><span>最近延迟 <b>' + (last ? msFmt(last.duration) : '—') + '</b></span>' +
+            '<span>最近探测 <b>' + (last ? dt(last.timestamp) : '—') + '</b></span></div>' +
+            '<div class="bars" role="group" aria-label="' + esc(ep.name) + ' 最近探测">' + bars + '</div>' +
+            '<div class="svc-detail"></div></article>';
+        }).join('') + '</div>';
+    }).join('');
+
+    requestAnimationFrame(function () {
+      document.querySelectorAll('.bar').forEach(function (b) { b.classList.add('done'); });
+    });
+    document.querySelectorAll('.bar[data-i]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('.bar.active').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        var card = b.closest('.svc');
+        var ep = lastData[Number(card.dataset.epsIndex)];
+        var rs = (ep.results || []).slice().sort(function (a, c) { return new Date(a.timestamp) - new Date(c.timestamp); });
+        var r = rs[Number(b.dataset.i)];
+        var box = card.querySelector('.svc-detail');
+        box.innerHTML = detailHtml(r);
+        box.classList.add('open');
+      });
+    });
+  }
+
+  function load() {
+    fetch('/uptime/api/v1/endpoints/statuses', {cache:'no-store', headers:{accept:'application/json'}})
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) { render(j instanceof Array ? j : (j.endpoints || [])); })
+      .catch(function () {
+        document.getElementById('overall').className = 'overall bad';
+        document.getElementById('overall-text').textContent = '拨测接口暂时不可用';
+        document.getElementById('overall-stamp').textContent = '稍后自动重试';
+        document.getElementById('groups').innerHTML = '<div class="empty">拨测数据读取失败，页面会在 30 秒后重试。</div>';
+      });
+  }
+  load();
+  setInterval(load, 30000);
+})();
+</script>
+</body></html>

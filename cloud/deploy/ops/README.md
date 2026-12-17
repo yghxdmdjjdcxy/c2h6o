@@ -19,6 +19,8 @@
 | `c2h6o-restart-request.sh` | `/usr/local/sbin/c2h6o-restart-request` |
 | `c2h6o-restart-resume.sh` | `/usr/local/sbin/c2h6o-restart-resume` |
 | `c2h6o-restart-trigger.path` / `c2h6o-restart-request.service` / `c2h6o-restart-resume.service` | `/etc/systemd/system/` |
+| `gatus-config.yaml` | `/opt/gatus/config.yaml`（Gatus 服务拨测，数据 `/opt/gatus/data/gatus.db`，监听 `127.0.0.1:3301`） |
+| `gatus.service` | `/etc/systemd/system/gatus.service`（二进制 `/opt/gatus/gatus`，运行用户 `gatus`） |
 
 约定：
 

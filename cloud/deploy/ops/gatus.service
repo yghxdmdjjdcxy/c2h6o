@@ -1,0 +1,23 @@
+[Unit]
+Description=C2H6O Uptime Probing (Gatus)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gatus
+Group=gatus
+WorkingDirectory=/opt/gatus
+Environment=GATUS_CONFIG_PATH=/opt/gatus/config.yaml
+ExecStart=/opt/gatus/gatus
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gatus/data
+PrivateTmp=true
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
