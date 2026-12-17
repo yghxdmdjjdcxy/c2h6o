@@ -167,6 +167,456 @@
     return { bg: C.bg, elements: els };
   }
 
+
+  /* ================= 其余 15 个屏幕的初始框架 ================= */
+  function starterChrome(E, activeKey) {
+    var els = [];
+    els.push(E('panel', 0, 0, 184, 760, { title: '', bg: C.card, border: C.line, radius: 0 }));
+    els.push(E('icon', 18, 15, 24, 24, { glyph: '\ue72e', size: 20, color: C.accent }));
+    els.push(E('text', 48, 12, 120, 22, { text: 'C2H6O', size: 15, bold: true, color: C.ink, align: 'left' }));
+    els.push(E('text', 48, 34, 120, 16, { text: '用户态实时防护', size: 10, color: C.dim, align: 'left' }));
+    els.push(E('divider', 18, 62, 148, 1, { color: '#EEF1F6' }));
+    var nav = [
+      ['\ue80f', '首页', 'click:NavHome', 'main.home'],
+      ['\ue721', '扫描', 'click:NavScan', 'main.scan'],
+      ['\ue7ba', '待决', 'click:NavVerdict', 'main.verdict'],
+      ['\ue72e', '隔离区', 'click:NavQuarantine', 'main.quarantine'],
+      ['\ue81c', '历史', 'click:NavHistory', 'main.history'],
+      ['\ue713', '策略', 'click:NavPolicy', 'main.policy'],
+      ['\ue90f', '工具与病毒库', 'click:NavTools', 'main.tools']
+    ];
+    nav.forEach(function (it, i) {
+      var on = it[3] === activeKey;
+      els.push(E('button', 12, 84 + i * 42, 160, 36, {
+        text: it[1], icon: it[0], size: 13,
+        bg: on ? C.soft : C.card, fg: on ? C.accent : '#3b475c',
+        border: on ? C.soft : C.card, radius: 10
+      }, '', it[2]));
+    });
+    els.push(E('divider', 18, 640, 148, 1, { color: '#EEF1F6' }));
+    els.push(E('badge', 14, 656, 156, 26, { text: '引擎在线', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:RailEngineText'));
+    els.push(E('badge', 14, 690, 156, 26, { text: '服务在线', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:RailServiceText'));
+    els.push(E('text', 18, 728, 140, 16, { text: 'v0.6.2', size: 10.5, color: C.faint, align: 'left' }, 'txt:RailVersionText'));
+    els.push(E('badge', 936, 10, 108, 24, { text: 'audit', bg: '#FDF4E2', fg: C.warn, dot: 'none', size: 11 }, 'txt:ModePillText'));
+    els.push(E('button', 1056, 8, 34, 28, { text: '', icon: '\ue921', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.minimize'));
+    els.push(E('button', 1092, 8, 34, 28, { text: '', icon: '\ue922', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.maximize'));
+    els.push(E('button', 1128, 8, 34, 28, { text: '', icon: '\ue8bb', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.close'));
+    return els;
+  }
+
+  function starterScan() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.scan'));
+    E('text', 204, 60, 200, 30, { text: '扫描', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 420, 18, { text: '选择一种扫描方式', size: 12, color: C.dim, align: 'left' });
+    E('button', 204, 124, 224, 50, { text: '扫描单个文件', icon: '\ue8a5', size: 13, bg: C.card, fg: C.ink, border: C.line, radius: 12 }, '', 'content:扫描单个文件');
+    E('button', 446, 124, 224, 50, { text: '扫描目录', icon: '\ue8b7', size: 13, bg: C.card, fg: C.ink, border: C.line, radius: 12 }, '', 'content:扫描目录');
+    E('button', 688, 124, 224, 50, { text: '全盘扫描', icon: '\ue7f4', size: 13, bg: C.card, fg: C.ink, border: C.line, radius: 12 }, '', 'content:全盘扫描');
+    E('button', 930, 124, 226, 50, { text: '快速查杀', icon: '\ue721', size: 13, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 12 }, '', 'click:ScanStartButton');
+    E('panel', 204, 190, 952, 176, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 206, 120, 16, { text: '扫描进度', size: 11, color: C.dim, align: 'left' });
+    E('text', 228, 226, 120, 42, { text: '0%', size: 28, bold: true, color: C.ink, align: 'left' }, 'txt:ScanPercentText');
+    E('text', 342, 240, 260, 20, { text: '尚未开始', size: 12, color: C.dim, align: 'left' }, 'txt:ScanPhaseText');
+    E('progress', 228, 280, 440, 10, { color: C.accent, track: C.line }, 'txt:ScanPercentText');
+    E('text', 228, 302, 440, 18, { text: '点右上角开始一次快速查杀', size: 11, color: C.dim, align: 'left' }, 'txt:ScanDetailText');
+    E('badge', 700, 226, 124, 28, { text: '恶意 0', bg: C.badSoft, fg: C.bad, dot: 'none', size: 11 }, 'txt:ScanMaliciousText');
+    E('badge', 836, 226, 124, 28, { text: '可疑 0', bg: C.warnSoft, fg: C.warn, dot: 'none', size: 11 }, 'txt:ScanSuspiciousText');
+    E('badge', 972, 226, 124, 28, { text: '规则命中 0', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:ScanRuleText');
+    E('badge', 700, 262, 124, 28, { text: '模型标记 0', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:ScanMlText');
+    E('badge', 836, 262, 124, 28, { text: '缓存跳过 0', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:ScanCacheText');
+    E('badge', 972, 262, 124, 28, { text: '用时 —', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:ScanElapsedText');
+    E('badge', 700, 302, 140, 28, { text: '已扫描 0 / 0', bg: C.soft, fg: C.accent, dot: 'none', size: 11 }, 'txt:ScanIndexText');
+    E('text', 848, 306, 284, 18, { text: '', size: 11, color: C.dim, align: 'right' }, 'txt:ScanFileText');
+    E('panel', 204, 382, 952, 344, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 398, 100, 22, { text: '本次命中', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 328, 402, 300, 18, { text: '只有可疑和恶意会列在这里', size: 11, color: C.dim, align: 'left' }, 'txt:ScanFindingsHint');
+    E('divider', 228, 430, 904, 1, { color: '#EEF1F6' });
+    E('list', 228, 440, 904, 266, { bg: 'transparent' }, 'list:ScanFindings');
+    E('text', 228, 698, 400, 18, { text: '还没有命中。', size: 11, color: C.dim, align: 'left' }, 'txt:ScanEmpty');
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterVerdict() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.verdict'));
+    E('text', 204, 60, 200, 30, { text: '判定', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 620, 18, { text: '等待策略服务状态…', size: 12, color: C.dim, align: 'left' }, 'txt:VerdictSubtitle');
+    E('panel', 204, 128, 952, 596, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('list', 228, 148, 904, 514, { bg: 'transparent' }, 'list:PendingList');
+    E('text', 228, 680, 600, 20, { text: '当前没有需要裁决的文件。', size: 11.5, color: C.dim, align: 'left' }, 'txt:EmptyPending');
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterQuarantine() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.quarantine'));
+    E('text', 204, 60, 200, 30, { text: '隔离区', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 620, 18, { text: '等待策略服务状态…', size: 12, color: C.dim, align: 'left' }, 'txt:QuarantineSubtitle');
+    E('button', 948, 64, 96, 34, { text: '重新扫描', icon: '\ue72c', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'content:重新扫描');
+    E('button', 1052, 64, 104, 34, { text: '一键消毒', icon: '\ue72e', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'content:一键消毒');
+    E('panel', 204, 128, 952, 596, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('list', 228, 148, 904, 514, { bg: 'transparent' }, 'list:QuarantineList');
+    E('text', 228, 680, 500, 20, { text: '隔离区为空。', size: 11.5, color: C.dim, align: 'left' }, 'txt:EmptyQuarantine');
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterHistory() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.history'));
+    E('text', 204, 60, 200, 30, { text: '历史', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 620, 18, { text: '只在本机留档，可查询，不提供导出', size: 12, color: C.dim, align: 'left' }, 'txt:HistorySubtitle');
+    E('input', 204, 126, 420, 38, { text: '名字 / 路径 / 哈希', bg: C.card, fg: C.ink, border: C.line, radius: 10 }, 'in:HistorySearch');
+    E('button', 636, 126, 76, 38, { text: '查询', icon: '\ue721', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'content:查询');
+    E('panel', 204, 180, 952, 544, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 196, 100, 22, { text: '命中记录', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 328, 200, 220, 18, { text: '0 条', size: 11, color: C.dim, align: 'left' }, 'txt:HistoryCountText');
+    E('divider', 228, 228, 904, 1, { color: '#EEF1F6' });
+    E('list', 228, 238, 904, 452, { bg: 'transparent' }, 'list:HistoryList');
+    E('text', 228, 696, 500, 18, { text: '还没有记录。', size: 11, color: C.dim, align: 'left' }, 'txt:HistoryEmpty');
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterPolicy() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.policy'));
+    E('text', 204, 60, 200, 30, { text: '策略', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 520, 18, { text: '开关直接写回策略服务，切换即生效', size: 12, color: C.dim, align: 'left' });
+    E('text', 700, 72, 230, 20, { text: '', size: 11, color: C.dim, align: 'right' }, 'txt:SettingsStatus');
+    E('button', 1056, 64, 100, 34, { text: '保存', icon: '\ue74e', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'content:保存');
+    E('panel', 204, 128, 600, 340, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 144, 200, 22, { text: '防护开关', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    var toggles = [
+      ['实时处置', 'click:ModeToggle'],
+      ['自动沙箱', 'click:SandboxToggle'],
+      ['Defender 预扫', 'click:PreScanToggle'],
+      ['机器学习判定', 'click:MlToggle'],
+      ['回滚保护', 'click:RollbackToggle']
+    ];
+    toggles.forEach(function (t, i) {
+      E('button', 228, 180 + i * 54, 552, 44, { text: t[0], icon: '\ue713', size: 13, bg: C.soft2, fg: C.ink, border: C.line, radius: 10 }, '', t[1]);
+    });
+    E('panel', 204, 484, 600, 240, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 500, 200, 22, { text: '引擎与规则', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 228, 534, 100, 18, { text: '规则引擎', size: 11, color: C.dim, align: 'left' });
+    E('badge', 320, 530, 120, 26, { text: '0 条', bg: C.soft, fg: C.accent, dot: 'none', size: 11 }, 'txt:RuleChipText');
+    E('text', 460, 534, 100, 18, { text: '已知良好缓存', size: 11, color: C.dim, align: 'left' });
+    E('badge', 568, 530, 120, 26, { text: '0 个', bg: C.soft, fg: C.accent, dot: 'none', size: 11 }, 'txt:CacheChipText');
+    E('text', 228, 566, 552, 18, { text: 'YARA 子集规则', size: 11, color: C.dim, align: 'left' }, 'txt:RuleCaption');
+    E('text', 228, 592, 552, 18, { text: '基线模型参与打分', size: 11, color: C.dim, align: 'left' }, 'txt:MlCaption');
+    E('badge', 228, 624, 160, 28, { text: '引擎 —', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:EngineChipText');
+    E('text', 400, 630, 380, 18, { text: '修改后点右上角保存，立即写回策略服务', size: 11, color: C.dim, align: 'left' });
+    E('panel', 820, 128, 336, 596, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 844, 144, 200, 22, { text: '裁决与回滚', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 844, 182, 180, 18, { text: '裁决等待时间', size: 11, color: C.dim, align: 'left' });
+    E('input', 844, 206, 120, 38, { text: '30', bg: C.card, fg: C.ink, border: C.line, radius: 10 }, 'in:TimeoutBox');
+    E('text', 976, 216, 150, 18, { text: '秒 · 超时按阻止处理', size: 11, color: C.dim, align: 'left' });
+    E('text', 844, 268, 288, 80, { text: '', size: 11.5, color: C.dim, align: 'left' }, 'txt:RollbackCaption');
+    E('text', 844, 684, 288, 18, { text: '更多策略项将在后续版本开放', size: 10.5, color: C.faint, align: 'left' });
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterTools() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    els = els.concat(starterChrome(E, 'main.tools'));
+    E('text', 204, 60, 200, 30, { text: '工具', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 204, 94, 420, 18, { text: '日志、目录与服务信息', size: 12, color: C.dim, align: 'left' });
+    E('panel', 204, 128, 604, 330, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 144, 200, 22, { text: '病毒库', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 228, 180, 50, 18, { text: '版本', size: 11, color: C.dim, align: 'left' });
+    E('text', 288, 178, 280, 22, { text: '读取中', size: 14, bold: true, color: C.ink, align: 'left' }, 'txt:DefsVersionText');
+    E('text', 228, 214, 556, 48, { text: '更新包经 RSA 签名并校验 SHA-256，装进来的是纯数据，不会执行库里的任何代码。', size: 11, color: C.dim, align: 'left' }, 'txt:DefsCaption');
+    E('button', 228, 292, 124, 38, { text: '检查更新', icon: '\ue72c', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:DefsCheckBtn');
+    E('button', 364, 292, 136, 38, { text: '下载并安装', icon: '\ue896', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:DefsInstallBtn');
+    E('panel', 204, 474, 604, 250, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 228, 490, 200, 22, { text: '日志与目录', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('button', 228, 528, 264, 44, { text: '打开隔离区目录', icon: '\ue8b7', size: 12, bg: C.soft2, fg: C.ink, border: C.line, radius: 10 });
+    E('button', 512, 528, 264, 44, { text: '打开数据目录', icon: '\ue8b7', size: 12, bg: C.soft2, fg: C.ink, border: C.line, radius: 10 });
+    E('button', 228, 584, 264, 44, { text: '查看服务日志', icon: '\ue81c', size: 12, bg: C.soft2, fg: C.ink, border: C.line, radius: 10 });
+    E('button', 512, 584, 264, 44, { text: '导出当前事件', icon: '\ue74e', size: 12, bg: C.soft2, fg: C.ink, border: C.line, radius: 10 });
+    E('panel', 824, 128, 332, 596, { title: '', bg: C.card, border: C.line, radius: 16 });
+    E('text', 848, 144, 200, 22, { text: '关于', size: 14.5, bold: true, color: C.ink, align: 'left' });
+    E('text', 848, 182, 284, 440, { text: 'C2H6O 用户态实时防护', size: 12, color: C.dim, align: 'left' }, 'txt:AboutText');
+    E('text', 848, 684, 284, 18, { text: 'C2H6O Endpoint Security', size: 10.5, color: C.faint, align: 'left' });
+    return { bg: C.bg, elements: els };
+  }
+
+  function starterDecision() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 680, 520, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('icon', 24, 22, 36, 36, { glyph: '\ue83d', size: 26, color: C.warn });
+    E('text', 72, 20, 360, 28, { text: '等待你的决定', size: 16, bold: true, color: C.ink, align: 'left' }, 'txt:FileNameText');
+    E('badge', 520, 22, 136, 28, { text: '15s', bg: C.warnSoft, fg: C.warn, dot: 'none', size: 12 }, 'txt:CountdownText');
+    E('text', 24, 66, 50, 18, { text: '路径', size: 11, color: C.dim, align: 'left' });
+    E('text', 24, 86, 632, 20, { text: 'C:\\Users\\…\\Downloads\\setup.exe', size: 11, color: C.ink, align: 'left' }, 'txt:PathText');
+    E('panel', 24, 118, 632, 244, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 132, 120, 18, { text: '判定理由', size: 11, color: C.dim, align: 'left' });
+    E('list', 40, 154, 600, 112, { bg: 'transparent' }, 'list:ReasonList');
+    E('text', 40, 274, 120, 18, { text: '沙箱输出', size: 11, color: C.dim, align: 'left' });
+    E('text', 40, 294, 600, 52, { text: '沙箱尚未返回输出', size: 11, color: C.dim, align: 'left' }, 'txt:SandboxOutputText');
+    E('text', 24, 374, 80, 22, { text: '分数', size: 11, color: C.dim, align: 'left' });
+    E('text', 72, 372, 80, 24, { text: '—', size: 13, bold: true, color: C.ink, align: 'left' }, 'txt:ScoreText');
+    E('text', 168, 374, 488, 20, { text: 'SHA-256 —', size: 11, color: C.dim, align: 'left' }, 'txt:HashText');
+    E('button', 24, 452, 142, 42, { text: '继续观察', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'content:继续观察');
+    E('button', 182, 452, 142, 42, { text: '始终允许', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'content:始终允许');
+    E('button', 340, 452, 142, 42, { text: '仅本次', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'content:仅本次');
+    E('button', 498, 452, 158, 42, { text: '阻止', icon: '\ue72e', size: 12, bg: C.bad, fg: '#FFFFFF', border: C.bad, radius: 10 }, '', 'content:阻止');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterDeepcheck() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 520, 600, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('text', 24, 22, 200, 28, { text: '深度检查', size: 17, bold: true, color: C.ink, align: 'left' });
+    E('button', 476, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('text', 24, 62, 472, 56, { text: '正在读取深度检查结果…', size: 12, color: C.ink, align: 'left' }, 'txt:BodyText');
+    E('panel', 24, 132, 472, 164, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 146, 72, 18, { text: '判定详情', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 116, 146, 364, 18, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:VerdictDetail');
+    E('text', 40, 176, 72, 18, { text: '云端详情', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 116, 176, 364, 18, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:CloudDetail');
+    E('text', 40, 212, 72, 18, { text: '路径详情', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 116, 212, 364, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:PathDetail');
+    E('text', 40, 242, 72, 18, { text: '哈希详情', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 116, 242, 364, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:HashDetail');
+    E('button', 24, 312, 148, 34, { text: '展开 / 收起详情', size: 11.5, bg: C.soft2, fg: C.ink, border: C.line, radius: 9 }, '', 'click:DetailsToggle');
+    E('button', 184, 312, 132, 34, { text: '复制文件哈希', size: 11.5, bg: C.soft2, fg: C.ink, border: C.line, radius: 9 }, '', 'content:复制文件哈希');
+    E('button', 328, 312, 168, 34, { text: '查看判定详情', size: 11.5, bg: C.soft2, fg: C.ink, border: C.line, radius: 9 }, '', 'content:查看判定详情');
+    E('button', 24, 480, 128, 38, { text: '更多选项', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:MoreBtn');
+    E('button', 164, 480, 116, 38, { text: '立即关闭', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:CloseCountdown');
+    E('button', 372, 480, 124, 38, { text: '打开隔离区', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'content:打开隔离区');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterNotice() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 520, 500, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('button', 476, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('icon', 24, 28, 40, 40, { glyph: '\ue783', size: 30, color: C.accent });
+    E('text', 24, 84, 472, 30, { text: '提示', size: 18, bold: true, color: C.ink, align: 'left' }, 'txt:HeadlineText');
+    E('text', 24, 122, 472, 18, { text: '作用范围：本机', size: 11, color: C.dim, align: 'left' }, 'txt:ScopeText');
+    E('text', 24, 150, 472, 84, { text: '这里显示通知正文。', size: 13, color: C.ink, align: 'left' }, 'txt:BodyText');
+    E('panel', 24, 250, 472, 110, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 264, 440, 84, { text: '这里显示补充详情。', size: 11, color: C.dim, align: 'left' }, 'txt:DetailText');
+    E('button', 256, 430, 108, 38, { text: '取消', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:SecondaryButton');
+    E('button', 376, 430, 120, 38, { text: '知道了', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:PrimaryButton');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterOnboarding() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 640, 640, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('icon', 32, 36, 52, 52, { glyph: '\ue72e', size: 40, color: C.accent });
+    E('text', 32, 104, 500, 32, { text: '欢迎使用 C2H6O', size: 20, bold: true, color: C.ink, align: 'left' });
+    E('text', 32, 144, 560, 20, { text: '用户态实时防护 · 首次运行前先确认数据目录', size: 12, color: C.dim, align: 'left' });
+    E('panel', 32, 190, 576, 170, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 48, 206, 120, 18, { text: '数据目录', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 48, 230, 544, 24, { text: 'C:\\ProgramData\\C2H6O', size: 12.5, bold: true, color: C.ink, align: 'left' }, 'txt:PathText');
+    E('text', 48, 264, 544, 76, { text: '隔离区、日志与病毒库都会存放在这个目录。', size: 11, color: C.dim, align: 'left' }, 'txt:PathHint');
+    E('button', 32, 520, 154, 42, { text: '打开数据目录', icon: '\ue8b7', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:OpenFolderButton');
+    E('button', 446, 520, 162, 42, { text: '进入主界面', icon: '\ue72a', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:EnterButton');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterProtection() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 560, 620, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('button', 516, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('icon', 24, 30, 44, 44, { glyph: '\ue83d', size: 32, color: C.warn });
+    E('text', 24, 90, 512, 30, { text: '防护功能异常', size: 18, bold: true, color: C.ink, align: 'left' }, 'txt:HeadlineText');
+    E('text', 24, 126, 512, 18, { text: '作用范围：本机防护', size: 11, color: C.dim, align: 'left' }, 'txt:ScopeText');
+    E('text', 24, 154, 512, 60, { text: '部分防护组件没有正常运行，建议立即修复。', size: 13, color: C.ink, align: 'left' }, 'txt:BodyText');
+    E('panel', 24, 234, 512, 194, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('list', 40, 250, 480, 162, { bg: 'transparent' }, 'list:IssueList');
+    E('text', 24, 444, 512, 20, { text: '修复后立即恢复实时防护。', size: 11, color: C.dim, align: 'left' }, 'txt:FooterText');
+    E('button', 248, 540, 120, 40, { text: '稍后处理', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:SecondaryButton');
+    E('button', 380, 540, 156, 40, { text: '立即修复', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:PrimaryButton');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterSuspicious() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 520, 460, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('button', 476, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('text', 24, 22, 200, 26, { text: '沙箱复核中', size: 16, bold: true, color: C.ink, align: 'left' });
+    E('text', 24, 58, 472, 22, { text: '等待样本…', size: 12.5, color: C.ink, align: 'left' }, 'txt:FileText');
+    E('text', 24, 92, 472, 24, { text: '准备沙箱…', size: 14, bold: true, color: C.accent, align: 'left' }, 'txt:PhaseText');
+    E('text', 24, 124, 472, 40, { text: '正在启动自动沙箱环境', size: 11.5, color: C.dim, align: 'left' }, 'txt:StageDetail');
+    E('panel', 24, 180, 472, 160, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 194, 48, 18, { text: '路径', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 214, 440, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:PathDetail');
+    E('text', 40, 250, 48, 18, { text: '哈希', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 270, 440, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:HashDetail');
+    E('text', 40, 310, 440, 20, { text: '正在沙箱内观察行为…', size: 11, color: C.dim, align: 'left' });
+    E('button', 24, 394, 150, 38, { text: '展开 / 收起详情', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:DetailsToggle');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterThreat() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 560, 660, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('button', 516, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('icon', 24, 26, 40, 40, { glyph: '\ue7ba', size: 30, color: C.bad });
+    E('text', 76, 24, 300, 28, { text: '威胁已拦截', size: 18, bold: true, color: C.ink, align: 'left' }, 'txt:HeadlineText');
+    E('text', 76, 54, 300, 20, { text: '已阻止并移入隔离区', size: 12, color: C.dim, align: 'left' }, 'txt:SubText');
+    E('badge', 408, 28, 128, 26, { text: '已处置', bg: C.badSoft, fg: C.bad, dot: 'none', size: 11 }, 'txt:StateText');
+    E('panel', 24, 96, 512, 256, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 110, 100, 18, { text: '威胁', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 130, 480, 26, { text: 'Trojan/Win32.Sample', size: 15, bold: true, color: C.bad, align: 'left' }, 'txt:ThreatNameText');
+    E('text', 40, 166, 100, 18, { text: '文件', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 186, 480, 32, { text: 'C:\\Users\\…\\Downloads\\sample.exe', size: 11, color: C.ink, align: 'left' }, 'txt:PathText');
+    E('text', 40, 228, 100, 18, { text: '进程', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 248, 480, 20, { text: 'explorer.exe', size: 11, color: C.ink, align: 'left' }, 'txt:ProcessText');
+    E('text', 40, 282, 100, 18, { text: '检出方', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 302, 480, 20, { text: '规则引擎', size: 11, color: C.ink, align: 'left' }, 'txt:DetectorText');
+    E('text', 24, 366, 512, 18, { text: '仅本次拦截', size: 11, color: C.dim, align: 'left' }, 'txt:ScopeText');
+    E('text', 24, 366, 220, 18, { text: '', size: 10.5, color: C.faint, align: 'right' }, 'txt:FolderGlyph');
+    E('button', 232, 560, 148, 42, { text: '忽略本次', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:SecondaryButton');
+    E('button', 388, 560, 148, 42, { text: '处理', icon: '\ue72e', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:PrimaryButton');
+    E('text', 24, 618, 512, 20, { text: '', size: 10.5, color: C.dim, align: 'left' }, 'txt:FooterText');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterToast() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 396, 250, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('icon', 18, 20, 28, 28, { glyph: '\ue783', size: 20, color: C.accent });
+    E('text', 54, 18, 260, 26, { text: '提示', size: 14.5, bold: true, color: C.ink, align: 'left' }, 'txt:TitleText');
+    E('button', 356, 12, 28, 26, { text: '', icon: '\ue711', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'click:CloseButton');
+    E('text', 18, 56, 360, 96, { text: '消息正文会显示在这里。', size: 12, color: C.dim, align: 'left' }, 'txt:MessageText');
+    E('button', 18, 186, 100, 36, { text: '查看', size: 12, bg: C.accent, fg: '#FFFFFF', border: C.accent, radius: 10 }, '', 'click:ActionButton');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterUpload() {
+    var n = 0, els = [];
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      els.push(e); return e;
+    }
+    E('panel', 0, 0, 520, 460, { title: '', bg: '#FFFFFF', border: C.line, radius: 0 });
+    E('button', 476, 12, 32, 28, { text: '', icon: '\ue8bb', size: 10, bg: '#FFFFFF', fg: '#5B6880', border: '#FFFFFF', radius: 6 }, '', 'win.close');
+    E('text', 24, 22, 200, 26, { text: '上传中', size: 16, bold: true, color: C.ink, align: 'left' });
+    E('text', 24, 58, 472, 22, { text: '等待上传…', size: 12.5, color: C.ink, align: 'left' }, 'txt:FileText');
+    E('text', 24, 94, 120, 46, { text: '0%', size: 30, bold: true, color: C.ink, align: 'left' }, 'txt:PercentText');
+    E('text', 148, 108, 348, 22, { text: '等待策略服务…', size: 12, color: C.dim, align: 'left' }, 'txt:UploadText');
+    E('progress', 24, 156, 472, 10, { color: C.accent, track: C.line }, 'txt:PercentText');
+    E('text', 24, 180, 472, 20, { text: '准备上传', size: 12, color: C.ink, align: 'left' }, 'txt:PhaseText');
+    E('panel', 24, 218, 472, 156, { title: '', bg: C.soft2, border: C.line, radius: 12 });
+    E('text', 40, 232, 48, 18, { text: '路径', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 252, 440, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:PathDetail');
+    E('text', 40, 288, 48, 18, { text: '哈希', size: 10.5, color: C.dim, align: 'left' });
+    E('text', 40, 308, 440, 20, { text: '—', size: 11, color: C.ink, align: 'left' }, 'txt:HashDetail');
+    E('button', 24, 394, 150, 38, { text: '展开 / 收起详情', size: 12, bg: C.card, fg: C.ink, border: C.line, radius: 10 }, '', 'click:DetailsToggle');
+    return { bg: '#F4F6FA', elements: els };
+  }
+
+  function starterAll() {
+    return {
+      'main.home': starterHome(),
+      'main.scan': starterScan(),
+      'main.verdict': starterVerdict(),
+      'main.quarantine': starterQuarantine(),
+      'main.history': starterHistory(),
+      'main.policy': starterPolicy(),
+      'main.tools': starterTools(),
+      'dlg.decision': starterDecision(),
+      'dlg.deepcheck': starterDeepcheck(),
+      'dlg.notice': starterNotice(),
+      'dlg.onboarding': starterOnboarding(),
+      'dlg.protection': starterProtection(),
+      'dlg.suspicious': starterSuspicious(),
+      'dlg.threat': starterThreat(),
+      'dlg.toast': starterToast(),
+      'dlg.upload': starterUpload()
+    };
+  }
+
   function hasAnyElements() {
     var sc = S.layout.screens || {};
     return Object.keys(sc).some(function (k) { return sc[k] && sc[k].elements && sc[k].elements.length > 0; });
@@ -174,8 +624,11 @@
 
   function applyStarter(saveAfter) {
     pushUndo();
-    S.layout.screens['main.home'] = starterHome();
-    S.screen = 'main.home'; S.sel = null;
+    var all = starterAll();
+    S.layout.screens = S.layout.screens || {};
+    Object.keys(all).forEach(function (k) { S.layout.screens[k] = all[k]; });
+    if (!S.screen || !S.layout.screens[S.screen]) S.screen = 'main.home';
+    S.sel = null;
     renderScreenBar(); renderStage(); renderInspector(); markDirty();
     if (saveAfter) save(true);
   }
@@ -279,7 +732,7 @@
     var started = false;
     if (!hasAnyElements()) {
       // 空项目：自带一份初始框架，省得对着一块黑画布发呆
-      S.layout.screens['main.home'] = starterHome();
+      S.layout.screens = starterAll();
       started = true;
     }
     renderScreenBar(); renderPalette(); renderStage(); renderInspector();
@@ -302,7 +755,7 @@
     };
     $('btnStarter').onclick = function () {
       if (!S.projectId) return;
-      if (hasAnyElements() && !confirm('用初始框架替换「首页」上现有的画布内容？（其他页面不受影响，可用撤销找回）')) return;
+      if (hasAnyElements() && !confirm('用初始框架替换全部 16 个界面（7 个主页面 + 9 个弹窗）的画布内容？（可用撤销找回）')) return;
       applyStarter(true);
       toast('已套用初始框架');
     };
