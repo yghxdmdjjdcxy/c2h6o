@@ -4,7 +4,7 @@
 <title>软件 UI 自定义 · C2H6O</title>
 <meta name="description" content="C2H6O 软件 UI 自定义：像 Scratch 一样从左侧组件库拖内容到舞台，画完直接生成属于你自己的 C2H6O 客户端 EXE。">
 <link rel="stylesheet" href="/assets/site.css?v=20261217b">
-<link rel="stylesheet" href="/assets/studio.css?v=20261217c">
+<link rel="stylesheet" href="/assets/studio.css?v=20261217d">
 </head><body>
 <header class="site-head"><div class="wrap nav">
   <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
@@ -47,6 +47,7 @@
     <div class="sb-title"><i>UI</i>软件 UI 自定义</div>
     <select id="projSel" class="sb-sel" title="切换项目" style="max-width:180px"></select>
     <button class="sb-btn sm" id="btnNewProj" title="新建一个界面项目">＋ 新建</button>
+    <button class="sb-btn sm" id="btnStarter" title="把「首页」恢复成 C2H6O 的初始框架（可在此基础上继续改）">初始框架</button>
     <button class="sb-btn sm danger" id="btnDelProj" title="删除当前项目">删除</button>
     <input id="projName" class="sb-in" style="width:150px" maxlength="30" placeholder="项目名">
     <span class="sb-spacer"></span>
@@ -64,12 +65,13 @@
       <h4>内容组件</h4>
       <div id="palList"></div>
       <h4>怎么玩</h4>
-      <div style="color:#5c6d85;font-size:12px;line-height:1.75;padding:0 4px">
-        · 把左侧组件<b style="color:#8ea0b8">拖</b>到中间舞台，或直接点一下加到舞台中央<br>
-        · 选中组件后，右边改<b style="color:#8ea0b8">内容 / 样式 / 绑定 / 动作</b><br>
+      <div class="pal-tips">
+        · 把左侧组件<b>拖</b>到中间舞台，或直接点一下加到舞台中央<br>
+        · 选中组件后，右边改<b>内容 / 样式 / 绑定 / 动作</b><br>
         · 「数据绑定」能让组件显示真实运行数据（扫描进度、事件流、待决数…）<br>
         · 没画过的页面保持原界面不变；画了 ≥1 个组件才接管那一页<br>
-        · 生成由服务器交叉编译，<b style="color:#8ea0b8">CPU 限制 2 核</b>，大约 1～3 分钟
+        · 新项目自带一份<b>初始框架</b>，随便改；想恢复点顶栏「初始框架」<br>
+        · 生成由服务器交叉编译，<b>CPU 限制 2 核</b>，大约 20 秒
       </div>
     </aside>
 
@@ -105,7 +107,7 @@
       <div class="step" data-s="compiling"><span class="sd">3</span><span><b>编译 EXE（限 2 核）</b><small>dotnet publish · win-x64 自包含单文件</small></span></div>
       <div class="step" data-s="done"><span class="sd">4</span><span><b>完成</b><small>下载后双击即可运行，替换原 C2H6O.UI.exe</small></span></div>
     </div>
-    <div id="bmDetail" style="font-size:12.5px;color:#8ea0b8;min-height:18px"></div>
+    <div id="bmDetail" class="bm-detail"></div>
     <div class="sb-log" id="bmLog" style="display:none"></div>
     <div class="actions">
       <button class="sb-btn sm" id="bmLogBtn" type="button">查看编译日志</button>
@@ -117,5 +119,5 @@
 
 <div class="sb-toast" id="toast"></div>
 
-<script src="/assets/studio.js?v=20261217c" defer></script>
+<script src="/assets/studio.js?v=20261217e" defer></script>
 </body></html>

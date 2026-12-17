@@ -328,7 +328,7 @@ def main():
         screens.append({
             "key": key, "group": "主界面", "label": label,
             "file": "MainWindow.xaml", "cls": "MainWindow", "page": page,
-            "width": 1180, "height": 760, "bg": "#0f1117",
+            "width": 1180, "height": 760, "bg": "#F4F6FA",
             "sources": sources_of(t + gtexts, l, i),
             "actions": actions_of(b, cb, True),
         })
@@ -338,7 +338,7 @@ def main():
         screens.append({
             "key": key, "group": "独立窗口", "label": label,
             "file": fname, "cls": cls, "page": "",
-            "width": w, "height": h, "bg": "#0f1117",
+            "width": w, "height": h, "bg": "#F4F6FA",
             "sources": sources_of(c["texts"], c["lists"], c["inputs"]),
             "actions": actions_of(c["buttons"], c["content_buttons"], False),
         })
@@ -346,25 +346,25 @@ def main():
     # 组件清单：编辑器左侧组件库 + 服务端校验共用
     components = [
         {"type": "text", "label": "文本", "desc": "标题、说明、数字都行；可绑定实时数据",
-         "props": {"text": "文本内容", "size": 16, "bold": False, "color": "#e6edf3", "align": "left"}},
+         "props": {"text": "文本内容", "size": 16, "bold": False, "color": "#1B2130", "align": "left"}},
         {"type": "button", "label": "按钮", "desc": "可绑内置动作、网址或本地程序",
-         "props": {"text": "按钮", "icon": "", "size": 14, "bg": "#00d4aa", "fg": "#06121a",
-                   "border": "#00d4aa", "radius": 8}},
+         "props": {"text": "按钮", "icon": "", "size": 14, "bg": "#2F6BEA", "fg": "#FFFFFF",
+                   "border": "#2F6BEA", "radius": 10}},
         {"type": "panel", "label": "卡片 / 面板", "desc": "带底色和圆角的容器，可加左上角小标题",
-         "props": {"title": "", "bg": "#161c28", "border": "#253044", "radius": 12}},
+         "props": {"title": "", "bg": "#FFFFFF", "border": "#E6EAF0", "radius": 14}},
         {"type": "icon", "label": "图标", "desc": "系统 Fluent 图标字形或任意 emoji",
-         "props": {"glyph": "\ue7ba", "size": 28, "color": "#00d4aa"}},
+         "props": {"glyph": "\ue7ba", "size": 28, "color": "#2F6BEA"}},
         {"type": "image", "label": "图片", "desc": "填 https 图片地址或本机绝对路径",
          "props": {"src": ""}},
         {"type": "progress", "label": "进度条 / 进度环", "desc": "绑定百分比或计数类数据源",
-         "props": {"style": "bar", "color": "#00d4aa", "track": "#1e293b", "thickness": 8}},
+         "props": {"style": "bar", "color": "#2F6BEA", "track": "#E6EAF0", "thickness": 8}},
         {"type": "badge", "label": "状态徽章", "desc": "胶囊 + 小圆点，可绑实时状态文案",
-         "props": {"text": "状态", "bg": "#132a2a", "fg": "#00d4aa", "dot": "#00d4aa", "size": 12}},
-        {"type": "divider", "label": "分割线", "props": {"color": "#253044"}, "desc": "一条细线"},
+         "props": {"text": "状态", "bg": "#EAF1FE", "fg": "#2F6BEA", "dot": "#2F6BEA", "size": 12}},
+        {"type": "divider", "label": "分割线", "props": {"color": "#E6EAF0"}, "desc": "一条细线"},
         {"type": "list", "label": "数据列表", "desc": "绑定事件流 / 待决 / 隔离区 / 历史 / 命中列表",
          "props": {"bg": "transparent"}},
         {"type": "input", "label": "输入框", "desc": "绑定原界面里的输入框（搜索、超时秒数）",
-         "props": {"bg": "#0f1117", "fg": "#e6edf3", "border": "#253044", "radius": 8,
+         "props": {"bg": "#FFFFFF", "fg": "#1B2130", "border": "#E6EAF0", "radius": 8,
                    "placeholder": "输入…", "size": 13}},
     ]
 

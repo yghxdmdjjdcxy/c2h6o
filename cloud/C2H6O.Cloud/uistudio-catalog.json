@@ -12,7 +12,7 @@
    "page": "PageHome",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:EventEmpty",
@@ -166,7 +166,7 @@
    "page": "PageScan",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:ScanEmpty",
@@ -332,7 +332,7 @@
    "page": "PageVerdict",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:EmptyPending",
@@ -427,7 +427,7 @@
    "page": "PageQuarantine",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:EmptyQuarantine",
@@ -530,7 +530,7 @@
    "page": "PageHistory",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:HistoryEmpty",
@@ -644,7 +644,7 @@
    "page": "PagePolicy",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:SettingsStatus",
@@ -788,7 +788,7 @@
    "page": "PageTools",
    "width": 1180,
    "height": 760,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:AboutText",
@@ -891,7 +891,7 @@
    "page": "",
    "width": 680,
    "height": 520,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:CountdownText",
@@ -961,7 +961,7 @@
    "page": "",
    "width": 520,
    "height": 600,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:BodyText",
@@ -1029,7 +1029,7 @@
    "page": "",
    "width": 520,
    "height": 500,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:ScopeText",
@@ -1081,7 +1081,7 @@
    "page": "",
    "width": 640,
    "height": 640,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:PathText",
@@ -1118,7 +1118,7 @@
    "page": "",
    "width": 560,
    "height": 620,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:ScopeText",
@@ -1175,7 +1175,7 @@
    "page": "",
    "width": 520,
    "height": 460,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:FileText",
@@ -1223,7 +1223,7 @@
    "page": "",
    "width": 560,
    "height": 660,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:ScopeText",
@@ -1319,7 +1319,7 @@
    "page": "",
    "width": 396,
    "height": 250,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:IconGlyph",
@@ -1361,7 +1361,7 @@
    "page": "",
    "width": 520,
    "height": 460,
-   "bg": "#0f1117",
+   "bg": "#F4F6FA",
    "sources": [
     {
      "key": "txt:FileText",
@@ -1415,7 +1415,7 @@
     "text": "文本内容",
     "size": 16,
     "bold": false,
-    "color": "#e6edf3",
+    "color": "#1B2130",
     "align": "left"
    }
   },
@@ -1427,10 +1427,10 @@
     "text": "按钮",
     "icon": "",
     "size": 14,
-    "bg": "#00d4aa",
-    "fg": "#06121a",
-    "border": "#00d4aa",
-    "radius": 8
+    "bg": "#2F6BEA",
+    "fg": "#FFFFFF",
+    "border": "#2F6BEA",
+    "radius": 10
    }
   },
   {
@@ -1439,9 +1439,9 @@
    "desc": "带底色和圆角的容器，可加左上角小标题",
    "props": {
     "title": "",
-    "bg": "#161c28",
-    "border": "#253044",
-    "radius": 12
+    "bg": "#FFFFFF",
+    "border": "#E6EAF0",
+    "radius": 14
    }
   },
   {
@@ -1451,7 +1451,7 @@
    "props": {
     "glyph": "",
     "size": 28,
-    "color": "#00d4aa"
+    "color": "#2F6BEA"
    }
   },
   {
@@ -1468,8 +1468,8 @@
    "desc": "绑定百分比或计数类数据源",
    "props": {
     "style": "bar",
-    "color": "#00d4aa",
-    "track": "#1e293b",
+    "color": "#2F6BEA",
+    "track": "#E6EAF0",
     "thickness": 8
    }
   },
@@ -1479,9 +1479,9 @@
    "desc": "胶囊 + 小圆点，可绑实时状态文案",
    "props": {
     "text": "状态",
-    "bg": "#132a2a",
-    "fg": "#00d4aa",
-    "dot": "#00d4aa",
+    "bg": "#EAF1FE",
+    "fg": "#2F6BEA",
+    "dot": "#2F6BEA",
     "size": 12
    }
   },
@@ -1489,7 +1489,7 @@
    "type": "divider",
    "label": "分割线",
    "props": {
-    "color": "#253044"
+    "color": "#E6EAF0"
    },
    "desc": "一条细线"
   },
@@ -1506,9 +1506,9 @@
    "label": "输入框",
    "desc": "绑定原界面里的输入框（搜索、超时秒数）",
    "props": {
-    "bg": "#0f1117",
-    "fg": "#e6edf3",
-    "border": "#253044",
+    "bg": "#FFFFFF",
+    "fg": "#1B2130",
+    "border": "#E6EAF0",
     "radius": 8,
     "placeholder": "输入…",
     "size": 13

@@ -18,7 +18,7 @@ public sealed class UiLayout
 
 public sealed class UiScreenLayout
 {
-    public string Bg { get; set; } = "#0f1117";
+    public string Bg { get; set; } = "#F4F6FA";
     public List<UiEl> Elements { get; set; } = new();
 }
 
@@ -170,7 +170,7 @@ public static class UiStudioGen
                 {
                     canvas.Add(new XAttribute(X + "Name", "__UiStage"));
                 }
-                canvas.Add(new XAttribute("Background", Color(sl.Bg, Color(scr.Bg, "#0f1117"))));
+                canvas.Add(new XAttribute("Background", Color(sl.Bg, Color(scr.Bg, "#F4F6FA"))));
                 canvas.Add(new XAttribute("ClipToBounds", "True"));
 
                 var sources = scr.Sources.ToDictionary(s => s.Key, s => s);
@@ -252,7 +252,7 @@ public static class UiStudioGen
                 tb.SetAttributeValue("Text", Txt(S(e, "text", "文本")));
                 tb.SetAttributeValue("FontSize", F(N(e, "size", 16)));
                 tb.SetAttributeValue("FontWeight", B(e, "bold", false) ? "SemiBold" : "Normal");
-                tb.SetAttributeValue("Foreground", Color(S(e, "color", "#e6edf3"), "#e6edf3"));
+                tb.SetAttributeValue("Foreground", Color(S(e, "color", "#1B2130"), "#1B2130"));
                 tb.SetAttributeValue("TextWrapping", "Wrap");
                 tb.SetAttributeValue("TextAlignment", Align(S(e, "align", "left")));
                 tb.SetAttributeValue(X + "Name", name);
@@ -265,8 +265,8 @@ public static class UiStudioGen
             {
                 double bw = w > 0 ? w : 132, bh = h > 0 ? h : 38;
                 int radius = (int)Math.Clamp(N(e, "radius", 8), 0, 40);
-                var fg = Color(S(e, "fg", "#06121a"), "#06121a");
-                var bg = Color(S(e, "bg", "#00d4aa"), "#00d4aa");
+                var fg = Color(S(e, "fg", "#FFFFFF"), "#FFFFFF");
+                var bg = Color(S(e, "bg", "#2F6BEA"), "#2F6BEA");
                 var bd = Color(S(e, "border", bg), bg);
                 var b = new XElement(W + "Button");
                 Pos(b, x, y);
@@ -322,8 +322,8 @@ public static class UiStudioGen
                 Pos(bd, x, y);
                 bd.SetAttributeValue("Width", F(pw));
                 bd.SetAttributeValue("Height", F(ph));
-                bd.SetAttributeValue("Background", Color(S(e, "bg", "#161c28"), "#161c28"));
-                bd.SetAttributeValue("BorderBrush", Color(S(e, "border", "#253044"), "#253044"));
+                bd.SetAttributeValue("Background", Color(S(e, "bg", "#FFFFFF"), "#FFFFFF"));
+                bd.SetAttributeValue("BorderBrush", Color(S(e, "border", "#E6EAF0"), "#E6EAF0"));
                 bd.SetAttributeValue("BorderThickness", "1");
                 bd.SetAttributeValue("CornerRadius", F(radius));
                 var title = S(e, "title", "");
@@ -333,7 +333,7 @@ public static class UiStudioGen
                         new XAttribute("Text", Txt(title)),
                         new XAttribute("FontSize", "12"),
                         new XAttribute("FontWeight", "SemiBold"),
-                        new XAttribute("Foreground", Color(S(e, "tcolor", "#8ea0b8"), "#8ea0b8")),
+                        new XAttribute("Foreground", Color(S(e, "tcolor", "#8792A6"), "#8792A6")),
                         new XAttribute("Margin", "14,10,14,0"),
                         new XAttribute("VerticalAlignment", "Top"),
                         new XAttribute("TextWrapping", "Wrap"));
@@ -352,7 +352,7 @@ public static class UiStudioGen
                 tb.SetAttributeValue("Text", glyph[0] >= 0xE000 ? glyph : Txt(glyph));
                 tb.SetAttributeValue("FontFamily", glyph[0] >= 0xE000 ? "Segoe MDL2 Assets" : "Segoe UI Emoji");
                 tb.SetAttributeValue("FontSize", F(N(e, "size", 28)));
-                tb.SetAttributeValue("Foreground", Color(S(e, "color", "#00d4aa"), "#00d4aa"));
+                tb.SetAttributeValue("Foreground", Color(S(e, "color", "#2F6BEA"), "#2F6BEA"));
                 tb.SetAttributeValue("TextAlignment", "Center");
                 tb.SetAttributeValue("VerticalAlignment", "Top");
                 node = tb;
@@ -374,8 +374,8 @@ public static class UiStudioGen
             case "progress":
             {
                 double pw = w > 0 ? w : 220, ph = h > 0 ? h : 10;
-                var color = Color(S(e, "color", "#00d4aa"), "#00d4aa");
-                var track = Color(S(e, "track", "#1e293b"), "#1e293b");
+                var color = Color(S(e, "color", "#2F6BEA"), "#2F6BEA");
+                var track = Color(S(e, "track", "#E6EAF0"), "#E6EAF0");
                 var style = S(e, "style", "bar").ToLowerInvariant();
                 if (style == "ring")
                 {
@@ -432,20 +432,20 @@ public static class UiStudioGen
                 Pos(outer, x, y);
                 outer.SetAttributeValue("Width", F(bw));
                 outer.SetAttributeValue("Height", F(bh));
-                outer.SetAttributeValue("Background", Color(S(e, "bg", "#132a2a"), "#132a2a"));
+                outer.SetAttributeValue("Background", Color(S(e, "bg", "#EAF1FE"), "#EAF1FE"));
                 outer.SetAttributeValue("CornerRadius", radius);
                 outer.SetAttributeValue("Padding", "10,0");
                 var sp = new XElement(W + "StackPanel",
                     new XAttribute("Orientation", "Horizontal"),
                     new XAttribute("VerticalAlignment", "Center"),
                     new XAttribute("HorizontalAlignment", "Center"));
-                var dotColor = S(e, "dot", "#00d4aa");
+                var dotColor = S(e, "dot", "#2F6BEA");
                 if (dotColor.Length > 0 && !dotColor.Equals("none", StringComparison.OrdinalIgnoreCase))
                 {
                     sp.Add(new XElement(W + "Ellipse",
                         new XAttribute("Width", "8"),
                         new XAttribute("Height", "8"),
-                        new XAttribute("Fill", Color(dotColor, "#00d4aa")),
+                        new XAttribute("Fill", Color(dotColor, "#2F6BEA")),
                         new XAttribute("Margin", "0,0,6,0"),
                         new XAttribute("VerticalAlignment", "Center")));
                 }
@@ -453,7 +453,7 @@ public static class UiStudioGen
                     new XAttribute(X + "Name", name),
                     new XAttribute("Text", Txt(S(e, "text", "状态"))),
                     new XAttribute("FontSize", F(N(e, "size", 12))),
-                    new XAttribute("Foreground", Color(S(e, "fg", "#00d4aa"), "#00d4aa")),
+                    new XAttribute("Foreground", Color(S(e, "fg", "#2F6BEA"), "#2F6BEA")),
                     new XAttribute("VerticalAlignment", "Center"));
                 sp.Add(tb);
                 outer.Add(sp);
@@ -469,7 +469,7 @@ public static class UiStudioGen
                 Pos(b, x, y);
                 b.SetAttributeValue("Width", F(dw));
                 b.SetAttributeValue("Height", F(Math.Max(1, dh)));
-                b.SetAttributeValue("Background", Color(S(e, "color", "#253044"), "#253044"));
+                b.SetAttributeValue("Background", Color(S(e, "color", "#E6EAF0"), "#E6EAF0"));
                 node = b;
                 break;
             }
@@ -501,11 +501,11 @@ public static class UiStudioGen
                     new XAttribute(X + "Name", name),
                     new XAttribute("Height", F(ih)),
                     new XAttribute("FontSize", F(N(e, "size", 13))),
-                    new XAttribute("Background", Color(S(e, "bg", "#0f1117"), "#0f1117")),
-                    new XAttribute("Foreground", Color(S(e, "fg", "#e6edf3"), "#e6edf3")),
-                    new XAttribute("BorderBrush", Color(S(e, "border", "#253044"), "#253044")),
+                    new XAttribute("Background", Color(S(e, "bg", "#F4F6FA"), "#F4F6FA")),
+                    new XAttribute("Foreground", Color(S(e, "fg", "#1B2130"), "#1B2130")),
+                    new XAttribute("BorderBrush", Color(S(e, "border", "#E6EAF0"), "#E6EAF0")),
                     new XAttribute("BorderThickness", "1"),
-                    new XAttribute("CaretBrush", Color(S(e, "fg", "#e6edf3"), "#e6edf3")),
+                    new XAttribute("CaretBrush", Color(S(e, "fg", "#1B2130"), "#1B2130")),
                     new XAttribute("Padding", "8,0"),
                     new XAttribute("VerticalContentAlignment", "Center"),
                     new XAttribute("TextChanged", "__UiInputChanged"),

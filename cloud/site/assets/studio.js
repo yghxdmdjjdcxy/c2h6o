@@ -56,7 +56,7 @@
   function screenDef(key) { return S.screenByKey[key] || S.catalog.screens[0]; }
   function curScreen() {
     var key = S.screen;
-    if (!S.layout.screens[key]) S.layout.screens[key] = { bg: screenDef(key).bg || '#0f1117', elements: [] };
+    if (!S.layout.screens[key]) S.layout.screens[key] = { bg: screenDef(key).bg || '#F4F6FA', elements: [] };
     if (!Array.isArray(S.layout.screens[key].elements)) S.layout.screens[key].elements = [];
     return S.layout.screens[key];
   }
@@ -73,7 +73,7 @@
       Object.keys(sc).forEach(function (k) {
         var v = sc[k];
         if (!v || !Array.isArray(v.elements)) return;
-        l.screens[k] = { bg: (typeof v.bg === 'string' && okHex(v.bg)) ? v.bg : (screenDef(k).bg || '#0f1117'), elements: v.elements.filter(function (e) {
+        l.screens[k] = { bg: (typeof v.bg === 'string' && okHex(v.bg)) ? v.bg : (screenDef(k).bg || '#F4F6FA'), elements: v.elements.filter(function (e) {
           return e && typeof e === 'object' && typeof e.type === 'string';
         }).map(function (e) {
           var o = { id: e.id || newId(), type: e.type, x: +e.x || 0, y: +e.y || 0, w: +e.w || 0, h: +e.h || 0, props: e.props && typeof e.props === 'object' ? e.props : {} };
@@ -85,6 +85,101 @@
     }
     return l;
   }
+  // ---------------- 初始框架（新项目自带的首页骨架，配色照搬真实客户端） ----------------
+  var C = {
+    ink: '#1B2130', dim: '#8792A6', faint: '#AAB3C2', accent: '#2F6BEA', soft: '#EAF1FE',
+    card: '#FFFFFF', line: '#E6EAF0', bg: '#F4F6FA', soft2: '#F7F9FC', good: '#24A06A', bad: '#D6453D', warn: '#C98A16'
+  };
+
+  function starterHome() {
+    var n = 0;
+    function E(type, x, y, w, h, props, bind, action) {
+      var e = { id: 'st' + (++n).toString(36) + Math.random().toString(36).slice(2, 5), type: type, x: x, y: y, w: w, h: h, props: props || {} };
+      if (bind) e.bind = bind;
+      if (action) e.action = { kind: 'builtin', id: action, arg: '' };
+      return e;
+    }
+    var els = [];
+    /* ---- 左侧栏 ---- */
+    els.push(E('panel', 0, 0, 184, 760, { title: '', bg: C.card, border: C.line, radius: 0 }));
+    els.push(E('icon', 18, 15, 24, 24, { glyph: '\ue72e', size: 20, color: C.accent }));
+    els.push(E('text', 48, 12, 120, 22, { text: 'C2H6O', size: 15, bold: true, color: C.ink, align: 'left' }));
+    els.push(E('text', 48, 34, 120, 16, { text: '用户态实时防护', size: 10, color: C.dim, align: 'left' }));
+    els.push(E('divider', 18, 62, 148, 1, { color: '#EEF1F6' }));
+    var nav = [
+      ['\ue80f', '首页', 'click:NavHome', true],
+      ['\ue721', '扫描', 'click:NavScan', false],
+      ['\ue7ba', '待决', 'click:NavVerdict', false],
+      ['\ue72e', '隔离区', 'click:NavQuarantine', false],
+      ['\ue81c', '历史', 'click:NavHistory', false],
+      ['\ue713', '策略', 'click:NavPolicy', false],
+      ['\ue90f', '工具与病毒库', 'click:NavTools', false]
+    ];
+    nav.forEach(function (it, i) {
+      els.push(E('button', 12, 84 + i * 42, 160, 36, {
+        text: it[1], icon: it[0], size: 13,
+        bg: it[3] ? C.soft : C.card, fg: it[3] ? C.accent : '#3b475c',
+        border: it[3] ? C.soft : C.card, radius: 10
+      }, '', it[2]));
+    });
+    els.push(E('divider', 18, 640, 148, 1, { color: '#EEF1F6' }));
+    els.push(E('badge', 14, 656, 156, 26, { text: '引擎在线', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:RailEngineText'));
+    els.push(E('badge', 14, 690, 156, 26, { text: '服务在线', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:RailServiceText'));
+    els.push(E('text', 18, 728, 140, 16, { text: 'v0.6.2', size: 10.5, color: C.faint, align: 'left' }, 'txt:RailVersionText'));
+
+    /* ---- 标题栏右侧 ---- */
+    els.push(E('badge', 936, 10, 108, 24, { text: 'audit', bg: '#FDF4E2', fg: C.warn, dot: 'none', size: 11 }, 'txt:ModePillText'));
+    els.push(E('button', 1056, 8, 34, 28, { text: '', icon: '\ue921', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.minimize'));
+    els.push(E('button', 1092, 8, 34, 28, { text: '', icon: '\ue922', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.maximize'));
+    els.push(E('button', 1128, 8, 34, 28, { text: '', icon: '\ue8bb', size: 10, bg: C.card, fg: '#5B6880', border: C.card, radius: 6 }, '', 'win.close'));
+
+    /* ---- 顶部防护状态卡 ---- */
+    els.push(E('panel', 204, 64, 952, 184, { title: '', bg: C.card, border: C.line, radius: 16 }));
+    els.push(E('icon', 232, 96, 64, 64, { glyph: '\ue72e', size: 48, color: C.accent }));
+    els.push(E('text', 314, 92, 440, 32, { text: '正在连接策略服务…', size: 22, bold: true, color: C.ink, align: 'left' }, 'txt:HeroTitle'));
+    els.push(E('text', 314, 128, 520, 34, { text: '读取防护与服务状态', size: 12, color: C.dim, align: 'left' }, 'txt:HeroSubtitle'));
+    els.push(E('badge', 314, 170, 124, 24, { text: '引擎 —', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:HeroEngineText'));
+    els.push(E('badge', 446, 170, 124, 24, { text: '服务 离线', bg: C.bg, fg: '#5B6880', dot: 'none', size: 11 }, 'txt:HeroServiceText'));
+    els.push(E('text', 582, 173, 76, 20, { text: 'v0.6.2', size: 10.5, color: C.faint, align: 'left' }, 'txt:VersionText'));
+    els.push(E('text', 314, 204, 520, 18, { text: '规则 / 模型 / 云查 / 沙箱', size: 11, color: C.dim, align: 'left' }, 'txt:ProtectionLine'));
+    els.push(E('text', 900, 88, 96, 42, { text: '—', size: 30, bold: true, color: C.ink, align: 'right' }, 'txt:HeroScoreText'));
+    els.push(E('text', 1002, 96, 60, 16, { text: '/ 100', size: 11, color: C.dim, align: 'left' }, 'txt:HeroScoreLabel'));
+    els.push(E('text', 1002, 114, 64, 16, { text: '防护能力', size: 11, color: C.dim, align: 'left' }));
+    els.push(E('text', 900, 146, 60, 28, { text: '0', size: 20, bold: true, color: C.ink, align: 'right' }, 'txt:StatEvents'));
+    els.push(E('text', 900, 176, 60, 16, { text: '事件', size: 10, color: C.dim, align: 'right' }));
+    els.push(E('text', 976, 146, 60, 28, { text: '0', size: 20, bold: true, color: C.bad, align: 'right' }, 'txt:StatBlocked'));
+    els.push(E('text', 976, 176, 60, 16, { text: '已阻断', size: 10, color: C.dim, align: 'right' }));
+    els.push(E('text', 1052, 146, 60, 28, { text: '0', size: 20, bold: true, color: C.warn, align: 'right' }, 'txt:StatPending'));
+    els.push(E('text', 1052, 176, 60, 16, { text: '待裁决', size: 10, color: C.dim, align: 'right' }));
+
+    /* ---- 两个快捷入口 ---- */
+    els.push(E('button', 204, 262, 468, 64, { text: '快速查杀', icon: '\ue721', size: 14, bg: C.card, fg: C.ink, border: C.line, radius: 14 }, '', 'click:NavScan'));
+    els.push(E('button', 688, 262, 468, 64, { text: '重新读取事件', icon: '\ue72c', size: 14, bg: C.card, fg: C.ink, border: C.line, radius: 14 }, '', 'content:重新读取'));
+
+    /* ---- 实时事件卡 ---- */
+    els.push(E('panel', 204, 342, 952, 384, { title: '', bg: C.card, border: C.line, radius: 16 }));
+    els.push(E('text', 228, 358, 90, 24, { text: '实时事件', size: 14.5, bold: true, color: C.ink, align: 'left' }));
+    els.push(E('text', 318, 362, 260, 18, { text: '事件会实时出现在这里', size: 11, color: C.dim, align: 'left' }, 'txt:HomeEventHint'));
+    els.push(E('button', 1070, 356, 62, 28, { text: '刷新', icon: '', size: 11, bg: C.card, fg: '#5B6880', border: C.line, radius: 8 }, '', 'content:重新读取'));
+    els.push(E('divider', 228, 392, 904, 1, { color: '#EEF1F6' }));
+    els.push(E('list', 228, 402, 904, 306, { bg: 'transparent' }, 'list:EventList'));
+
+    return { bg: C.bg, elements: els };
+  }
+
+  function hasAnyElements() {
+    var sc = S.layout.screens || {};
+    return Object.keys(sc).some(function (k) { return sc[k] && sc[k].elements && sc[k].elements.length > 0; });
+  }
+
+  function applyStarter(saveAfter) {
+    pushUndo();
+    S.layout.screens['main.home'] = starterHome();
+    S.screen = 'main.home'; S.sel = null;
+    renderScreenBar(); renderStage(); renderInspector(); markDirty();
+    if (saveAfter) save(true);
+  }
+
   function pushUndo() {
     S.undo.push(JSON.stringify(S.layout.screens));
     if (S.undo.length > 60) S.undo.shift();
@@ -181,7 +276,14 @@
     setSaved('已保存 · 第 ' + S.rev + ' 版');
     updateUndoBtns();
     renderProjectSelect();
+    var started = false;
+    if (!hasAnyElements()) {
+      // 空项目：自带一份初始框架，省得对着一块黑画布发呆
+      S.layout.screens['main.home'] = starterHome();
+      started = true;
+    }
     renderScreenBar(); renderPalette(); renderStage(); renderInspector();
+    if (started) { markDirty(); save(true); }
   }
 
   // ---------------- 顶栏 ----------------
@@ -197,6 +299,12 @@
         await openProject(np.id);
         toast('新项目建好了');
       } catch (e) { toast(e.message); }
+    };
+    $('btnStarter').onclick = function () {
+      if (!S.projectId) return;
+      if (hasAnyElements() && !confirm('用初始框架替换「首页」上现有的画布内容？（其他页面不受影响，可用撤销找回）')) return;
+      applyStarter(true);
+      toast('已套用初始框架');
     };
     $('btnDelProj').onclick = async function () {
       if (!S.projectId) return;
@@ -351,11 +459,11 @@
   // ---------------- 舞台渲染 ----------------
   function renderStage() {
     var def = screenDef(S.screen);
-    var sl = S.layout.screens[S.screen] || { bg: def.bg || '#0f1117', elements: [] };
+    var sl = S.layout.screens[S.screen] || { bg: def.bg || '#F4F6FA', elements: [] };
     var w = def.width, h = def.height;
     var sc = $('stageScroll'), box = $('stageBox'), stage = $('stage');
-    var availW = Math.max(260, sc.clientWidth - 56);
-    var availH = Math.max(200, sc.clientHeight - 56);
+    var availW = Math.max(260, sc.clientWidth - 68);
+    var availH = Math.max(200, sc.clientHeight - 68);
     var scale = Math.min(1, availW / w, availH / h);
     if (!(scale > 0.1)) scale = 1;
     S.scale = scale;
@@ -364,7 +472,7 @@
     stage.style.width = w + 'px';
     stage.style.height = h + 'px';
     stage.style.transform = 'scale(' + scale + ')';
-    stage.style.backgroundColor = okHex(sl.bg) ? sl.bg : (def.bg || '#0f1117');
+    stage.style.backgroundColor = okHex(sl.bg) ? sl.bg : (def.bg || '#F4F6FA');
     stage.classList.toggle('grid', !S.preview);
     stage.innerHTML = '';
 
@@ -398,7 +506,7 @@
       case 'text': {
         var t = document.createElement('div');
         t.className = 'el-text';
-        t.style.cssText = 'width:100%;height:100%;color:' + (p.color || '#e6edf3') + ';font-size:' + (p.size || 16) + 'px;font-weight:' + (p.bold ? 700 : 400)
+        t.style.cssText = 'width:100%;height:100%;color:' + (p.color || '#1B2130') + ';font-size:' + (p.size || 16) + 'px;font-weight:' + (p.bold ? 700 : 400)
           + ';text-align:' + (p.align || 'left') + ';line-height:1.35;';
         t.textContent = p.text || '';
         inner.appendChild(t);
@@ -407,8 +515,8 @@
       case 'button': {
         var b = document.createElement('div');
         b.className = 'el-btn';
-        b.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#00d4aa') + ';color:' + (p.fg || '#06121a')
-          + ';border:1px solid ' + (p.border || p.bg || '#00d4aa') + ';border-radius:' + (p.radius == null ? 8 : p.radius) + 'px;font-size:' + (p.size || 14) + 'px;';
+        b.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#2F6BEA') + ';color:' + (p.fg || '#FFFFFF')
+          + ';border:1px solid ' + (p.border || p.bg || '#2F6BEA') + ';border-radius:' + (p.radius == null ? 8 : p.radius) + 'px;font-size:' + (p.size || 14) + 'px;';
         b.innerHTML = (p.icon ? '<span style="font-family:\'Segoe MDL2 Assets\',\'Segoe Fluent Icons\',\'Segoe UI Emoji\';">' + esc(p.icon) + '</span>' : '')
           + '<span>' + esc(p.text || '按钮') + '</span>';
         inner.appendChild(b);
@@ -417,11 +525,11 @@
       case 'panel': {
         var pn = document.createElement('div');
         pn.className = 'el-panel';
-        pn.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#161c28') + ';border:1px solid ' + (p.border || '#253044')
+        pn.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#FFFFFF') + ';border:1px solid ' + (p.border || '#E6EAF0')
           + ';border-radius:' + (p.radius == null ? 12 : p.radius) + 'px;overflow:hidden;';
         if (p.title) {
           var tt = document.createElement('div');
-          tt.className = 'ptitle'; tt.style.color = p.tcolor || '#8ea0b8';
+          tt.className = 'ptitle'; tt.style.color = p.tcolor || '#8792A6';
           tt.textContent = p.title; pn.appendChild(tt);
         }
         inner.appendChild(pn);
@@ -432,7 +540,7 @@
         var g = p.glyph || '\ue7ba';
         var isPua = g && g.charCodeAt(0) >= 0xe000;
         ic.className = 'el-icon';
-        ic.style.cssText = 'width:100%;height:100%;font-size:' + (p.size || 28) + 'px;color:' + (p.color || '#00d4aa')
+        ic.style.cssText = 'width:100%;height:100%;font-size:' + (p.size || 28) + 'px;color:' + (p.color || '#2F6BEA')
           + ';font-family:' + (isPua ? "'Segoe MDL2 Assets','Segoe Fluent Icons'" : "'Segoe UI Emoji','Segoe UI Symbol'") + ';line-height:1;';
         ic.textContent = g;
         inner.appendChild(ic);
@@ -455,10 +563,10 @@
           var th = p.thickness || 8;
           var c1 = document.createElementNS(ns, 'circle');
           c1.setAttribute('cx', '50'); c1.setAttribute('cy', '50'); c1.setAttribute('r', '42');
-          c1.setAttribute('fill', 'none'); c1.setAttribute('stroke', p.track || '#1e293b'); c1.setAttribute('stroke-width', th);
+          c1.setAttribute('fill', 'none'); c1.setAttribute('stroke', p.track || '#E6EAF0'); c1.setAttribute('stroke-width', th);
           var c2 = document.createElementNS(ns, 'circle');
           c2.setAttribute('cx', '50'); c2.setAttribute('cy', '50'); c2.setAttribute('r', '42');
-          c2.setAttribute('fill', 'none'); c2.setAttribute('stroke', p.color || '#00d4aa'); c2.setAttribute('stroke-width', th);
+          c2.setAttribute('fill', 'none'); c2.setAttribute('stroke', p.color || '#2F6BEA'); c2.setAttribute('stroke-width', th);
           c2.setAttribute('stroke-linecap', 'round');
           c2.setAttribute('stroke-dasharray', (el.bind ? 120 : 0) + ' 263.9');
           c2.setAttribute('transform', 'rotate(-90 50 50)');
@@ -466,9 +574,9 @@
           inner.appendChild(svg);
         } else {
           var bar = document.createElement('div');
-          bar.style.cssText = 'width:100%;height:100%;background:' + (p.track || '#1e293b') + ';border-radius:' + (el.h / 2) + 'px;overflow:hidden;';
+          bar.style.cssText = 'width:100%;height:100%;background:' + (p.track || '#E6EAF0') + ';border-radius:' + (el.h / 2) + 'px;overflow:hidden;';
           var fillDiv = document.createElement('div');
-          fillDiv.style.cssText = 'height:100%;width:' + (el.bind ? '46%' : '0%') + ';background:' + (p.color || '#00d4aa') + ';border-radius:' + (el.h / 2) + 'px;';
+          fillDiv.style.cssText = 'height:100%;width:' + (el.bind ? '46%' : '0%') + ';background:' + (p.color || '#2F6BEA') + ';border-radius:' + (el.h / 2) + 'px;';
           bar.appendChild(fillDiv); inner.appendChild(bar);
         }
         break;
@@ -476,7 +584,7 @@
       case 'badge': {
         var bg = document.createElement('div');
         bg.className = 'el-badge';
-        bg.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#132a2a') + ';color:' + (p.fg || '#00d4aa')
+        bg.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#EAF1FE') + ';color:' + (p.fg || '#2F6BEA')
           + ';border-radius:' + (el.h / 2) + 'px;font-size:' + (p.size || 12) + 'px;';
         bg.innerHTML = (p.dot && String(p.dot).toLowerCase() !== 'none' ? '<i style="background:' + esc(p.dot) + '"></i>' : '')
           + '<span>' + esc(p.text || '状态') + '</span>';
@@ -485,7 +593,7 @@
       }
       case 'divider': {
         var dv = document.createElement('div');
-        dv.style.cssText = 'width:100%;height:100%;background:' + (p.color || '#253044') + ';';
+        dv.style.cssText = 'width:100%;height:100%;background:' + (p.color || '#E6EAF0') + ';';
         inner.appendChild(dv);
         break;
       }
@@ -499,7 +607,7 @@
           var src = (screenDef(S.screen).sources || []).find(function (s) { return s.key === el.bind; });
           srcName = src ? src.label : el.bind;
         }
-        ls.innerHTML = (el.bind ? '<span style="color:#00d4aa">◉ 绑定：' + esc(srcName) + '</span>' : '数据列表（未绑定）')
+        ls.innerHTML = (el.bind ? '<span style="color:#2F6BEA">◉ 绑定：' + esc(srcName) + '</span>' : '数据列表（未绑定）')
           + new Array(rows + 1).join('<div class="lrow"><b></b>占位行 · 运行时显示真实数据</div>');
         inner.appendChild(ls);
         break;
@@ -507,8 +615,8 @@
       case 'input': {
         var ip = document.createElement('div');
         ip.className = 'el-input';
-        ip.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#0f1117') + ';color:' + (p.fg || '#e6edf3')
-          + ';border:1px solid ' + (p.border || '#253044') + ';border-radius:6px;font-size:' + (p.size || 13) + 'px;';
+        ip.style.cssText = 'width:100%;height:100%;background:' + (p.bg || '#F4F6FA') + ';color:' + (p.fg || '#1B2130')
+          + ';border:1px solid ' + (p.border || '#E6EAF0') + ';border-radius:6px;font-size:' + (p.size || 13) + 'px;';
         ip.innerHTML = '<span style="color:#5c6d85">' + esc(el.bind ? ('绑定输入框 · ' + el.bind.split(':')[1]) : (p.placeholder || '输入…')) + '</span>';
         inner.appendChild(ip);
         break;
@@ -609,7 +717,7 @@
     return '<input class="sb-in" id="' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '">';
   }
   function colorHtml(key, val) {
-    var v = okHex(val) ? val : '#0f1117';
+    var v = okHex(val) ? val : '#F4F6FA';
     return '<span style="display:flex;gap:6px;flex:1;min-width:0">'
       + '<input type="color" class="swatch" data-cfor="' + key + '" value="' + v + '">'
       + '<input class="sb-in" data-p="' + key + '" value="' + esc(val || v) + '" data-kind="color">'
@@ -662,16 +770,16 @@
             return '<button type="button" data-glyph="' + esc(ic.glyph) + '" title="' + esc(ic.name) + '" style="font-family:\'Segoe MDL2 Assets\',\'Segoe Fluent Icons\'">' + esc(ic.glyph) + '</button>';
           }).join('') + '</div></div>');
         h.push(row('字号', inHtml('pSize', p.size || 14, '', 'number')));
-        h.push(row('文字色', colorHtml('fg', p.fg || '#06121a')));
-        h.push(row('背景色', colorHtml('bg', p.bg || '#00d4aa')));
-        h.push(row('边框色', colorHtml('border', p.border || p.bg || '#00d4aa')));
+        h.push(row('文字色', colorHtml('fg', p.fg || '#FFFFFF')));
+        h.push(row('背景色', colorHtml('bg', p.bg || '#2F6BEA')));
+        h.push(row('边框色', colorHtml('border', p.border || p.bg || '#2F6BEA')));
         h.push(row('圆角', inHtml('pRadius', p.radius == null ? 8 : p.radius, '', 'number')));
         break;
       case 'panel':
         h.push(row('左上标题', inHtml('pTitle', p.title || '', '可留空')));
-        h.push(row('标题色', colorHtml('tcolor', p.tcolor || '#8ea0b8')));
-        h.push(row('底色', colorHtml('bg', p.bg || '#161c28')));
-        h.push(row('边框色', colorHtml('border', p.border || '#253044')));
+        h.push(row('标题色', colorHtml('tcolor', p.tcolor || '#8792A6')));
+        h.push(row('底色', colorHtml('bg', p.bg || '#FFFFFF')));
+        h.push(row('边框色', colorHtml('border', p.border || '#E6EAF0')));
         h.push(row('圆角', inHtml('pRadius', p.radius == null ? 12 : p.radius, '', 'number')));
         break;
       case 'icon':
@@ -681,7 +789,7 @@
             return '<button type="button" data-glyph="' + esc(ic.glyph) + '" title="' + esc(ic.name) + '" style="font-family:\'Segoe MDL2 Assets\',\'Segoe Fluent Icons\'">' + esc(ic.glyph) + '</button>';
           }).join('') + '</div></div>');
         h.push(row('字号', inHtml('pSize', p.size || 28, '', 'number')));
-        h.push(row('颜色', colorHtml('color', p.color || '#00d4aa')));
+        h.push(row('颜色', colorHtml('color', p.color || '#2F6BEA')));
         break;
       case 'image':
         h.push(row('图片地址', inHtml('pSrc', p.src || '', 'https://… 或本机 C:\\…')));
@@ -689,19 +797,19 @@
         break;
       case 'progress':
         h.push(row('样式', selHtml('pStyle', [['bar', '进度条'], ['ring', '进度环']], p.style || 'bar')));
-        h.push(row('进度色', colorHtml('color', p.color || '#00d4aa')));
-        h.push(row('轨道色', colorHtml('track', p.track || '#1e293b')));
+        h.push(row('进度色', colorHtml('color', p.color || '#2F6BEA')));
+        h.push(row('轨道色', colorHtml('track', p.track || '#E6EAF0')));
         h.push(row('环粗细', inHtml('pThick', p.thickness || 8, '', 'number')));
         break;
       case 'badge':
         h.push(row('文字', inHtml('pText', p.text || '状态')));
-        h.push(row('文字色', colorHtml('fg', p.fg || '#00d4aa')));
-        h.push(row('底色', colorHtml('bg', p.bg || '#132a2a')));
-        h.push(row('圆点色', colorHtml('dot', p.dot || '#00d4aa')));
+        h.push(row('文字色', colorHtml('fg', p.fg || '#2F6BEA')));
+        h.push(row('底色', colorHtml('bg', p.bg || '#EAF1FE')));
+        h.push(row('圆点色', colorHtml('dot', p.dot || '#2F6BEA')));
         h.push(row('字号', inHtml('pSize', p.size || 12, '', 'number')));
         break;
       case 'divider':
-        h.push(row('颜色', colorHtml('color', p.color || '#253044')));
+        h.push(row('颜色', colorHtml('color', p.color || '#E6EAF0')));
         break;
       case 'list':
         h.push(row('底色', inHtml('pBg', p.bg || 'transparent', 'transparent 或 #hex')));
@@ -709,9 +817,9 @@
         break;
       case 'input':
         h.push(row('占位提示', inHtml('pPh', p.placeholder || '输入…')));
-        h.push(row('文字色', colorHtml('fg', p.fg || '#e6edf3')));
-        h.push(row('底色', colorHtml('bg', p.bg || '#0f1117')));
-        h.push(row('边框色', colorHtml('border', p.border || '#253044')));
+        h.push(row('文字色', colorHtml('fg', p.fg || '#1B2130')));
+        h.push(row('底色', colorHtml('bg', p.bg || '#F4F6FA')));
+        h.push(row('边框色', colorHtml('border', p.border || '#E6EAF0')));
         h.push(row('字号', inHtml('pSize', p.size || 13, '', 'number')));
         break;
     }
@@ -857,12 +965,12 @@
   }
 
   function screenInspectorHtml(def) {
-    var sl = S.layout.screens[S.screen] || { bg: def.bg || '#0f1117', elements: [] };
+    var sl = S.layout.screens[S.screen] || { bg: def.bg || '#F4F6FA', elements: [] };
     var h = [];
     h.push('<h4>屏幕设置</h4>');
-    h.push('<div class="screen-info">' + esc(def.group) + ' · <b style="color:#e6edf3">' + esc(def.label) + '</b><br>画布 ' + def.width + ' × ' + def.height
+    h.push('<div class="screen-info">' + esc(def.group) + ' · <b style="color:#1b2130">' + esc(def.label) + '</b><br>画布 ' + def.width + ' × ' + def.height
       + (def.page ? ' · 主窗口内页（' + esc(def.page) + '）' : ' · 独立窗口') + '</div>');
-    h.push(row('背景色', colorHtml('__screenBg', sl.bg || def.bg || '#0f1117')));
+    h.push(row('背景色', colorHtml('__screenBg', sl.bg || def.bg || '#F4F6FA')));
     h.push('<div class="ins-sec"><h5>这一页的选择</h5>'
       + '<div class="ins-empty">放 ≥1 个组件才会接管这一页；一个都不放，运行时保持原界面。可以在左侧拖组件进来，也可以先点下面的按钮清空。</div>'
       + '<div class="layer-row" style="margin-top:10px"><button class="sb-btn sm danger" id="clrScr">清空这一页</button>'
@@ -892,7 +1000,7 @@
     };
     var fit = $('fitScr');
     if (fit) fit.onclick = function () {
-      curScreen().bg = def.bg || '#0f1117'; markDirty(); renderStage(); renderInspector();
+      curScreen().bg = def.bg || '#F4F6FA'; markDirty(); renderStage(); renderInspector();
     };
   }
 
