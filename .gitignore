@@ -26,3 +26,7 @@ dist/
 
 # 内置第三方安装器
 !installer/vendor/*.exe
+
+# Python 编译产物
+__pycache__/
+*.pyc
