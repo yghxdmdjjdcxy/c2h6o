@@ -116,8 +116,15 @@ C2H6O_PAY_BASE=https://pay.0qpz.com   # 可省，默认就是这个
 | 回调域名白名单 | `c2h6o-antivirus.ccwu.cc` + `*.ccwu.cc` |
 | IP 白名单 | 留空；若要锁，填 VPS 出口 IP `154.219.110.51`（我们调平台 API 的源站） |
 | 交易限额 | 单笔 1–500 元、单日 2000 元 |
+| 子平台状态 | 必须是「正常」。显示「禁用」时列表开关点不动，下单/自检一律 404「子平台不存在」，只能删掉重建 |
 
 配完用 `POST /api/v1/platform/self-check`（只读、不产生订单）自查：IP、密钥、回调节点域名、HTTPS 哪一项没过。
+
+> **2026-12-18 重建记录**：原子平台 `sz4rqqrmlk77` 变成「禁用」且开关点不动，`POST /api/v1/platform/self-check` 和控制台「自检」按钮都返回 404「子平台不存在」。新建子平台 `dr7jcd7472th`（状态正常）后，同一张凭证直接调 `POST /api/v1/pay/create` 立刻返回 `code_url`，站点侧 `payEnabled:true`、下单拿到二维码并出 PNG，说明链路本身没问题——**控制台「自检」按钮对任何子平台都 404，属控制台自身缺陷，不能用来判断凭证是否有效**。
+>
+> 判断凭证是否可用的正确姿势：`POST /api/v1/pay/create` 看有没有 `code_url`；站点侧看 `/account/billing` 的 `payEnabled` 与 `POST /account/billing/order` 返回的 `codeUrl`。
+>
+> 重建子平台时 API Key 只在「创建成功」弹窗里显示一次，关闭后无法再看，**当场抄进 `cloud.env`**；旧子平台若还留着「禁用」状态不影响新平台。
 
 ### 自测
 
