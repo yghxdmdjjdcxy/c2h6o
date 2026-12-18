@@ -21,10 +21,10 @@
 </div>
 
 <section class="page-hero"><div class="wrap">
-  <div class="eyebrow">TERMS OF SERVICE · V1.1</div>
+  <div class="eyebrow">TERMS OF SERVICE · V1.2</div>
   <h1>用户协议</h1>
   <p class="lede">这份协议只讲三件事：这个软件能做什么、做不到什么；它会把你的哪些数据传到云端、又下载什么回来；以及在这些前提下，我们各自承担什么。装之前请真的读一遍，尤其是<b>第三章的数据流向</b>——默认状态下，可疑样本会被自动上传。</p>
-  <div class="page-meta"><span><b>v1.1</b> 生效 2026-12-18</span><span><b>MIT</b> 源代码许可</span><span><b>Windows</b> 客户端 + 云端服务</span><span><b>2</b> 个收件邮箱</span></div>
+  <div class="page-meta"><span><b>v1.2</b> 生效 2026-12-18</span><span><b>MIT</b> 源代码许可</span><span><b>Windows</b> 客户端 + 云端服务</span><span><b>2</b> 个收件邮箱</span></div>
 </div></section>
 
 <section class="pad"><div class="wrap doc-body">
@@ -73,7 +73,7 @@
           <tr><td><b>上传</b></td><td><b>可疑文件的完整原件</b>（单个 ≤ 24 MB，超出走分片；深扫上限 100 MB）</td><td>本地判定为可疑、且云端没有该样本记录时</td><td><b>默认开启</b>，可关闭「未知样本自动上云」</td></tr>
           <tr><td><b>上传</b></td><td>随样本的少量元数据：文件名、大小、哈希、命中的规则/评分、发起进程的路径与命令行</td><td>与样本上传同时</td><td>跟随上一条开关</td></tr>
           <tr><td><b>上传</b></td><td>救援日志 ZIP（≤ 64 MB），仅打包，服务端不执行包内任何内容</td><td>你主动在客户端导出并上传时</td><td>手动，不点不发</td></tr>
-          <tr><td><b>上传<br>（第三方）</b></td><td>订单号、商品名、金额、终端 IP/设备类型</td><td>你在开放平台购买额度时，发给支付服务商（0qpay）用于下单与风控</td><td>只有购买时发生；不购买就没有</td></tr>
+          <tr><td><b>上传<br>（第三方）</b></td><td>仅三项：随机的商户订单号、商品名（「C2H6O 云端服务」）、金额。<b>不含</b>账号、邮箱、账号标识、你的终端 IP、设备类型或浏览器信息</td><td>你在开放平台购买额度时，发给支付服务商（0qpay）用于下单收款</td><td>只有购买时发生；不购买就没有</td></tr>
           <tr><td><b>下载</b></td><td>规则与病毒库清单（manifest）及规则文件</td><td>自动检查更新；落地前必须通过签名校验</td><td>自动；校验失败即拒绝落地</td></tr>
           <tr><td><b>下载</b></td><td>软件更新包、沙箱组件</td><td>检查到新版本时</td><td>自动检查，安装需你确认</td></tr>
           <tr><td><b>下载</b></td><td>云端分析报告、沙箱截图</td><td>查看某个样本的分析结果时</td><td>按需</td></tr>
@@ -135,7 +135,7 @@
   <section class="doc-section" id="third">
     <div class="sec-k">09 · THIRD PARTY</div>
     <h2>九、第三方组件</h2>
-    <p>在线支付由第三方支付服务商（0qpay）提供并处理资金，其服务同时受该服务商自身的协议约束；我们只接收支付结果通知，不保存你的支付凭证。</p>
+    <p>在线支付由第三方支付服务商（0qpay）提供并处理资金，其服务同时受该服务商自身的协议约束；我们只接收支付结果通知，不保存你的支付凭证。下单时我们对支付服务商做了数据最小化：只发随机的商户订单号、商品名和金额，不发送你的账号、邮箱、终端 IP 或设备信息；支付平台看到的请求来源 IP 是我们自己的服务器。</p>
     <p>安装包内包含或调用第三方组件（例如 Sandboxie-Plus、YARA、Inno Setup 构建工具、.NET 运行时等），它们各自遵循自己的开源许可，随包提供 <span class="mono">THIRD-PARTY-NOTICES</span>。你使用这些组件时，同时受其许可条款约束；我们不对第三方组件本身的缺陷或行为作额外担保。</p>
   </section>
 
@@ -155,7 +155,7 @@
     <div class="sec-k">12 · CONTACT</div>
     <h2>十二、怎么找我们</h2>
     <p>协议、数据删除、封禁申诉、安全漏洞上报，都可以发邮件到 <a href="mailto:feedback-c2h6o@v.cd" style="color:var(--accent)">feedback-c2h6o@v.cd</a>，或者到 <a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues" target="_blank" rel="noopener" style="color:var(--accent)">GitHub 仓库</a> 提 issue。漏洞请勿公开细节，先私下告知，给我们修的时间。</p>
-    <p style="margin-top:16px;color:var(--dim);font-size:13px">版本 v1.1 · 生效日期 2026-12-18 · 上一次更新 2026-12-18（接入在线支付）</p>
+    <p style="margin-top:16px;color:var(--dim);font-size:13px">版本 v1.2 · 生效日期 2026-12-18 · 上一次更新 2026-12-18（支付数据最小化）</p>
   </section>
 </div></section>
 

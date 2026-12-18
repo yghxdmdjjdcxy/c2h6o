@@ -87,9 +87,24 @@ C2H6O_PAY_BASE=https://pay.0qpz.com   # 可省，默认就是这个
 ### 下单链路
 
 1. 前端 `POST /account/billing/order {plan, channel}` → 落一张 pending 订单（订单号形如 `CH-20261218-ABC123`，同时就是平台的 `merchant_order_no`）
-2. 服务端调 `POST /api/v1/pay/create`（`scene=native`，金额取订单 `fen`，`attach` 带账户 id）→ 拿 `code_url`
+2. 服务端调 `POST /api/v1/pay/create`（`scene=native`，金额取订单 `fen`，**只发** `product_title` / `merchant_order_no` / `amount` / `channel` / `scene`）→ 拿 `code_url`
 3. `code_url` 存进 `orders.code_url`；前端用 `/account/billing/order/{id}/qr.png` 展示（服务端 QRCoder 现画，不依赖外部图床）
 4. 用户扫码付款 → 平台回调 → 入账；前端同时轮询 `POST /account/billing/order/{id}/sync`，回调没到也能靠 `POST /api/v1/pay/query/status` 自愈补账
+
+### 对支付平台的数据最小化（硬约束）
+
+支付平台是「中间商」，**不能让它拿到能反查到站内账号的任何东西**。`CreateAsync` 的参数表里已经没有 `attach` / `client_ip` / `device` 了，别再传：
+
+| 字段 | 处理 | 原因 |
+| --- | --- | --- |
+| `merchant_order_no` | 发，就是 `orders.id` | 形如 `CH-20261218-ABC123`，随机串，不含账号、邮箱 |
+| `product_title` | 发，固定文案「C2H6O 云端服务」 | 不带套餐名/购买意图 |
+| `amount` / `channel` / `scene` | 发 | 收款必需 |
+| `attach` | **不发**（曾传账户 UUID，已去掉） | 等于把站内账号直接交给平台；对账只靠 `merchant_order_no` 就够了，回调验签里 `attach` 为空按空串处理 |
+| `client_ip` | **不发**（曾传用户真实 IP，已去掉） | 平台看到的是请求来源 IP，也就是我们自己的 VPS `154.219.110.51` |
+| `device` / `is_mobile` 以外的 UA 信息 | **不发** | 终端信息不出站；`is_mobile` 只是微信内置浏览器跳转用的布尔值 |
+
+改完可以放心验证：`POST /api/v1/pay/create` 的请求体里出现 `attach`、`client_ip`、`device` 任一字段都算回归。
 
 ### 回调
 

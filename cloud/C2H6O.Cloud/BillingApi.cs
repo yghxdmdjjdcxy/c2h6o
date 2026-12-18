@@ -106,16 +106,14 @@ public static class BillingApi
                     hint = "支付通道还没配置好，先用兑换码入账，或者来信 fb。",
                 });
 
-            var ip = ctx.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim();
-            if (string.IsNullOrEmpty(ip)) ip = ctx.Connection.RemoteIpAddress?.ToString();
+            // 数据最小化：只把「订单号（随机串，不含账号）+ 商品名 + 金额」交给支付平台。
+            // 账号 UUID / 邮箱 / 用户真实 IP / 设备信息一律不出站，平台不可能拿这些反查到站内账号。
             var ua = ctx.Request.Headers.UserAgent.ToString();
             var inWechat = ua.Contains("MicroMessenger", StringComparison.OrdinalIgnoreCase);
-            var planName = Billing.Plans.FirstOrDefault(p => p.Id == order.Plan)?.Name ?? order.Plan;
-            var title = $"C2H6O 云端额度 · {planName}";
+            const string title = "C2H6O 云端服务";
 
-            var created = await pay.CreateAsync(order.Id, title, order.Fen, channel, attach: who.Id.ToString(),
-                ip, inWechat ? "wechat" : "pc", mobile: inWechat,
-                returnUrl: "https://c2h6o-antivirus.ccwu.cc/open", ct: ctx.RequestAborted);
+            var created = await pay.CreateAsync(order.Id, title, order.Fen, channel,
+                mobile: inWechat, returnUrl: "https://c2h6o-antivirus.ccwu.cc/open", ct: ctx.RequestAborted);
 
             if (!created.Ok)
             {

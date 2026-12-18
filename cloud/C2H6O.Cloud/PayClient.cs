@@ -43,9 +43,14 @@ public sealed class PayClient
         return req;
     }
 
-    /// <summary>下单。PC 端返回 code_url（扫码），微信内移动端返回 redirect_url。amount 单位：元。</summary>
+    /// <summary>
+    /// 下单。PC 端返回 code_url（扫码），微信内移动端返回 redirect_url。amount 单位：元。
+    /// 只发「订单号 + 商品名 + 金额」三样必需数据；attach / client_ip / device 一律不发——
+    /// attach 会带出账号标识，client_ip 会带出用户真实 IP，device 会带出终端信息，
+    /// 支付平台（中间商）不需要这些也能完成收款，平台侧看到的来源 IP 只会是我们自己的 VPS。
+    /// </summary>
     public async Task<CreateResult> CreateAsync(string merchantOrderNo, string title, int fen, string channel,
-        string? attach, string? clientIp, string? device, bool mobile, string? returnUrl, CancellationToken ct = default)
+        bool mobile, string? returnUrl, CancellationToken ct = default)
     {
         if (!Enabled) return new CreateResult(false, "支付未配置（缺 X-Platform-Id / X-Api-Key）", null, null, null, null);
         if (channel is not ("wxpay" or "alipay"))
@@ -59,9 +64,6 @@ public sealed class PayClient
             ["scene"] = "native",
             ["amount"] = Math.Round(fen / 100m, 2),
         };
-        if (!string.IsNullOrWhiteSpace(attach)) payload["attach"] = attach;
-        if (!string.IsNullOrWhiteSpace(clientIp)) payload["client_ip"] = clientIp;
-        if (!string.IsNullOrWhiteSpace(device)) payload["device"] = device;
         if (mobile && channel == "wxpay")
         {
             payload["is_mobile"] = true;
