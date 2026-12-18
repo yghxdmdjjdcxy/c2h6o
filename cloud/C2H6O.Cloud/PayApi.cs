@@ -1,126 +1,47 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace C2H6O.Cloud;
 
 /// <summary>
-/// 支付回调。子平台在用户付款成功后 POST 到这里：JSON + HMAC-SHA256，每单带一个动态令牌。
+/// 零启支付（0qpay）支付结果回调。
 ///
-/// 四条硬约束：
-/// 1. 验签不过一律 401，不落账。平台文档没给全签名拼法，所以对几种常见拼法各试一遍，
-///    命中哪一种会写进回调日志；跑通第一笔之后可以按日志收紧成单一拼法。
-/// 2. 幂等：一张订单只加一次额度。靠 orders.status 的原子 UPDATE 挡重复回调。
-/// 3. 额度只认我们自己订单表里的 credits，绝不采信回调带来的金额/数量。
-/// 4. 任何一次回调都落盘到 /data/pay-callbacks.jsonl（含原始 body 与头部），便于事后对账。
+/// 回调地址是动态的：{回调网关}/{每单动态令牌}，所以路由必须通配（本文件注册了带 token 与不带 token 两条）。
+///
+/// 验签严格按文档：
+///   platform_order_no|merchant_order_no|payment_method|amount(两位小数)|status|transaction_id|sign_nonce|attach|sign_timestamp
+/// 用 API Key 做 HMAC-SHA256 取小写十六进制，与 sign 定长比较；再校验 sign_timestamp 与当前时间相差不超过 15 分钟。
+/// 若回调带 sign_rsa（平台私钥签名），再按同一签名串做 RSA-SHA256 验签 —— 这条过了，即使 API Key 泄露也伪造不了回调。
+///
+/// 其余约束：一条订单只入账一次（orders.status 原子 UPDATE 当闸门）；额度只认订单表里的 credits；
+/// 每次回调（含验签失败）追加一行到 /data/pay-callbacks.jsonl。
 /// </summary>
 public static class PayApi
 {
     private const string SuccessText = "success";
-
-    private static readonly string[] SigHeaders =
-        { "X-Signature", "X-Sign", "Sign", "Signature", "X-Pay-Sign", "X-Pay-Signature", "X-Hmac-Signature" };
-
-    private static readonly string[] TokenHeaders =
-        { "X-Token", "X-Pay-Token", "Token", "X-Nonce", "Nonce" };
-
-    private static readonly string[] SignFields = { "sign", "signature", "sig", "sign_type" };
+    private const long MaxSkewSeconds = 900;   // 文档要求 15 分钟
 
     private static readonly object LogLock = new();
 
     public static void MapPayApi(this WebApplication app)
     {
-        // ---- 回调入口：匿名可达（nginx 已反代 /account/ 前缀），靠 HMAC 自证身份 ----
-        app.MapPost("/account/billing/notify", async (HttpContext ctx, Billing bill, CloudConfig cfg) =>
-        {
-            string body;
-            using (var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8))
-                body = await reader.ReadToEndAsync();
+        // 官方回调是 /notify/{动态令牌}；不带令牌的那条留给自测与手工补单
+        app.MapPost("/account/billing/notify", (HttpContext ctx, Billing bill, CloudConfig cfg, PayClient pay) =>
+            Handle(ctx, bill, cfg, pay, null));
 
-            var remote = RemoteIp(ctx);
-            var token = TokenOf(ctx.Request, body);
-            var sigs = SignaturesOf(ctx.Request, body);
-            var (verified, how) = Verify(body, token, sigs, cfg.PayKey);
+        app.MapPost("/account/billing/notify/{token}", (HttpContext ctx, string token, Billing bill, CloudConfig cfg, PayClient pay) =>
+            Handle(ctx, bill, cfg, pay, token));
 
-            var orderId = FindOrderId(body);
-            var status = Field(body, "status") ?? Field(body, "trade_status") ?? Field(body, "result") ?? Field(body, "state");
-            var amount = Field(body, "amount") ?? Field(body, "money") ?? Field(body, "total_fee") ?? Field(body, "price");
-
-            string note;
-            string reply;
-            var code = 200;
-
-            if (!verified)
-            {
-                code = 401;
-                reply = "invalid signature";
-                note = "验签失败，未入账";
-            }
-            else if (orderId is null)
-            {
-                code = 400;
-                reply = "order not found";
-                note = "回调里没找到本系统的订单号（CH-yyyyMMdd-XXXXXX）";
-            }
-            else if (!IsPaidStatus(status))
-            {
-                // 平台也会推失败/关闭态，这种只签收不发货
-                note = $"非成功状态：{status ?? "空"}，未入账";
-                reply = SuccessText;
-            }
-            else
-            {
-                var paid = await bill.MarkPaidAsync(orderId, "subplatform");
-                if (!paid.Ok)
-                {
-                    code = 200;   // 订单不存在/已取消：回 success 免得平台无限重试
-                    reply = SuccessText;
-                    note = $"订单 {orderId} 无法入账（不存在或已取消）";
-                }
-                else if (paid.Already)
-                {
-                    reply = SuccessText;
-                    note = $"重复回调：订单 {orderId} 早已入账，未重复加额度";
-                }
-                else
-                {
-                    reply = SuccessText;
-                    note = $"入账成功：订单 {orderId}（{paid.Plan}）加 {paid.Credits:N0} 次";
-                    if (TryAmount(amount, out var amt) && Math.Abs(amt - paid.Fen / 100m) > 0.01m)
-                        note += $"；金额不一致（回调 {amt:0.00} 元 / 订单 {paid.Fen / 100m:0.00} 元），请人工核对";
-                }
-            }
-
-            WriteLog(cfg, new
-            {
-                ts = DateTime.UtcNow.ToString("O"),
-                remote,
-                verified,
-                how,
-                orderId,
-                status,
-                amount,
-                note,
-                sigSeen = sigs.Count > 0,
-                tokenSeen = !string.IsNullOrEmpty(token),
-                headers = Headers(ctx),
-                body = body.Length > 8000 ? body[..8000] : body,
-            });
-
-            ctx.Response.Headers.CacheControl = "no-store";
-            return Results.Text(reply, "text/plain; charset=utf-8", statusCode: code);
-        });
-
-        // ---- 回调日志：/v1 前缀走 Bearer，只有拿内置令牌的人能看 ----
+        // 回调日志：/v1 前缀走 Bearer，只有拿内置令牌的人能看
         app.MapGet("/v1/pay/callbacks", (CloudConfig cfg) =>
         {
             var path = LogPath(cfg);
             if (!File.Exists(path)) return Results.Ok(Array.Empty<object>());
-            var lines = File.ReadLines(path).TakeLast(50).ToList();
             var rows = new List<JsonNode?>();
-            foreach (var line in lines)
+            foreach (var line in File.ReadLines(path).TakeLast(50))
             {
                 try { rows.Add(JsonNode.Parse(line)); } catch { /* 坏行跳过 */ }
             }
@@ -129,151 +50,240 @@ public static class PayApi
         });
     }
 
-    // ---------- 验签 ----------
-
-    private static (bool Ok, string How) Verify(string body, string? token, List<string> sigs, string key)
+    private static async Task<IResult> Handle(HttpContext ctx, Billing bill, CloudConfig cfg, PayClient pay, string? token)
     {
-        if (string.IsNullOrWhiteSpace(key)) return (false, "未配置 C2H6O_PAY_KEY");
-        if (sigs.Count == 0) return (false, "回调没带签名");
+        string body;
+        using (var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8))
+            body = await reader.ReadToEndAsync();
 
-        var candidates = new List<(string How, string Msg)> { ("body", body) };
+        var remote = RemoteIp(ctx);
+        var cb = Callback.Parse(body);
 
-        if (!string.IsNullOrEmpty(token))
+        string note;
+        string reply;
+        var code = 200;
+        var hmacOk = false;
+        var rsaState = "absent";
+
+        if (cb is null)
         {
-            candidates.Add(("body+token", body + token));
-            candidates.Add(("token+body", token + body));
+            code = 400;
+            reply = "bad payload";
+            note = "回调体不是合法 JSON";
         }
-
-        var canon = Canonical(body);
-        if (canon is not null)
+        else
         {
-            candidates.Add(("canon", canon));
-            if (!string.IsNullOrEmpty(token))
+            var signStr = cb.SignString();
+            hmacOk = VerifyHmac(signStr, cb.Sign, cfg.PayKey);
+
+            if (!hmacOk)
             {
-                candidates.Add(("canon+token", canon + token));
-                candidates.Add(("canon&token", canon + "&token=" + token));
+                code = 401;
+                reply = "invalid signature";
+                note = "HMAC 验签失败，未入账";
             }
-        }
-
-        foreach (var (how, msg) in candidates)
-        {
-            var mac = HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(msg));
-            var forms = new (string Enc, string Val)[]
+            else if (Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cb.SignTimestamp) > MaxSkewSeconds)
             {
-                ("hex", Convert.ToHexString(mac).ToLowerInvariant()),
-                ("HEX", Convert.ToHexString(mac)),
-                ("b64", Convert.ToBase64String(mac)),
-            };
-            foreach (var (enc, val) in forms)
+                code = 401;
+                reply = "expired";
+                note = $"sign_timestamp 超时（偏差 {DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cb.SignTimestamp} 秒）";
+            }
+            else
             {
-                foreach (var s in sigs)
+                // 增强验签：带了 sign_rsa 就必须过
+                if (!string.IsNullOrWhiteSpace(cb.SignRsa))
                 {
-                    var a = Encoding.UTF8.GetBytes(val);
-                    var b = Encoding.UTF8.GetBytes(s);
-                    if (a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b))
-                        return (true, $"{how}/{enc}");
+                    var (keyId, pem) = await pay.CallbackPublicKeyAsync(cb.SignKeyId);
+                    rsaState = VerifyRsa(signStr, cb.SignRsa, pem) switch
+                    {
+                        true => "ok",
+                        false => "fail",
+                        null => "no-key",
+                    };
+                    if (rsaState == "fail")
+                    {
+                        code = 401;
+                        reply = "invalid rsa signature";
+                        note = $"RSA 验签失败（key_id={cb.SignKeyId ?? keyId ?? "-"}）";
+                        WriteLog(cfg, cb, token, remote, hmacOk, rsaState, note, body, code);
+                        ctx.Response.Headers.CacheControl = "no-store";
+                        return Results.Text(reply, "text/plain; charset=utf-8", statusCode: code);
+                    }
+                }
+
+                if (!cb.IsPaid)
+                {
+                    note = $"非成功状态：{cb.Status}，未入账";
+                    reply = SuccessText;
+                }
+                else if (string.IsNullOrWhiteSpace(cb.MerchantOrderNo))
+                {
+                    code = 400;
+                    reply = "merchant_order_no missing";
+                    note = "回调里没有 merchant_order_no";
+                }
+                else
+                {
+                    var paid = await bill.MarkPaidAsync(cb.MerchantOrderNo, "0qpay");
+                    if (!string.IsNullOrWhiteSpace(cb.PlatformOrderNo))
+                        await bill.SetPayInfoAsync(cb.MerchantOrderNo, cb.PlatformOrderNo, cb.PaymentMethod, null);
+
+                    if (!paid.Ok)
+                    {
+                        reply = SuccessText;
+                        note = $"订单 {cb.MerchantOrderNo} 无法入账（不存在或已取消），留人工处理";
+                    }
+                    else if (paid.Already)
+                    {
+                        reply = SuccessText;
+                        note = $"重复回调：订单 {cb.MerchantOrderNo} 早已入账，未重复加额度";
+                    }
+                    else
+                    {
+                        reply = SuccessText;
+                        note = $"入账成功：{cb.MerchantOrderNo}（{paid.Plan}）加 {paid.Credits:N0} 次";
+                        if (cb.Amount is { } amt && Math.Abs(amt - paid.Fen / 100m) > 0.01m)
+                            note += $"；金额不一致（回调 {amt:0.00} 元 / 订单 {paid.Fen / 100m:0.00} 元），请人工核对";
+                    }
                 }
             }
         }
 
-        return (false, "验签失败");
+        if (cb is not null)
+            WriteLog(cfg, cb, token, remote, hmacOk, rsaState, note, body, code);
+        else
+            WriteRawLog(cfg, remote, token, note, body, code);
+
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Results.Text(reply, "text/plain; charset=utf-8", statusCode: code);
     }
 
-    /// <summary>把 JSON 顶层标量按 key 排序拼成 k=v&amp;k=v（去掉 sign 类字段），这是国内平台最常见的一种拼法。</summary>
-    private static string? Canonical(string body)
+    // ---------- 验签 ----------
+
+    private static bool VerifyHmac(string signStr, string? sign, string key)
     {
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(sign)) return false;
+        var mac = HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(signStr));
+        var expected = Encoding.UTF8.GetBytes(Convert.ToHexString(mac).ToLowerInvariant());
+        var actual = Encoding.UTF8.GetBytes(sign.Trim().ToLowerInvariant());
+        return expected.Length == actual.Length && CryptographicOperations.FixedTimeEquals(expected, actual);
+    }
+
+    /// <summary>RSA-SHA256 验签。返回 null 表示没公钥可用（不阻断，只记 no-key）。</summary>
+    private static bool? VerifyRsa(string signStr, string signBase64, string? publicKeyPem)
+    {
+        if (string.IsNullOrWhiteSpace(publicKeyPem)) return null;
         try
         {
-            if (JsonNode.Parse(body) is not JsonObject obj) return null;
-            var parts = new List<string>();
-            foreach (var kv in obj.OrderBy(k => k.Key, StringComparer.Ordinal))
-            {
-                if (SignFields.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)) continue;
-                if (kv.Value is null) continue;
-                if (kv.Value is JsonObject or JsonArray) continue;
-                var v = kv.Value.ToString();
-                if (string.IsNullOrEmpty(v)) continue;
-                parts.Add($"{kv.Key}={v}");
-            }
-            return parts.Count == 0 ? null : string.Join("&", parts);
+            using var rsa = RSA.Create();
+            var pem = publicKeyPem.Contains("BEGIN") ? publicKeyPem : WrapPem(publicKeyPem);
+            rsa.ImportFromPem(pem);
+            return rsa.VerifyData(Encoding.UTF8.GetBytes(signStr), Convert.FromBase64String(signBase64),
+                HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         }
         catch
         {
+            return false;
+        }
+    }
+
+    private static string WrapPem(string base64)
+    {
+        var sb = new StringBuilder("-----BEGIN PUBLIC KEY-----\n");
+        for (var i = 0; i < base64.Length; i += 64)
+            sb.AppendLine(base64.Substring(i, Math.Min(64, base64.Length - i)));
+        sb.Append("-----END PUBLIC KEY-----");
+        return sb.ToString();
+    }
+
+    // ---------- 回调报文 ----------
+
+    private sealed class Callback
+    {
+        public string? PlatformOrderNo { get; init; }
+        public string? MerchantOrderNo { get; init; }
+        public string? PaymentMethod { get; init; }
+        public decimal? Amount { get; init; }
+        public string? Status { get; init; }
+        public string? TransactionId { get; init; }
+        public string? Attach { get; init; }
+        public string? Sign { get; init; }
+        public string? SignNonce { get; init; }
+        public long SignTimestamp { get; init; }
+        public string? SignRsa { get; init; }
+        public string? SignKeyId { get; init; }
+
+        public bool IsPaid => string.Equals(Status, "PAID", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>文档规定的签名串。amount 固定两位小数，attach 为空补空串。</summary>
+        public string SignString() => string.Join("|",
+            PlatformOrderNo ?? "",
+            MerchantOrderNo ?? "",
+            PaymentMethod ?? "",
+            (Amount ?? 0m).ToString("0.00", CultureInfo.InvariantCulture),
+            Status ?? "",
+            TransactionId ?? "",
+            SignNonce ?? "",
+            Attach ?? "",
+            SignTimestamp.ToString(CultureInfo.InvariantCulture));
+
+        public static Callback? Parse(string body)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+                var root = doc.RootElement;
+
+                return new Callback
+                {
+                    PlatformOrderNo = Str(root, "platform_order_no"),
+                    MerchantOrderNo = Str(root, "merchant_order_no"),
+                    PaymentMethod = Str(root, "payment_method"),
+                    Amount = Num(root, "amount"),
+                    Status = Str(root, "status"),
+                    TransactionId = Str(root, "transaction_id"),
+                    Attach = Str(root, "attach"),
+                    Sign = Str(root, "sign"),
+                    SignNonce = Str(root, "sign_nonce"),
+                    SignTimestamp = Long(root, "sign_timestamp"),
+                    SignRsa = Str(root, "sign_rsa"),
+                    SignKeyId = Str(root, "sign_key_id"),
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string? Str(JsonElement root, string name)
+        {
+            if (!root.TryGetProperty(name, out var v)) return null;
+            return v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString(),
+                JsonValueKind.Number => v.ToString(),
+                _ => null,
+            };
+        }
+
+        private static decimal? Num(JsonElement root, string name)
+        {
+            if (!root.TryGetProperty(name, out var v)) return null;
+            if (v.ValueKind == JsonValueKind.Number) return v.GetDecimal();
+            if (v.ValueKind == JsonValueKind.String &&
+                decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var d)) return d;
             return null;
         }
-    }
 
-    private static string? TokenOf(HttpRequest req, string body)
-    {
-        foreach (var h in TokenHeaders)
+        private static long Long(JsonElement root, string name)
         {
-            var v = req.Headers[h].ToString();
-            if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
+            if (!root.TryGetProperty(name, out var v)) return 0;
+            if (v.ValueKind == JsonValueKind.Number) return v.GetInt64();
+            if (v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), out var l)) return l;
+            return 0;
         }
-        return Field(body, "token") ?? Field(body, "nonce") ?? Field(body, "sign_nonce");
-    }
-
-    private static List<string> SignaturesOf(HttpRequest req, string body)
-    {
-        var list = new List<string>();
-        foreach (var h in SigHeaders)
-        {
-            var v = req.Headers[h].ToString().Trim();
-            if (v.Length > 0) list.Add(Normalize(v));
-        }
-        foreach (var f in SignFields)
-        {
-            var v = Field(body, f);
-            if (!string.IsNullOrWhiteSpace(v)) list.Add(Normalize(v));
-        }
-        return list.Distinct().ToList();
-    }
-
-    /// <summary>有的平台写 "sha256=abc..."，有的带 "Bearer "，统一剥掉前缀。</summary>
-    private static string Normalize(string v)
-    {
-        v = v.Trim();
-        var i = v.IndexOf('=');
-        if (i > 0 && i < 12 && !v.Contains(' ')) v = v[(i + 1)..].Trim();
-        if (v.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) v = v[7..].Trim();
-        return v;
-    }
-
-    // ---------- 报文取值 ----------
-
-    private static string? FindOrderId(string body)
-    {
-        var m = Regex.Match(body, @"CH-\d{8}-[0-9A-Fa-f]{6}");
-        return m.Success ? m.Value.ToUpperInvariant() : null;
-    }
-
-    private static string? Field(string body, string name)
-    {
-        var m = Regex.Match(body, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
-        if (m.Success) return m.Groups[1].Value;
-        m = Regex.Match(body, "\"" + Regex.Escape(name) + "\"\\s*:\\s*(-?[0-9]+(?:\\.[0-9]+)?)", RegexOptions.IgnoreCase);
-        if (m.Success) return m.Groups[1].Value;
-        m = Regex.Match(body, "(?:^|[?&])" + Regex.Escape(name) + "=([^&]*)", RegexOptions.IgnoreCase);
-        return m.Success ? Uri.UnescapeDataString(m.Groups[1].Value) : null;
-    }
-
-    private static bool IsPaidStatus(string? status)
-    {
-        if (string.IsNullOrWhiteSpace(status)) return true;   // 只推成功态的平台很常见
-        var s = status.Trim().ToLowerInvariant();
-        if (s is "1" or "true" or "ok") return true;
-        if (s is "0" or "false") return false;
-        if (s.Contains("fail") || s.Contains("close") || s.Contains("cancel") || s.Contains("refund")
-            || s.Contains("pending") || s.Contains("unpaid") || s.Contains("wait")) return false;
-        return s.Contains("success") || s.Contains("paid") || s.Contains("finished") || s.Contains("complete");
-    }
-
-    private static bool TryAmount(string? text, out decimal amount)
-    {
-        amount = 0;
-        return !string.IsNullOrWhiteSpace(text)
-               && decimal.TryParse(text, System.Globalization.NumberStyles.Number,
-                   System.Globalization.CultureInfo.InvariantCulture, out amount);
     }
 
     // ---------- 日志 ----------
@@ -281,27 +291,48 @@ public static class PayApi
     private static string RemoteIp(HttpContext ctx)
     {
         var xff = ctx.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(xff))
-            return xff.Split(',')[0].Trim();
+        if (!string.IsNullOrWhiteSpace(xff)) return xff.Split(',')[0].Trim();
         return ctx.Connection.RemoteIpAddress?.ToString() ?? "";
-    }
-
-    private static Dictionary<string, string> Headers(HttpContext ctx)
-    {
-        var keep = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var h in ctx.Request.Headers)
-        {
-            if (h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)) continue;
-            var v = h.Value.ToString();
-            if (v.Length > 400) v = v[..400];
-            keep[h.Key] = v;
-        }
-        return keep;
     }
 
     private static string LogPath(CloudConfig cfg) => Path.Combine(cfg.DataDir, "pay-callbacks.jsonl");
 
-    private static void WriteLog(CloudConfig cfg, object row)
+    private static void WriteLog(CloudConfig cfg, Callback cb, string? token, string remote, bool hmacOk,
+        string rsa, string note, string body, int code)
+    {
+        Write(cfg, new
+        {
+            ts = DateTime.UtcNow.ToString("O"),
+            remote,
+            route = token is null ? "/account/billing/notify" : "/account/billing/notify/{token}",
+            hmac = hmacOk,
+            rsa,
+            order = cb.MerchantOrderNo,
+            platformOrder = cb.PlatformOrderNo,
+            status = cb.Status,
+            amount = cb.Amount,
+            httpCode = code,
+            note,
+            body = body.Length > 8000 ? body[..8000] : body,
+        });
+    }
+
+    private static void WriteRawLog(CloudConfig cfg, string remote, string? token, string note, string body, int code)
+    {
+        Write(cfg, new
+        {
+            ts = DateTime.UtcNow.ToString("O"),
+            remote,
+            route = token is null ? "/account/billing/notify" : "/account/billing/notify/{token}",
+            hmac = false,
+            rsa = "n/a",
+            note,
+            httpCode = code,
+            body = body.Length > 8000 ? body[..8000] : body,
+        });
+    }
+
+    private static void Write(CloudConfig cfg, object row)
     {
         try
         {
@@ -314,7 +345,7 @@ public static class PayApi
         }
         catch
         {
-            // 日志失败不能影响回调（平台会重试，重试仍然会走幂等）
+            // 日志失败不影响回调（平台会重试，重试走幂等）
         }
     }
 }

@@ -72,33 +72,76 @@ sudo python3 -c "import json;d=json.load(open('/var/lib/c2h6o/restart/state.json
 
 注意：公开库里 `windows-installer-build`、`cloud-rules` 两个工作流已手动禁用（签名证书/部署密钥只放在私有库）；需要公开库出包时，把 `C2H6O_SIGNING_CER_BASE64`、`C2H6O_SIGNING_PFX_BASE64`、`C2H6O_SIGNING_PFX_PASSWORD`、`C2H6O_RULES_KEY`、`C2H6O_DEPLOY_KEY` 同步过去再 `gh workflow enable`。
 
-## 支付回调（子平台）
+## 在线支付（零启支付 0qpay）
 
-云查额度目前只有两条进账路径：管理员发兑换码，以及支付子平台的回调。**下单/生成支付链接还没接**，所以现阶段回调只在平台侧发起时才可能到。
+支付走子平台 API：`https://pay.0qpz.com`，认证头 `X-Platform-Id` + `X-Api-Key`。凭证只放 `/etc/c2h6o/cloud.env`（600 root:c2h6o），**不进仓库**：
 
-- 入口：`POST /account/billing/notify`（公网 `https://c2h6o-antivirus.ccwu.cc/account/billing/notify`），JSON + HMAC-SHA256，成功回纯文本 `success`。
-- 口令：`C2H6O_PAY_KEY`（写进 `/etc/c2h6o/cloud.env`，600 root:c2h6o，**不进仓库**）。没配这把钥匙时回调一律 401。
-- 验签：平台文档没写死拼法，所以对 `body` / `body+token` / `token+body` / `k=v&` 排序串（±token）各试 hex、HEX、base64，命中即过；**命中的是哪种会写进日志**（`how` 字段）。跑通一笔之后建议按日志收紧成单一拼法。
-- 幂等：`orders.status in ('pending','expired')` 的原子 UPDATE 当闸门，重复回调第二次更新不到行 → 记「重复回调」，不再加额度。已 `cancelled` 的订单不给货，留给人工。
-- 额度只认订单行里的 `credits`，**不采信回调里的金额**；金额对不上会写进 `note` 提醒人工核对。
-- 审计：每次回调（含验签失败）追加一行到 `/data/pay-callbacks.jsonl`；`GET /v1/pay/callbacks`（Bearer 内置令牌）可看最近 50 条。
-
-自测（本机造一张 pending 订单再打一次回调）：
-
-```bash
-# 1) 造单
-sudo -u postgres psql -d c2h6o -c "insert into orders (id,account_id,plan,fen,credits,status)
-  values ('CH-20261218-ABC123','<account uuid>','starter',900,20000,'pending');"
-
-# 2) 签名并投递（KEY 从环境取，别写进命令历史）
-python3 - <<'PY'
-import hmac,hashlib,json
-key=open('/etc/c2h6o/pay.key','rb').read().strip()
-body=json.dumps({"order_id":"CH-20261218-ABC123","amount":"9.00","status":"success"},separators=(',',':'))
-print(hmac.new(key,body.encode(),hashlib.sha256).hexdigest()); print(body)
-PY
-curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify \
-  -H 'Content-Type: application/json' -H "X-Signature: <上一步的签名>" --data-binary '<上一步的 body>'
+```
+C2H6O_PAY_KEY=<api_key>
+C2H6O_PAY_PLATFORM_ID=<platform_id>
+C2H6O_PAY_BASE=https://pay.0qpz.com   # 可省，默认就是这个
 ```
 
-注意：`C2H6O_TOKEN` 支持逗号分隔多个令牌，`/v1` 要的是**其中一个**，别把整串当 Bearer 发。
+两个凭证配齐才会打开「扫码支付」；缺任意一个时 `/account/billing` 返回 `payEnabled:false`，购买按钮退回兑换码提示。
+
+### 下单链路
+
+1. 前端 `POST /account/billing/order {plan, channel}` → 落一张 pending 订单（订单号形如 `CH-20261218-ABC123`，同时就是平台的 `merchant_order_no`）
+2. 服务端调 `POST /api/v1/pay/create`（`scene=native`，金额取订单 `fen`，`attach` 带账户 id）→ 拿 `code_url`
+3. `code_url` 存进 `orders.code_url`；前端用 `/account/billing/order/{id}/qr.png` 展示（服务端 QRCoder 现画，不依赖外部图床）
+4. 用户扫码付款 → 平台回调 → 入账；前端同时轮询 `POST /account/billing/order/{id}/sync`，回调没到也能靠 `POST /api/v1/pay/query/status` 自愈补账
+
+### 回调
+
+- 路由：`POST /account/billing/notify/{动态令牌}`（平台每单追加不同令牌，必须通配）；不带 token 的 `/notify` 留给自测与手工补单
+- 控制台「回调网关」填：`https://c2h6o-antivirus.ccwu.cc/account/billing/notify`
+- 验签严格按文档，不做多拼法猜测：
+
+  ```
+  platform_order_no|merchant_order_no|payment_method|amount(两位小数)|status|transaction_id|sign_nonce|attach|sign_timestamp
+  ```
+
+  HMAC-SHA256(API Key) → 小写十六进制，与 `sign` 定长比较；再校验 `sign_timestamp` 与服务器时间相差 ≤ 900 秒（防重放）。
+- 增强验签：回调若带 `sign_rsa`，用 `GET /api/v1/site/callback-public-key` 拉公钥（按 `sign_key_id` 缓存 1 小时）对同一签名串做 RSA-SHA256 验签，失败即拒。**API Key 泄露也伪造不了回调。**
+- 幂等：`orders.status in ('pending','expired')` 的原子 UPDATE 当闸门，重复回调不再加额度；`cancelled` 的订单不给货，留人工。
+- 额度只认订单行的 `credits`；回调金额与订单金额对不上会写进日志 `note` 提醒核对。
+- 审计：每次回调（含验签失败）追加一行到 `/data/pay-callbacks.jsonl`；`GET /v1/pay/callbacks` 看最近 50 条（Bearer 内置令牌；注意 `C2H6O_TOKEN` 支持逗号分隔多个令牌，取其中一个，别把整串当 Bearer）。
+- 平台重试：5s / 30s / 2min / 10min / 30min 共 5 次；**必须回 HTTP 200**，我们回纯文本 `success`。
+
+### 控制台侧要配的
+
+| 项 | 值 |
+| --- | --- |
+| 回调网关 | `https://c2h6o-antivirus.ccwu.cc/account/billing/notify` |
+| 回调域名白名单 | `c2h6o-antivirus.ccwu.cc` + `*.ccwu.cc` |
+| IP 白名单 | 留空；若要锁，填 VPS 出口 IP `154.219.110.51`（我们调平台 API 的源站） |
+| 交易限额 | 单笔 1–500 元、单日 2000 元 |
+
+配完用 `POST /api/v1/platform/self-check`（只读、不产生订单）自查：IP、密钥、回调节点域名、HTTPS 哪一项没过。
+
+### 自测
+
+```bash
+# 1) 造一张 pending 订单
+sudo -u postgres psql -d c2h6o -c "insert into orders (id,account_id,plan,fen,credits,status)
+  values ('CH-20261218-ABC123','<account uuid>','starter',900,20000,'pending');"
+```
+
+```python
+# 2) 按文档算签名，输出一行 JSON（amount 两位小数、attach 为空要留空段）
+import hmac, hashlib, json, time
+key = open('/etc/c2h6o/pay.key','rb').read().strip()
+p = {"platform_order_no":"WX1","merchant_order_no":"CH-20261218-ABC123","payment_method":"wxpay_native",
+     "amount":9.00,"status":"PAID","transaction_id":"T1","attach":"","sign_nonce":"n1",
+     "sign_timestamp":int(time.time())}
+s = "|".join([p["platform_order_no"],p["merchant_order_no"],p["payment_method"],f'{p["amount"]:.2f}',
+              p["status"],p["transaction_id"],p["sign_nonce"],p["attach"],str(p["sign_timestamp"])])
+p["sign"] = hmac.new(key, s.encode(), hashlib.sha256).hexdigest()
+print(json.dumps(p, separators=(',',':')))
+```
+
+```bash
+# 3) 投递（token 段随便写，验证通配路由）
+curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify/test \
+  -H 'Content-Type: application/json' --data-binary '<第 2 步输出>'
+```

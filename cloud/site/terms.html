@@ -21,10 +21,10 @@
 </div>
 
 <section class="page-hero"><div class="wrap">
-  <div class="eyebrow">TERMS OF SERVICE · V1.0</div>
+  <div class="eyebrow">TERMS OF SERVICE · V1.1</div>
   <h1>用户协议</h1>
   <p class="lede">这份协议只讲三件事：这个软件能做什么、做不到什么；它会把你的哪些数据传到云端、又下载什么回来；以及在这些前提下，我们各自承担什么。装之前请真的读一遍，尤其是<b>第三章的数据流向</b>——默认状态下，可疑样本会被自动上传。</p>
-  <div class="page-meta"><span><b>v1.0</b> 生效 2026-12-18</span><span><b>MIT</b> 源代码许可</span><span><b>Windows</b> 客户端 + 云端服务</span><span><b>2</b> 个收件邮箱</span></div>
+  <div class="page-meta"><span><b>v1.1</b> 生效 2026-12-18</span><span><b>MIT</b> 源代码许可</span><span><b>Windows</b> 客户端 + 云端服务</span><span><b>2</b> 个收件邮箱</span></div>
 </div></section>
 
 <section class="pad"><div class="wrap doc-body">
@@ -73,6 +73,7 @@
           <tr><td><b>上传</b></td><td><b>可疑文件的完整原件</b>（单个 ≤ 24 MB，超出走分片；深扫上限 100 MB）</td><td>本地判定为可疑、且云端没有该样本记录时</td><td><b>默认开启</b>，可关闭「未知样本自动上云」</td></tr>
           <tr><td><b>上传</b></td><td>随样本的少量元数据：文件名、大小、哈希、命中的规则/评分、发起进程的路径与命令行</td><td>与样本上传同时</td><td>跟随上一条开关</td></tr>
           <tr><td><b>上传</b></td><td>救援日志 ZIP（≤ 64 MB），仅打包，服务端不执行包内任何内容</td><td>你主动在客户端导出并上传时</td><td>手动，不点不发</td></tr>
+          <tr><td><b>上传<br>（第三方）</b></td><td>订单号、商品名、金额、终端 IP/设备类型</td><td>你在开放平台购买额度时，发给支付服务商（0qpay）用于下单与风控</td><td>只有购买时发生；不购买就没有</td></tr>
           <tr><td><b>下载</b></td><td>规则与病毒库清单（manifest）及规则文件</td><td>自动检查更新；落地前必须通过签名校验</td><td>自动；校验失败即拒绝落地</td></tr>
           <tr><td><b>下载</b></td><td>软件更新包、沙箱组件</td><td>检查到新版本时</td><td>自动检查，安装需你确认</td></tr>
           <tr><td><b>下载</b></td><td>云端分析报告、沙箱截图</td><td>查看某个样本的分析结果时</td><td>按需</td></tr>
@@ -108,7 +109,8 @@
   <section class="doc-section" id="quota">
     <div class="sec-k">06 · QUOTA</div>
     <h2>六、额度、套餐与兑换码</h2>
-    <p>免费额度按周发放（需在开放平台领取），付费套餐按次计额度，账户余额与 Key 的月配额叠加计算。当前<b>未接入在线支付通道</b>，额度只能通过管理员发放的兑换码获得：兑换码不可提现、不可转让、一经兑换不支持退款。额度数值、套餐内容与限流策略可能随成本调整，调整会在站点公告，<b>不追溯已发生的调用</b>。用量与账单明细可在账号页查询。</p>
+    <p>免费额度按周发放（需在开放平台领取），付费套餐按次计额度，账户余额与 Key 的月配额叠加计算。付费走微信/支付宝扫码，收款由第三方支付服务商（0qpay）处理——<b>我们不接触你的银行卡号、支付密码或支付账号</b>，只拿到「订单号 + 金额 + 是否已付」这个结果；支付成功后额度实时入账，未到账可以点「我付好了，查一下」主动对账。</p>
+    <p>退款：未使用的额度可来信申请<b>原路退回</b>（由支付服务商退回，到账时间以微信/支付宝为准），已消耗的部分不退；兑换码是人工补偿通道，不可提现、不可转让、一经兑换不支持退款。额度数值、套餐内容与限流策略可能随成本调整，会提前在站点公告，<b>不追溯已发生的调用</b>。用量、订单与账单明细都在账号页可查。</p>
   </section>
 
   <section class="doc-section" id="security">
@@ -133,6 +135,7 @@
   <section class="doc-section" id="third">
     <div class="sec-k">09 · THIRD PARTY</div>
     <h2>九、第三方组件</h2>
+    <p>在线支付由第三方支付服务商（0qpay）提供并处理资金，其服务同时受该服务商自身的协议约束；我们只接收支付结果通知，不保存你的支付凭证。</p>
     <p>安装包内包含或调用第三方组件（例如 Sandboxie-Plus、YARA、Inno Setup 构建工具、.NET 运行时等），它们各自遵循自己的开源许可，随包提供 <span class="mono">THIRD-PARTY-NOTICES</span>。你使用这些组件时，同时受其许可条款约束；我们不对第三方组件本身的缺陷或行为作额外担保。</p>
   </section>
 
@@ -152,7 +155,7 @@
     <div class="sec-k">12 · CONTACT</div>
     <h2>十二、怎么找我们</h2>
     <p>协议、数据删除、封禁申诉、安全漏洞上报，都可以发邮件到 <a href="mailto:feedback-c2h6o@v.cd" style="color:var(--accent)">feedback-c2h6o@v.cd</a>，或者到 <a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues" target="_blank" rel="noopener" style="color:var(--accent)">GitHub 仓库</a> 提 issue。漏洞请勿公开细节，先私下告知，给我们修的时间。</p>
-    <p style="margin-top:16px;color:var(--dim);font-size:13px">版本 v1.0 · 生效日期 2026-12-18 · 上一次更新 2026-12-18</p>
+    <p style="margin-top:16px;color:var(--dim);font-size:13px">版本 v1.1 · 生效日期 2026-12-18 · 上一次更新 2026-12-18（接入在线支付）</p>
   </section>
 </div></section>
 

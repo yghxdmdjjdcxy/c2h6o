@@ -17,6 +17,7 @@ builder.Services.AddSingleton<IMailer, SmtpMailer>();
 builder.Services.AddHostedService<MailInbox>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
+builder.Services.AddSingleton<PayClient>();
 builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
 builder.Services.AddSingleton<WorkshopApi>();

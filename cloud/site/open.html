@@ -658,7 +658,7 @@ body.guest .main{margin-left:0}
 
           <div class="card"><div class="bd">
             <h3 style="font-size:14px">兑换码</h3>
-            <p style="font-size:12.4px;color:var(--c-text-muted);margin:6px 0 12px">支付渠道还没接，人工发的额度用兑换码入账。</p>
+            <p style="font-size:12.4px;color:var(--c-text-muted);margin:6px 0 12px">扫码支付实时到账；兑换码用于人工补偿与老用户迁移。</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <input id="bill-code" name="redeem_code" type="text" autocomplete="off" spellcheck="false"
                      inputmode="text" placeholder="输入兑换码，如 C2H6O-XXXX-XXXX"
@@ -675,6 +675,25 @@ body.guest .main{margin-left:0}
           <span style="font-size:12px;color:var(--c-text-dim)">标准包最常用；团队包适合多 Key 分发</span>
         </div>
         <div class="plans" id="bill-plans"></div>
+
+        <div class="card" id="pay-panel" style="display:none;margin-top:18px">
+          <div class="hd"><h3>扫码支付</h3><div class="sp"></div>
+            <span id="pay-order" style="font-size:11.8px;color:var(--c-text-dim)"></span></div>
+          <div class="bd" style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start">
+            <img id="pay-qr" alt="支付二维码" width="188" height="188"
+                 style="width:188px;height:188px;border:1px solid var(--c-border);border-radius:12px;background:#fff;padding:6px">
+            <div style="flex:1;min-width:240px">
+              <div style="font-size:22px;font-weight:700;line-height:1.3" id="pay-amount">—</div>
+              <div style="font-size:12.6px;color:var(--c-text-muted);margin-top:6px" id="pay-desc">微信或支付宝扫码付款，付完自动到账；到账后这里会变绿。</div>
+              <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+                <button class="btn primary sm" id="pay-check">我付好了，查一下</button>
+                <a class="btn ghost sm" id="pay-open" target="_blank" rel="noopener" style="display:none">打开收银台</a>
+                <button class="btn ghost sm" id="pay-close">收起</button>
+              </div>
+              <div class="msg" id="pay-msg"></div>
+            </div>
+          </div>
+        </div>
 
         <div class="card" style="margin-top:22px">
           <div class="hd"><h3>订单</h3><div class="sp"></div><span style="font-size:11.8px;color:var(--c-text-dim)">30 分钟未支付自动过期</span></div>
@@ -1831,7 +1850,18 @@ body.guest .main{margin-left:0}
       });
       Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-pay]'), function (b) {
         b.onclick = function () {
-          alert('在线支付还没接入。\n订单号：' + b.getAttribute('data-pay') + '\n\n可以先用兑换码入账，或来信 feedback-c2h6o@v.cd 人工处理。');
+          var id = b.getAttribute('data-pay');
+          api('/account/billing/order/' + id).then(function (o) {
+            if (o.status === 'paid') { toast('这张已经付过了'); loadBilling(); return; }
+            if (!o.qr && !o.codeUrl) {
+              api('/account/billing/order/' + id + '/sync', { method: 'POST' }).then(function (j) {
+                toast(j.status === 'PAID' ? '已到账' : '这张单没拿到二维码，取消后重新下单即可');
+                loadBilling();
+              }).catch(function (e) { toast(e.message); });
+              return;
+            }
+            openPay({ orderId: o.orderId, fen: o.fen, credits: o.credits, qr: o.qr, codeUrl: o.codeUrl });
+          }).catch(function (e) { toast(e.message); });
         };
       });
       Array.prototype.forEach.call($('bill-orders').querySelectorAll('[data-copy-order]'), function (b) {
@@ -1849,11 +1879,76 @@ body.guest .main{margin-left:0}
     });
   }
 
+  /* ---------- 扫码支付 ---------- */
+  var payState = { orderId: null, timer: null, ticks: 0 };
+
+  function payMsg(kind, text) {
+    var el = $('pay-msg');
+    el.className = 'msg ' + kind;
+    el.textContent = text;
+    el.style.display = 'block';
+  }
+
+  function closePay() {
+    if (payState.timer) { clearInterval(payState.timer); payState.timer = null; }
+    payState.orderId = null;
+    $('pay-panel').style.display = 'none';
+  }
+
+  function openPay(r) {
+    payState.orderId = r.orderId;
+    payState.ticks = 0;
+    $('pay-panel').style.display = 'block';
+    $('pay-order').textContent = r.orderId + ' · ¥' + (r.fen / 100).toFixed(2);
+    $('pay-amount').textContent = '¥' + (r.fen / 100).toFixed(2) + ' · ' + num(r.credits) + ' 次';
+    if (r.redirectUrl) {
+      $('pay-qr').style.display = 'none';
+      $('pay-open').style.display = '';
+      $('pay-open').href = r.redirectUrl;
+      payMsg('info', '在微信里点「打开收银台」完成支付，付完回来点「查一下」。');
+    } else {
+      $('pay-qr').style.display = '';
+      $('pay-qr').src = r.qr || ('/account/billing/order/' + r.orderId + '/qr.png?t=' + Date.now());
+      $('pay-open').style.display = 'none';
+      payMsg('info', '用手机扫码付款。付完自动到账，最多等 5 分钟。');
+    }
+    if (payState.timer) clearInterval(payState.timer);
+    payState.timer = setInterval(function () { checkPay(true); }, 4000);
+    $('pay-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function checkPay(silent) {
+    var id = payState.orderId;
+    if (!id) return;
+    payState.ticks++;
+    api('/account/billing/order/' + id + '/sync', { method: 'POST' })
+      .then(function (j) {
+        if (j.status === 'PAID') {
+          if (payState.timer) { clearInterval(payState.timer); payState.timer = null; }
+          payMsg('ok', '已到账，' + num(j.credits) + ' 次已入余额。');
+          $('pay-amount').textContent = '已支付';
+          loadBilling();
+          return;
+        }
+        if (!silent) payMsg('info', '还没收到付款（当前状态 ' + (j.status || 'PENDING') + '）。扫完码稍等几秒再查。');
+        if (payState.ticks > 75 && payState.timer) { clearInterval(payState.timer); payState.timer = null; }
+      })
+      .catch(function (e) { if (!silent) payMsg('err', e.message); });
+  }
+
+  $('pay-check').onclick = function () { checkPay(false); };
+  $('pay-close').onclick = closePay;
+
   function buyPlan(planId, btn) {
     btn.disabled = true;
-    api('/account/billing/order', { method: 'POST', body: JSON.stringify({ plan: planId }) })
+    api('/account/billing/order', { method: 'POST', body: JSON.stringify({ plan: planId, channel: 'wxpay' }) })
       .then(function (j) {
         btn.disabled = false;
+        if (j.fen > 0 && j.payEnabled && (j.qr || j.redirectUrl)) {
+          openPay(j);
+          loadBilling();
+          return;
+        }
         toast(j.hint || (j.fen === 0 ? '免费额度已到账' : '订单已创建'));
         loadBilling();
       }).catch(function (e) {

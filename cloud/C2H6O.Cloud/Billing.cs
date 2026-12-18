@@ -64,6 +64,11 @@ public sealed class Billing
            set period = to_char(date_trunc('week', now() at time zone 'Asia/Shanghai'), 'YYYY-MM-DD')
          where plan = 'free' and status = 'paid' and period is null;
 
+        -- 支付渠道侧的信息：平台订单号、渠道名、二维码内容（code_url）
+        alter table orders add column if not exists platform_order_no text;
+        alter table orders add column if not exists pay_channel text;
+        alter table orders add column if not exists code_url text;
+
         create table if not exists redeem_codes (
             code       text        primary key,
             credits    bigint      not null,
@@ -384,6 +389,45 @@ public sealed class Billing
 
         await tx.CommitAsync();
         return new PaidResult(true, false, credits, fen, plan);
+    }
+
+    /// <summary>把平台返回的订单号/渠道/二维码内容记到订单上，方便对账与补单。</summary>
+    public async Task SetPayInfoAsync(string orderId, string? platformOrderNo, string? payChannel, string? codeUrl)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            update orders set
+                platform_order_no = coalesce($2, platform_order_no),
+                pay_channel       = coalesce($3, pay_channel),
+                code_url          = coalesce($4, code_url)
+            where id = $1
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = orderId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)platformOrderNo ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)payChannel ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)codeUrl ?? DBNull.Value });
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public sealed record OrderPayInfo(string Id, string Status, int Fen, long Credits, string? PlatformOrderNo, string? CodeUrl, string? PayChannel);
+
+    /// <summary>取一张属于该账户的订单，带支付渠道字段。找不到返回 null。</summary>
+    public async Task<OrderPayInfo?> OrderPayInfoAsync(Guid accountId, string orderId)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            select id, status, fen, credits, platform_order_no, code_url, pay_channel
+            from orders where id = $1 and account_id = $2
+            """;
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = orderId });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new OrderPayInfo(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetInt64(3),
+            r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
+            r.IsDBNull(6) ? null : r.GetString(6));
     }
 
     /// <summary>生成兑换码，只有内置令牌能调。</summary>

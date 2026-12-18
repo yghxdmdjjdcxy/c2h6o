@@ -26,7 +26,9 @@ public sealed record CloudConfig(
     string ImapPass,
     string ImapMailbox,
     int ImapPollSeconds,
-    string PayKey)
+    string PayKey,
+    string PayPlatformId,
+    string PayBaseUrl)
 {
     public static CloudConfig FromEnv()
     {
@@ -62,8 +64,10 @@ public sealed record CloudConfig(
             E("C2H6O_IMAP_PASS", ""),
             E("C2H6O_IMAP_MAILBOX", "INBOX"),
             int.TryParse(E("C2H6O_IMAP_POLL_SECONDS", "120"), out var ips) ? Math.Clamp(ips, 30, 3600) : 120,
-            // 支付子平台的 HMAC-SHA256 密钥；只放 /etc/c2h6o/cloud.env，不进仓库
-            E("C2H6O_PAY_KEY", ""));
+            // 支付子平台（0qpay）凭证；只放 /etc/c2h6o/cloud.env，不进仓库
+            E("C2H6O_PAY_KEY", ""),
+            E("C2H6O_PAY_PLATFORM_ID", ""),
+            E("C2H6O_PAY_BASE", "https://pay.0qpz.com"));
 
         if (string.IsNullOrWhiteSpace(cfg.Token))
             throw new InvalidOperationException("C2H6O_TOKEN 未设置：拒绝以无鉴权模式启动");
