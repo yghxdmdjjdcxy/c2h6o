@@ -48,7 +48,7 @@ C2H6O_Consumer.exe  FilterConnectCommunicationPort + FilterGetMessage
 ## 构建证据（2026-11-20）
 
 GitHub Actions `windows-driver-build` run
-[44756094310](https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/actions/runs/44756094310)
+[44756094310](https://github.com/yghxdmdjjdcxy/c2h6o/actions/runs/44756094310)
 在 `windows-2022` 上安装 SDK/WDK 26100 并构建成功：
 
 | 产物 | 大小 | 架构 |

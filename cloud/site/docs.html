@@ -256,7 +256,7 @@ http.DefaultRequestHeaders.Authorization =
 <span class="k">var</span> resp = <span class="k">await</span> http.PostAsJsonAsync(<span class="s">"/v1/lookup"</span>, <span class="k">new</span> { sha256 });
 <span class="k">var</span> json = <span class="k">await</span> resp.Content.ReadFromJsonAsync&lt;JsonElement&gt;();
 <span class="c">// json.GetProperty("tier").GetString() → block / sandbox / observe / clean</span></pre>
-    <p style="margin-top:14px">完整客户端实现和验签逻辑在 <a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit" target="_blank" rel="noopener" style="color:var(--accent)">客户端仓库</a> 的 <code class="inline">CloudClient.cs</code>；规则更新必须先验 manifest 签名，验不过就拒绝落地。</p>
+    <p style="margin-top:14px">完整客户端实现和验签逻辑在 <a href="https://github.com/yghxdmdjjdcxy/c2h6o" target="_blank" rel="noopener" style="color:var(--accent)">客户端仓库</a> 的 <code class="inline">CloudClient.cs</code>；规则更新必须先验 manifest 签名，验不过就拒绝落地。</p>
   </section>
 </div></section>
 
@@ -267,8 +267,8 @@ http.DefaultRequestHeaders.Authorization =
       <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
     </div>
     <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
-    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit">源码仓库</a></div>
-    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o-production-audit/issues">问题反馈</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues">问题反馈</a></div>
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
 </div></footer>
