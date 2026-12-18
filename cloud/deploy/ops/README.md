@@ -62,3 +62,12 @@ sudo c2h6o-restart --mode dry-run --reason "演练：验证链路可用" --by cl
 # 线上状态
 sudo python3 -c "import json;d=json.load(open('/var/lib/c2h6o/restart/state.json'));print(d['phase']);[print(s['key'],s['state']) for s in d['steps']]"
 ```
+
+## 仓库与双远端
+
+- `origin` → `https://github.com/yghxdmdjjdcxy/c2h6o`（**公开**源码仓库，站点页脚的"源码仓库/问题反馈"指向这里）。
+- `audit` → `https://github.com/yghxdmdjjdcxy/c2h6o-production-audit`（**私有**，内部审计与设计稿快照，继续保留推送）。
+
+日常：`git push origin <分支>`（公开），内部审计另推一次 `git push audit <分支>:driver-observation-mvp`。
+
+注意：公开库里 `windows-installer-build`、`cloud-rules` 两个工作流已手动禁用（签名证书/部署密钥只放在私有库）；需要公开库出包时，把 `C2H6O_SIGNING_CER_BASE64`、`C2H6O_SIGNING_PFX_BASE64`、`C2H6O_SIGNING_PFX_PASSWORD`、`C2H6O_RULES_KEY`、`C2H6O_DEPLOY_KEY` 同步过去再 `gh workflow enable`。

@@ -153,3 +153,7 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 - 脚本（`.ps1/.bat`）、DLL 劫持、驱动级 rootkit 的覆盖仍不完整。
 - 签名状态仍是 `unchecked`，没有 WinVerifyTrust；"安全"主要来自 allowlist / 已知安全缓存。
 - 策略服务是 SCM 管理的 `C2H6OAgent`（LocalSystem）；Sandboxie 由服务用当前控制台用户令牌在用户会话中启动。
+
+## 许可证
+
+MIT License —— 见 [LICENSE](LICENSE)。可以自由使用、修改、分发（含商用），保留版权与许可声明即可。
