@@ -21,12 +21,33 @@
 | `c2h6o-restart-trigger.path` / `c2h6o-restart-request.service` / `c2h6o-restart-resume.service` | `/etc/systemd/system/` |
 | `gatus-config.yaml` | `/opt/gatus/config.yaml`（Gatus 服务拨测，数据 `/opt/gatus/data/gatus.db`，监听 `127.0.0.1:3301`） |
 | `gatus.service` | `/etc/systemd/system/gatus.service`（二进制 `/opt/gatus/gatus`，运行用户 `gatus`） |
+| `/etc/c2h6o/gatus.env` | SMTP 口令（`GATUS_SMTP_PASSWORD`），由 systemd `EnvironmentFile` 注入，不进仓库 |
 
 约定：
 
 - 归档里的内容必须与线上逐字节一致，同步后可以用 `sha256sum` 比对。
 - 两个 guard 文件是 2026-12-11 加的：`host-guard` 只认自己的域名和 IP，陌生 Host 返回 `444`；`ref-guard` 把站外 Referer 的页面 302 到 `/guard.html`。
 - 该目录不含证书、私钥和 `cloud.env`，别把密钥往这里放。
+
+## 拨测与邮件告警
+
+`gatus` 服务监听 `127.0.0.1:3301`，数据在 `/opt/gatus/data/gatus.db`（sqlite，60 秒一次，保留约 25 小时）。
+nginx 把 `/uptime/api/` 反代到它，前端 `/uptime` 是站内浅色页面。
+
+邮件告警走项目自有的 `smtp.mail.v.cd:465`（`c2h6o@v.cd`），收件人是
+`chenxuanyuan557@gmail.com` 和 `18088255969@163.com`。规则：连续 2 次失败才发信，
+连续 2 次成功判恢复并补一封。13 个 endpoint 都要显式写 `alerts: - type: email`，否则不会发。
+
+两个坑：
+
+- `alerting.email.from` 不能带显示名（`名字 <addr>` 会被 gomail 二次编码成非法地址），只写纯地址。
+- 口令只放 `/etc/c2h6o/gatus.env`（`640 root:gatus`），配置里用 `${GATUS_SMTP_PASSWORD}` 引用。
+
+```bash
+# 改完配置
+sudo systemctl restart gatus
+journalctl -u gatus -f | grep -E "Sending|Failed to send"
+```
 
 ## 重启台的权限链路
 

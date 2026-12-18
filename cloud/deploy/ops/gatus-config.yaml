@@ -18,11 +18,31 @@ ui:
   dashboard-subheading: 每分钟对官网、接口与核心服务做一次真实探测
   dark-mode: false
 
+# 邮件告警：SMTP 口令不放配置里，由 /etc/c2h6o/gatus.env 注入（systemd EnvironmentFile）
+alerting:
+  email:
+    from: "c2h6o@v.cd"      # 必须是纯地址：带显示名会被 gomail 二次编码成非法地址
+    username: "c2h6o@v.cd"
+    password: "${GATUS_SMTP_PASSWORD}"
+    host: "smtp.mail.v.cd"
+    port: 465
+    to: "chenxuanyuan557@gmail.com,18088255969@163.com"
+    client:
+      insecure: false
+    default-alert:
+      enabled: true
+      description: "C2H6O 拨测失败"
+      failure-threshold: 2      # 连续 2 次失败（约 2 分钟）才发信，避免抖动误报
+      success-threshold: 2      # 连续 2 次成功才算恢复
+      send-on-resolved: true    # 恢复时补一封
+
 endpoints:
   # ---------------- 网站 ----------------
   - name: 官网首页
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -32,6 +52,8 @@ endpoints:
   - name: 下载页
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/download"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -39,6 +61,8 @@ endpoints:
   - name: 开放平台
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/open"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -46,6 +70,8 @@ endpoints:
   - name: 软件 UI 自定义
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/studio"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -53,6 +79,8 @@ endpoints:
   - name: 文档中心
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/docs"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -60,6 +88,8 @@ endpoints:
   - name: 病毒库清单
     group: 网站
     url: "https://c2h6o-antivirus.ccwu.cc/defs/defs.json"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -69,6 +99,8 @@ endpoints:
   - name: 云端 API（公网）
     group: 云端服务
     url: "https://c2h6o-antivirus.ccwu.cc/healthz"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -77,6 +109,8 @@ endpoints:
   - name: 云端 API（源站）
     group: 云端服务
     url: "http://127.0.0.1:5080/healthz"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -87,6 +121,8 @@ endpoints:
   - name: 服务状态接口
     group: 云端服务
     url: "https://c2h6o-antivirus.ccwu.cc/status/api/summary"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[STATUS] == 200"
@@ -95,6 +131,8 @@ endpoints:
   - name: PostgreSQL
     group: 云端服务
     url: "tcp://127.0.0.1:5432"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[CONNECTED] == true"
@@ -102,6 +140,8 @@ endpoints:
   - name: Redis
     group: 云端服务
     url: "tcp://127.0.0.1:6379"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[CONNECTED] == true"
@@ -109,6 +149,8 @@ endpoints:
   - name: 沙箱宿主中继
     group: 云端服务
     url: "tcp://127.0.0.1:8899"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[CONNECTED] == true"
@@ -116,6 +158,8 @@ endpoints:
   - name: 远程桌面代理
     group: 云端服务
     url: "tcp://127.0.0.1:6080"
+    alerts:
+      - type: email
     interval: 60s
     conditions:
       - "[CONNECTED] == true"
