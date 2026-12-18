@@ -157,3 +157,4 @@ python3 c2h6o/tests/fltport_timeout_test.py    # 策略 A：5s 超时 + 存活�
 ## 许可证
 
 MIT License —— 见 [LICENSE](LICENSE)。可以自由使用、修改、分发（含商用），保留版权与许可声明即可。
+官方安装包与云端服务（云查、样本分析、开放平台、UI 工作室）另受[用户协议](https://c2h6o-antivirus.ccwu.cc/terms)约束，其中明确写了默认会上传「本地可疑且云端无记录的样本原件（≤24 MB）」以及如何关掉；源码本身仍只按 MIT。

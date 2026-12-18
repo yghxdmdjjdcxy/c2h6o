@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用户协议 · C2H6O</title>
+<meta name="description" content="C2H6O 用户协议：软件能力边界、会向云端上传与下载哪些数据、样本授权、账号规范、额度与免责。">
+<link rel="stylesheet" href="/assets/site.css?v=20261218a">
+</head><body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/things">服务状态</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
+<section class="page-hero"><div class="wrap">
+  <div class="eyebrow">TERMS OF SERVICE · V1.0</div>
+  <h1>用户协议</h1>
+  <p class="lede">这份协议只讲三件事：这个软件能做什么、做不到什么；它会把你的哪些数据传到云端、又下载什么回来；以及在这些前提下，我们各自承担什么。装之前请真的读一遍，尤其是<b>第三章的数据流向</b>——默认状态下，可疑样本会被自动上传。</p>
+  <div class="page-meta"><span><b>v1.0</b> 生效 2026-12-18</span><span><b>MIT</b> 源代码许可</span><span><b>Windows</b> 客户端 + 云端服务</span><span><b>2</b> 个收件邮箱</span></div>
+</div></section>
+
+<section class="pad"><div class="wrap doc-body">
+  <nav class="doc-jump">
+    <a href="#scope">适用范围</a><a href="#what">软件能力与边界</a><a href="#data">数据流向</a><a href="#samples">样本授权</a><a href="#account">账号规范</a><a href="#quota">额度与付费</a><a href="#security">我们的义务</a><a href="#liability">免责与责任</a><a href="#third">第三方组件</a><a href="#change">变更与终止</a><a href="#law">法律适用</a><a href="#contact">联系</a>
+  </nav>
+
+  <section class="doc-section" id="scope">
+    <div class="sec-k">01 · SCOPE</div>
+    <h2>一、这份协议管什么</h2>
+    <p>本协议是你与 C2H6O 项目（下称"我们"）之间关于使用本软件的约定，覆盖：官网 <span class="mono">c2h6o-antivirus.ccwu.cc</span> 上的全部服务；Windows 客户端（离线安装包、在线安装包，含其内置的 Sandboxie）；云端能力（哈希云查、样本分析、沙箱实跑、规则与病毒库分发、威胁命名）；开放平台及其 API Key；以及「软件 UI 自定义」工作室生成的定制 EXE。</p>
+    <p><b>与 MIT 许可的关系</b>：本软件源代码以 MIT 许可公开（见仓库 <span class="mono">LICENSE</span>），代码的使用、修改、再分发按 MIT 执行，本协议不能、也不会增加 MIT 之外的代码使用限制。本协议约束的是<b>官方服务与官方分发物</b>——云端接口、官方安装包、账号体系、品牌标识。你自己用 MIT 源码编译出来的东西，MIT 说了算，我们既不管也担不了责。</p>
+    <p><b>怎么算接受</b>：安装、运行客户端，注册或登录账号，调用云端 API，或在工作室里生成 EXE，都视为你已阅读并同意本协议。不同意就请卸载并停止使用。若你未满 18 周岁，请在监护人同意并指导下使用。</p>
+  </section>
+
+  <section class="doc-section" id="what">
+    <div class="sec-k">02 · CAPABILITY</div>
+    <h2>二、它是用户态防护，不是铜墙铁壁</h2>
+    <p>定位一句话：<b>执行门禁 + 反病毒</b>。程序要跑之前先问一句"放不放"，可疑的直接拦或丢进沙箱看它到底想干什么，跑出问题就终止、隔离、回滚。</p>
+    <h3>它会做的事</h3>
+    <p>· <b>执行门禁</b>：新进程启动前按风险分级询问、观察或阻断。<br>
+    · <b>本地检测</b>：特征库 + YARA + 行为打分，完全离线可用。<br>
+    · <b>云查</b>：拿 SHA-256 问云端有没有记录；没有记录的未知样本，默认自动上云做静态分析。<br>
+    · <b>沙箱实跑</b>：本地 Sandboxie 隔离运行，或把样本交给云端 Windows 虚拟机跑一遍看行为。<br>
+    · <b>处置</b>：终止进程、隔离文件（可恢复）、目录级回滚（基于 VSS 快照）。<br>
+    · <b>可见性</b>：事件流、历史记录、策略配置、右下角通知与告警弹窗。<br>
+    · <b>自定义</b>：在工作室里拖拽组件改界面，生成属于你的客户端外观。</p>
+    <h3>它明确做不到的事</h3>
+    <p>· 它不是内核级驱动防护，<b>没有文件系统的"事前否决权"</b>，只能事后终止、隔离、回滚；唯一的事前点是 AMSI，仅覆盖脚本与 .NET 加载。<br>
+    · <b>检出率不是 100%</b>，也不保证漏报为零；反过来，<b>误报一定会发生</b>——被误判的正常程序可能被阻断或隔离。<br>
+    · 回滚需要事前建立快照（要管理员权限），只能回滚已纳入快照的目录，不能救任意路径。<br>
+    · 受保护进程（PPL）同样需要签名，管理员仍然可以结束本软件进程；靠服务与看门狗重启兜底，但这不叫"不可卸载"。<br>
+    · 它不能替代备份、不能替代合规审计、不能替代你对业务系统本身的安全责任。</p>
+    <p>换句话说：它能让"随手双击就中招"的概率显著下降，但它不是保险，也不是免责凭证。</p>
+  </section>
+
+  <section class="doc-section" id="data">
+    <div class="sec-k">03 · DATA FLOW</div>
+    <h2>三、数据会往哪走（请重点看这张表）</h2>
+    <p>下面每一条都是软件里真实存在的行为，不存在"顺便收集一点别的东西"。默认开启的项我们标了出来，并写清怎么关。</p>
+    <div class="table-scroll">
+      <table class="doc-table">
+        <thead><tr><th>方向</th><th>内容</th><th>什么时候发生</th><th>默认 / 能否关闭</th></tr></thead>
+        <tbody>
+          <tr><td><b>上传</b></td><td>文件 SHA-256 哈希（不含文件内容）</td><td>每次判定前的云查</td><td><b>默认开启</b>，可在设置中关闭「云查」</td></tr>
+          <tr><td><b>上传</b></td><td><b>可疑文件的完整原件</b>（单个 ≤ 24 MB，超出走分片；深扫上限 100 MB）</td><td>本地判定为可疑、且云端没有该样本记录时</td><td><b>默认开启</b>，可关闭「未知样本自动上云」</td></tr>
+          <tr><td><b>上传</b></td><td>随样本的少量元数据：文件名、大小、哈希、命中的规则/评分、发起进程的路径与命令行</td><td>与样本上传同时</td><td>跟随上一条开关</td></tr>
+          <tr><td><b>上传</b></td><td>救援日志 ZIP（≤ 64 MB），仅打包，服务端不执行包内任何内容</td><td>你主动在客户端导出并上传时</td><td>手动，不点不发</td></tr>
+          <tr><td><b>下载</b></td><td>规则与病毒库清单（manifest）及规则文件</td><td>自动检查更新；落地前必须通过签名校验</td><td>自动；校验失败即拒绝落地</td></tr>
+          <tr><td><b>下载</b></td><td>软件更新包、沙箱组件</td><td>检查到新版本时</td><td>自动检查，安装需你确认</td></tr>
+          <tr><td><b>下载</b></td><td>云端分析报告、沙箱截图</td><td>查看某个样本的分析结果时</td><td>按需</td></tr>
+          <tr><td><b>本地留存</b></td><td>隔离区文件副本、事件与历史记录、策略配置、VSS 快照</td><td>运行期间</td><td>只在本机，不上传；可手动清理</td></tr>
+          <tr><td><b>云端留存</b></td><td>账号邮箱、口令哈希（PBKDF2-SHA256）、API Key 哈希、你提交的样本与分析报告/截图、调用用量与登录日志</td><td>注册、调用与提交时</td><td>账号数据随账号；样本按第四章处理</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>传输与容错</h3>
+    <p>客户端与云端之间走 TLS，并<b>钉死证书指纹</b>（不信任系统 CA 列表）；任何异常——超时、401、5xx、指纹不符——一律按"云端没意见"处理，<b>绝不会因为云查失败而改变本地判定</b>。所以断网、关掉云查，本地防护照常工作，只是少了云端情报和沙箱深扫。</p>
+    <h3>关于样本留存</h3>
+    <p>提交上来的样本会存入分析节点、生成报告与截图，用于判定与改进检测（规则、模型、命名）。我们<b>不会出售样本</b>，也不会把带可识别来源的样本公开散播；但样本本身可能被用于统计、聚类与规则提炼。目前没有自动到期清理机制，如需删除你提交的样本，请来信说明哈希，我们会在合理范围内处理。同理，<b>请勿上传含有个人隐私、客户数据或商业机密的文件</b>；如果一份"可疑文件"本身就是你的业务文档，请先自行脱敏，或者关掉自动上云、改用本地沙箱。</p>
+    <p>另外提醒一句：上传的样本会在云端的隔离虚拟机里实际执行一次，以观察其行为。</p>
+  </section>
+
+  <section class="doc-section" id="samples">
+    <div class="sec-k">04 · YOUR CONTENT</div>
+    <h2>四、你提交的东西，你得有权提交</h2>
+    <p>你声明并保证：你对提交的样本、日志、自定义界面内容拥有合法权利，或已获得权利人授权；提交行为不违反你所在组织的保密义务与当地法律。你授予我们一项非独占、免费的许可，用于存储、复制、分析这些内容，并把分析结果用于改进检测能力。</p>
+    <p><b>「软件 UI 自定义」生成的 EXE</b>：界面布局、文案、图标由你提供，内容和后续分发由你负责。不要把生成的 EXE 用于冒充他人产品、投放欺骗性内容或分发恶意程序。服务端编译资源有限（约 2 核，单次编译通常 1–3 分钟），请不要用它当免费 CI 反复刷编译。</p>
+  </section>
+
+  <section class="doc-section" id="account">
+    <div class="sec-k">05 · RULES</div>
+    <h2>五、账号与使用规范</h2>
+    <p>· 一个邮箱对应一个账号；API Key 视同口令，<b>泄露即等于把你的额度送人</b>，发现异常请立刻吊销重发。<br>
+    · 本软件用于保护你本人拥有、或已获明确授权管理的设备。用它去探测、阻断、干扰他人系统，属于你的个人行为，与我们无关，也违反本协议。<br>
+    · 禁止：绕过或批量刷取额度、压测/攻击云端接口、把云查当"免杀验证器"批量试毒、提交违法内容、冒用他人身份注册、倒卖账号或 Key。<br>
+    · 未登录的匿名上传通道按 IP 限流，仅用于网页端临时分析。<br>
+    · 违规的处理：限速、吊销 Key、暂停或封禁账号（封禁状态会在站点明确告知），情节严重的保留追究责任的权利。</p>
+  </section>
+
+  <section class="doc-section" id="quota">
+    <div class="sec-k">06 · QUOTA</div>
+    <h2>六、额度、套餐与兑换码</h2>
+    <p>免费额度按周发放（需在开放平台领取），付费套餐按次计额度，账户余额与 Key 的月配额叠加计算。当前<b>未接入在线支付通道</b>，额度只能通过管理员发放的兑换码获得：兑换码不可提现、不可转让、一经兑换不支持退款。额度数值、套餐内容与限流策略可能随成本调整，调整会在站点公告，<b>不追溯已发生的调用</b>。用量与账单明细可在账号页查询。</p>
+  </section>
+
+  <section class="doc-section" id="security">
+    <div class="sec-k">07 · OUR DUTY</div>
+    <h2>七、我们做什么来保护这些数据</h2>
+    <p>口令以 PBKDF2-SHA256 加盐哈希存储，API Key 只存哈希、明文仅创建时展示一次；云端服务以最小权限运行、管理接口与控制台分离、关键操作留日志；传输启用 TLS 与证书指纹校验；规则与病毒库下发前必须验签。但互联网上没有"绝对安全"，我们只能承诺采取合理的技术与管理措施，无法承诺零风险——如果你介意，最彻底的办法是关掉云查与自动上云，只用本地能力。</p>
+  </section>
+
+  <section class="doc-section" id="liability">
+    <div class="sec-k">08 · LIABILITY</div>
+    <h2>八、免责与责任限制</h2>
+    <p>本软件与云端服务按<b>"现状"</b>提供，不附带任何明示或默示担保，包括但不限于适销性、特定用途适用性与不侵权。检测结论仅供参考，<b>不构成任何形式的安全认证或合规证明</b>。</p>
+    <p>你理解并接受：<br>
+    · 误报可能导致正常程序被阻断、进程被终止、文件被隔离，进而造成业务中断；<br>
+    · 漏报意味着仍可能有威胁逃过检测；<br>
+    · 回滚与快照可能受权限、磁盘空间、快照策略限制而失败。<br>
+    对重要数据，请自行建立独立备份——不要把它当作唯一的救命稻草。</p>
+    <p>在法律允许的最大范围内，对因使用或无法使用本软件产生的间接、附带、惩罚性或后果性损失（含利润、数据、商誉损失），我们不承担责任；就直接损失，赔偿总额以你在索赔前 12 个月内为本服务实际支付的金额为上限（免费使用则为 0）。因不可抗力、第三方服务中断、你的设备或网络环境问题造成的影响，同样不在此列。</p>
+    <p>以上限制不排除法律强制规定不得排除的责任。</p>
+  </section>
+
+  <section class="doc-section" id="third">
+    <div class="sec-k">09 · THIRD PARTY</div>
+    <h2>九、第三方组件</h2>
+    <p>安装包内包含或调用第三方组件（例如 Sandboxie-Plus、YARA、Inno Setup 构建工具、.NET 运行时等），它们各自遵循自己的开源许可，随包提供 <span class="mono">THIRD-PARTY-NOTICES</span>。你使用这些组件时，同时受其许可条款约束；我们不对第三方组件本身的缺陷或行为作额外担保。</p>
+  </section>
+
+  <section class="doc-section" id="change">
+    <div class="sec-k">10 · CHANGE</div>
+    <h2>十、协议变更与终止</h2>
+    <p>协议更新会修改本页版本号与生效日期，重大变更（尤其是数据流向相关）会在站点显著位置提示。变更生效后你继续使用，视为接受新版本；不接受就请停止使用并卸载。你可以随时停止使用、删除账号；我们也可以在提前公告后调整或停止某项服务，对因违规被终止的账号，未消耗额度不予退还。</p>
+  </section>
+
+  <section class="doc-section" id="law">
+    <div class="sec-k">11 · LAW</div>
+    <h2>十一、法律适用与争议解决</h2>
+    <p>本协议适用中华人民共和国大陆地区法律（不含香港、澳门、台湾地区法律）。因本协议产生的争议，双方应先友好协商；协商不成，任一方可向服务提供方所在地有管辖权的人民法院提起诉讼。本协议任一条款被认定无效，不影响其余条款的效力。本协议以中文版本为准。</p>
+  </section>
+
+  <section class="doc-section" id="contact">
+    <div class="sec-k">12 · CONTACT</div>
+    <h2>十二、怎么找我们</h2>
+    <p>协议、数据删除、封禁申诉、安全漏洞上报，都可以发邮件到 <a href="mailto:feedback-c2h6o@v.cd" style="color:var(--accent)">feedback-c2h6o@v.cd</a>，或者到 <a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues" target="_blank" rel="noopener" style="color:var(--accent)">GitHub 仓库</a> 提 issue。漏洞请勿公开细节，先私下告知，给我们修的时间。</p>
+    <p style="margin-top:16px;color:var(--dim);font-size:13px">版本 v1.0 · 生效日期 2026-12-18 · 上一次更新 2026-12-18</p>
+  </section>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/terms">用户协议</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues">问题反馈</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="/terms">用户协议</a><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
+<script src="/assets/status.js" defer></script>
+</body></html>
