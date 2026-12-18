@@ -170,6 +170,7 @@ app.MapAccountApi();
 app.MapCaptchaApi();
 app.MapSampleApi();
 app.MapBillingApi();
+PayApi.MapPayApi(app);
 AdminApi.MapAdminApi(app);
 WorkshopApi.MapWorkshopApi(app);
 StatusApi.MapStatusApi(app);

@@ -18,6 +18,9 @@ public sealed class Billing
     public Billing(Storage storage) => _ds = storage.Ds;
 
     public sealed record Plan(string Id, string Name, int Fen, long Credits, string Note, bool Free = false);
+
+    /// <summary>回调入账结果。Already=true 表示这张单早就是 paid，属于重复回调，不该再加额度。</summary>
+    public sealed record PaidResult(bool Ok, bool Already, long Credits, int Fen, string? Plan);
     public sealed record OrderRow(string Id, string Plan, int Fen, long Credits, string Status,
         string? Channel, DateTime CreatedAt, DateTime? PaidAt);
 
@@ -301,6 +304,86 @@ public sealed class Billing
 
         await tx.CommitAsync();
         return (true, "", total);
+    }
+
+    /// <summary>
+    /// 支付回调入账：同一事务里把订单置 paid + 钱包加额度。
+    /// 用 status in ('pending','expired') 做原子闸门，重复回调第二次更新不到行 → Already。
+    /// 额度只认订单行里的 credits，回调里带什么都不采信。
+    /// </summary>
+    public async Task<PaidResult> MarkPaidAsync(string orderId, string channel)
+    {
+        await using var conn = await _ds.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        Guid accountId;
+        long credits;
+        int fen;
+        string plan;
+
+        await using (var upd = conn.CreateCommand())
+        {
+            upd.Transaction = tx;
+            upd.CommandText = """
+                update orders set status = 'paid', paid_at = now(), channel = $2
+                where id = $1 and status in ('pending', 'expired')
+                returning account_id, credits, fen, plan
+                """;
+            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = orderId });
+            upd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = channel });
+
+            await using var r = await upd.ExecuteReaderAsync();
+            if (!await r.ReadAsync())
+            {
+                await r.DisposeAsync();
+
+                await using var q = conn.CreateCommand();
+                q.Transaction = tx;
+                q.CommandText = "select status, credits, fen, plan from orders where id = $1";
+                q.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = orderId });
+
+                string? st = null;
+                long qCredits = 0;
+                int qFen = 0;
+                string? qPlan = null;
+                await using (var qr = await q.ExecuteReaderAsync())
+                {
+                    if (await qr.ReadAsync())
+                    {
+                        st = qr.GetString(0);
+                        qCredits = qr.GetInt64(1);
+                        qFen = qr.GetInt32(2);
+                        qPlan = qr.GetString(3);
+                    }
+                }
+
+                await tx.RollbackAsync();
+                if (st is null) return new PaidResult(false, false, 0, 0, null);
+                if (st == "paid") return new PaidResult(true, true, qCredits, qFen, qPlan);
+                return new PaidResult(false, false, 0, 0, null);   // cancelled 等状态：钱到了但不给货，留给人工
+            }
+
+            accountId = r.GetGuid(0);
+            credits = r.GetInt64(1);
+            fen = r.GetInt32(2);
+            plan = r.GetString(3);
+        }
+
+        await using (var bump = conn.CreateCommand())
+        {
+            bump.Transaction = tx;
+            bump.CommandText = """
+                insert into wallet (account_id, credits) values ($1, $2)
+                on conflict (account_id) do update
+                    set credits = wallet.credits + excluded.credits, updated_at = now()
+                """;
+            bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
+            bump.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = credits });
+            await bump.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+        return new PaidResult(true, false, credits, fen, plan);
     }
 
     /// <summary>生成兑换码，只有内置令牌能调。</summary>

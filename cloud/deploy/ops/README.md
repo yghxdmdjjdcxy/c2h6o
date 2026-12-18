@@ -71,3 +71,34 @@ sudo python3 -c "import json;d=json.load(open('/var/lib/c2h6o/restart/state.json
 日常：`git push origin <分支>`（公开），内部审计另推一次 `git push audit <分支>:driver-observation-mvp`。
 
 注意：公开库里 `windows-installer-build`、`cloud-rules` 两个工作流已手动禁用（签名证书/部署密钥只放在私有库）；需要公开库出包时，把 `C2H6O_SIGNING_CER_BASE64`、`C2H6O_SIGNING_PFX_BASE64`、`C2H6O_SIGNING_PFX_PASSWORD`、`C2H6O_RULES_KEY`、`C2H6O_DEPLOY_KEY` 同步过去再 `gh workflow enable`。
+
+## 支付回调（子平台）
+
+云查额度目前只有两条进账路径：管理员发兑换码，以及支付子平台的回调。**下单/生成支付链接还没接**，所以现阶段回调只在平台侧发起时才可能到。
+
+- 入口：`POST /account/billing/notify`（公网 `https://c2h6o-antivirus.ccwu.cc/account/billing/notify`），JSON + HMAC-SHA256，成功回纯文本 `success`。
+- 口令：`C2H6O_PAY_KEY`（写进 `/etc/c2h6o/cloud.env`，600 root:c2h6o，**不进仓库**）。没配这把钥匙时回调一律 401。
+- 验签：平台文档没写死拼法，所以对 `body` / `body+token` / `token+body` / `k=v&` 排序串（±token）各试 hex、HEX、base64，命中即过；**命中的是哪种会写进日志**（`how` 字段）。跑通一笔之后建议按日志收紧成单一拼法。
+- 幂等：`orders.status in ('pending','expired')` 的原子 UPDATE 当闸门，重复回调第二次更新不到行 → 记「重复回调」，不再加额度。已 `cancelled` 的订单不给货，留给人工。
+- 额度只认订单行里的 `credits`，**不采信回调里的金额**；金额对不上会写进 `note` 提醒人工核对。
+- 审计：每次回调（含验签失败）追加一行到 `/data/pay-callbacks.jsonl`；`GET /v1/pay/callbacks`（Bearer 内置令牌）可看最近 50 条。
+
+自测（本机造一张 pending 订单再打一次回调）：
+
+```bash
+# 1) 造单
+sudo -u postgres psql -d c2h6o -c "insert into orders (id,account_id,plan,fen,credits,status)
+  values ('CH-20261218-ABC123','<account uuid>','starter',900,20000,'pending');"
+
+# 2) 签名并投递（KEY 从环境取，别写进命令历史）
+python3 - <<'PY'
+import hmac,hashlib,json
+key=open('/etc/c2h6o/pay.key','rb').read().strip()
+body=json.dumps({"order_id":"CH-20261218-ABC123","amount":"9.00","status":"success"},separators=(',',':'))
+print(hmac.new(key,body.encode(),hashlib.sha256).hexdigest()); print(body)
+PY
+curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify \
+  -H 'Content-Type: application/json' -H "X-Signature: <上一步的签名>" --data-binary '<上一步的 body>'
+```
+
+注意：`C2H6O_TOKEN` 支持逗号分隔多个令牌，`/v1` 要的是**其中一个**，别把整串当 Bearer 发。
