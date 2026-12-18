@@ -210,6 +210,10 @@ public sealed class Accounts
         await cmd.ExecuteNonQueryAsync();
     }
 
+    // 入库的会话号 / 邮件令牌只存 SHA-256：库或备份被读走也拿不到能直接用的凭据。
+    private static string HashToken(string raw) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
+
     // ---------------- 邮件令牌 ----------------
 
     public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
@@ -238,7 +242,7 @@ public sealed class Accounts
                 insert into email_tokens (token, account_id, kind, expires_at)
                 values ($1, $2, $3, now() + $4::interval)
                 """;
-            ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = token });
+            ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(token) });
             ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
             ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = kind });
             ins.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Interval, Value = ttl });
@@ -260,7 +264,7 @@ public sealed class Accounts
             where token = $1 and kind = $2 and used_at is null and expires_at > now()
             returning account_id
             """;
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = token });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(token) });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = kind });
 
         var v = await cmd.ExecuteScalarAsync();
@@ -278,7 +282,7 @@ public sealed class Accounts
             select account_id from email_tokens
             where token = $1 and kind = $2 and used_at is null and expires_at > now()
             """;
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = token });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(token) });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = kind });
 
         var v = await cmd.ExecuteScalarAsync();
@@ -296,7 +300,7 @@ public sealed class Accounts
             insert into sessions (sid, account_id, expires_at, ip, ua)
             values ($1, $2, now() + $3::interval, $4, $5)
             """;
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sid });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(sid) });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Interval, Value = ttl });
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)ip ?? DBNull.Value });
@@ -317,7 +321,7 @@ public sealed class Accounts
             where s.sid = $1 and s.expires_at > now() and a.status = 'active'
             limit 1
             """;
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sid });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(sid) });
 
         await using var r = await cmd.ExecuteReaderAsync();
         return await r.ReadAsync() ? ReadAccount(r) : null;
@@ -328,7 +332,7 @@ public sealed class Accounts
         await using var conn = await _ds.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "delete from sessions where sid = $1";
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = sid });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(sid) });
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -409,7 +413,7 @@ public sealed class Accounts
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "delete from sessions where account_id = $1 and sid <> $2";
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = accountId });
-        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = keepSid });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Char, Value = HashToken(keepSid) });
         return await cmd.ExecuteNonQueryAsync();
     }
 

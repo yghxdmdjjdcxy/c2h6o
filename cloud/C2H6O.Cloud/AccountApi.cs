@@ -54,7 +54,7 @@ public static class AccountApi
         ctx.Response.Cookies.Append(CookieName, sid, new CookieOptions
         {
             HttpOnly = true,
-            Secure = ctx.Request.IsHttps,
+            Secure = Net.IsHttps(ctx),
             SameSite = SameSiteMode.Lax,
             Path = "/",
             MaxAge = SessionTtl,

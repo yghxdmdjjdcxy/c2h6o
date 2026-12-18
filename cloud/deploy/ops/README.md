@@ -167,3 +167,25 @@ print(json.dumps(p, separators=(',',':')))
 curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify/test \
   -H 'Content-Type: application/json' --data-binary '<第 2 步输出>'
 ```
+
+## 全站数据安全加固（2026-12-18）
+
+背景：Cloudflare 保留不动（之前的 CC 攻击就是它扛下来的）。在其后把其余所有能摸到用户数据的口子收掉。
+
+**nginx（VPS `/etc/nginx`，仓库对应 `cloud/deploy/ops/nginx-*.conf`）**
+
+- `conf.d/00-c2h6o-realip.conf`（仓库 `nginx-realip.conf`）：`set_real_ip_from` 只列 Cloudflare 官方网段 + `real_ip_header CF-Connecting-IP`。之前 `c2h6o-ratelimit.conf` 无条件信任请求头 `CF-Connecting-IP`，而访问日志里 `$remote_addr` 一直是 CF 边缘 IP —— 后端 `X-Real-IP` 拿到的是 CF 节点 IP，登录/注册限流桶按 CF 节点分，审计日志也是 CF IP。现在 `$remote_addr` 全站即真实客户端 IP，直连源站伪造该头无效。
+- `c2h6o-proxy.conf`：server 级 + 每个自带 `add_header` 的 location（nginx 的 add_header 不继承）补 `Strict-Transport-Security` / `X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy`。
+- Cloudreve 面板（存恶意样本镜像）原来公网 `:8443` 可访问、进程监听 `*:5212`。现在 cloudreve `Listen = 127.0.0.1:5212`，nginx `listen 127.0.0.1:8443`，ufw 删除 8443 放行；后端 `C2H6O_CDRIVE_URL=https://127.0.0.1:8443`。要进面板请走 SSH 隧道：`ssh -i ~/.ssh/c2h6o_deploy -L 8443:127.0.0.1:8443 root@154.219.110.51` 后开 `https://127.0.0.1:8443`。
+
+**后端（C2H6O.Cloud）**
+
+- 新增 `Net.cs`：`Net.IsHttps(ctx)`（看 `X-Forwarded-Proto`）与 `Net.ClientIp(ctx)`（看 nginx 写的 `X-Real-IP`）。此前 Kestrel 只见明文 HTTP，`ctx.Request.IsHttps` 恒为 false → 所有登录 Cookie 没带 `Secure`；管理后台审计日志的 IP 恒为 `127.0.0.1`。已全部替换。
+- `Accounts.cs`：`sessions.sid` 与 `email_tokens.token` 入库改为存 SHA-256（库或备份被读走不能直接当会话/验证链接用）。**升级后旧的登录会话与未使用的验证/重置链接会失效，需重新登录/重发。**
+- `AdminApi.cs` 注册：写死的 `SuperEmail` 只在库里没有任何在任超管时才给 super（一次性引导）；已有超管时该邮箱按普通申请处理并因重复而 409。此前公开仓库里的邮箱是一个可自助提权为 active super 的后门（现因该邮箱已存在而未被利用）。
+
+**主机**
+
+- `chmod -R go-rwx /data`（样本、vault、规则、回调日志等不再全局可读）。
+- `/var/backups/c2h6o` 改 700、备份文件 600（原来 755/644，本机任意用户可读含密码哈希的整库 dump）；`c2h6o-backup.sh` 开头加 `umask 077`。
+- 未改动但已知：SSH `PasswordAuthentication yes`；Postgres/Redis 仅监听回环、口令非默认；仓库无密钥泄露。

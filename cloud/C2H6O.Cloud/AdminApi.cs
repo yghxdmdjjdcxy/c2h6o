@@ -219,7 +219,7 @@ public sealed class AdminApi
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = ctx.Request.IsHttps,
+            Secure = Net.IsHttps(ctx),
             Path = "/",
             MaxAge = SessionTtl,
         });
@@ -313,7 +313,14 @@ public sealed class AdminApi
             if (!captcha.ConsumeTicket(req.Ticket))
                 return Results.Json(new { error = "人机验证没过或者过期了", code = "captcha" }, statusCode: 400);
 
-            var isSuper = email == SuperEmail;
+            // 预置邮箱只在「库里还没有在任超级管理员」时做一次性引导；
+            // 已有超管后它和普通邮箱一样走申请审核（重复邮箱会 409），
+            // 避免公开仓库里写死的邮箱变成任何人可自助提权的后门。
+            var hasSuper = false;
+            await using (var chk = self._ds.CreateCommand(
+                "select exists(select 1 from admins where role = 'super' and status = 'active')"))
+                hasSuper = (bool)(await chk.ExecuteScalarAsync())!;
+            var isSuper = email == SuperEmail && !hasSuper;
             var hash = HashPassword(req.Password!);
 
             try
@@ -334,7 +341,7 @@ public sealed class AdminApi
                 var id = (Guid)(await cmd.ExecuteScalarAsync())!;
 
                 await self.AuditAsync(id, "register", $"{email} as {(isSuper ? "super" : "admin")}",
-                                      ctx.Connection.RemoteIpAddress?.ToString());
+                                      Net.ClientIp(ctx));
 
                 if (!isSuper)
                 {
@@ -345,7 +352,7 @@ public sealed class AdminApi
                             var (mh, mt) = MailTemplates.AdminApply(
                                 email, user,
                                 DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd HH:mm"),
-                                ctx.Connection.RemoteIpAddress?.ToString() ?? "未知");
+                                Net.ClientIp(ctx) ?? "未知");
                             await self._mail.SendAsync(to, $"[C2H6O] 新的管理员申请：{user}", mh, mt);
                         }
                         catch (Exception)
@@ -408,7 +415,7 @@ public sealed class AdminApi
             }
 
             self.SetCookie(ctx, sid);
-            await self.AuditAsync(id, "login", null, ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(id, "login", null, Net.ClientIp(ctx));
             return Results.Json(new { ok = true, username, role });
         });
 
@@ -469,7 +476,7 @@ public sealed class AdminApi
                 await kick.ExecuteNonQueryAsync();
             }
 
-            await self.AuditAsync(me.Id, "password_change", null, ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(me.Id, "password_change", null, Net.ClientIp(ctx));
             return Results.Json(new { ok = true });
         });
 
@@ -499,7 +506,7 @@ public sealed class AdminApi
                 await kick.ExecuteNonQueryAsync();
             }
 
-            await self.AuditAsync(me.Id, "account_password_reset", email, ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(me.Id, "account_password_reset", email, Net.ClientIp(ctx));
             return Results.Json(new { ok = true, email });
         });
 
@@ -521,7 +528,7 @@ public sealed class AdminApi
                 return Results.Json(new { error }, statusCode: 409);
 
             await self.AuditAsync(me.Id, "security-scan-start", req.BaseUrl,
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok = true, started = true });
         });
 
@@ -575,7 +582,7 @@ public sealed class AdminApi
             }
             catch (Exception) { }
 
-            await self.AuditAsync(me.Id, "approve", email, ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(me.Id, "approve", email, Net.ClientIp(ctx));
             return Results.Json(new { ok = true, email, username = user ?? email });
         });
 
@@ -617,7 +624,7 @@ public sealed class AdminApi
             }
 
             await self.AuditAsync(me.Id, "reject", $"{mailTo ?? id.ToString()} {reason}".Trim(),
-                                  ctx.Connection.RemoteIpAddress?.ToString());
+                                  Net.ClientIp(ctx));
 
             if (mailTo is not null)
             {
@@ -713,7 +720,7 @@ public sealed class AdminApi
 
             await self.AuditAsync(me.Id, "vault-sync",
                 string.Join(", ", report.Select(kv => $"{kv.Key}={kv.Value}")),
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
 
             return Results.Json(new { ok = true, linked = report, root = self.VaultRoot });
         });
@@ -736,7 +743,7 @@ public sealed class AdminApi
 
             var (ok, fail, skip) = await Cloudrive.MirrorOnceAsync(self._ds, self._dataDir, 8);
             await self.AuditAsync(me.Id, "vault-cloudrive-sync", $"ok={ok} fail={fail} skip={skip}",
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok, fail, skip });
         });
 
@@ -821,7 +828,7 @@ public sealed class AdminApi
             }
 
             await self.AuditAsync(me.Id, "vault-pack", $"level={lv} packed={packed} missing={missing} aes=1",
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
 
             return Results.Empty;
         });
@@ -883,7 +890,7 @@ public sealed class AdminApi
             }
 
             await self.AuditAsync(me.Id, "allow-add", sha + " " + (req.Note ?? ""),
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok = true, sha256 = sha });
         });
 
@@ -898,7 +905,7 @@ public sealed class AdminApi
                 await cmd.ExecuteNonQueryAsync();
             }
             await self.AuditAsync(me.Id, "allow-del", sha,
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok = true });
         });
 
@@ -906,7 +913,7 @@ public sealed class AdminApi
 
         app.MapPost("/feedback", async (FeedbackReq req, HttpContext ctx) =>
         {
-            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+            var ip = Net.ClientIp(ctx) ?? "?";
             var body = (req.Body ?? "").Trim();
             if (body.Length < 5) return Results.Json(new { error = "请把情况写清楚一点" }, statusCode: 400);
             if (body.Length > 4000) body = body[..4000];
@@ -989,7 +996,7 @@ public sealed class AdminApi
             if (n == 0) return Results.Json(new { error = "没这条反馈" }, statusCode: 404);
 
             await self.AuditAsync(me.Id, "feedback-done", id.ToString(),
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
 
             string? to = null;
             string kind = "appeal";
@@ -1030,7 +1037,7 @@ public sealed class AdminApi
             cmd.Parameters.AddWithValue(id);
             await cmd.ExecuteNonQueryAsync();
             await self.AuditAsync(me.Id, "feedback-del", id.ToString(),
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok = true });
         });
 
@@ -1125,7 +1132,7 @@ public sealed class AdminApi
 
             var n = await self.SyncBanMapAsync();
             await self.AuditAsync(me.Id, "ip-ban", ip + " " + (req.Reason ?? ""),
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
             return Results.Json(new { ok = true, ip, applied = n });
         });
 
@@ -1141,7 +1148,7 @@ public sealed class AdminApi
             }
             var n = await self.SyncBanMapAsync();
             await self.AuditAsync(me.Id, "ip-unban", ip,
-                ctx.Connection.RemoteIpAddress?.ToString());
+                Net.ClientIp(ctx));
 
             // 该 IP 之前申诉时留过邮箱的，回一封解封通知
             string? notifyTo = null;
@@ -1541,7 +1548,7 @@ public sealed class AdminApi
             cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
             cmd.Parameters.AddWithValue(v);
             var n = await cmd.ExecuteNonQueryAsync();
-            await self.AuditAsync(me.Id, "set-verdict", $"{sha} -> {v}", ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(me.Id, "set-verdict", $"{sha} -> {v}", Net.ClientIp(ctx));
             return Results.Json(new { ok = n > 0 });
         });
 
@@ -1553,7 +1560,7 @@ public sealed class AdminApi
             await using var cmd = self._ds.CreateCommand("delete from samples where sha256 = $1");
             cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
             var n = await cmd.ExecuteNonQueryAsync();
-            await self.AuditAsync(me.Id, "delete-sample", sha, ctx.Connection.RemoteIpAddress?.ToString());
+            await self.AuditAsync(me.Id, "delete-sample", sha, Net.ClientIp(ctx));
             return Results.Json(new { ok = n > 0 });
         });
 
@@ -1705,7 +1712,7 @@ public sealed class AdminApi
             if (!RestartOps.EnsureDir())
                 return Results.Json(new { error = $"写不了 {RestartOps.Dir}，检查目录权限（应属于 c2h6o）" }, statusCode: 500);
 
-            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "未知";
+            var ip = Net.ClientIp(ctx) ?? "未知";
             var id = RestartOps.WriteRequest(reason, mode, me.Username, ip);
             await self.AuditAsync(me.Id, mode == "dry-run" ? "restart-dry-run" : "restart",
                                   $"{id} · {reason}", ip);

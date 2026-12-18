@@ -175,7 +175,7 @@ public sealed class WorkshopApi
             guest = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
             ctx.Response.Cookies.Append(GuestCookie, guest, new CookieOptions
             {
-                HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = ctx.Request.IsHttps,
+                HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = Net.IsHttps(ctx),
                 Path = "/", MaxAge = TimeSpan.FromDays(180),
             });
         }
@@ -192,7 +192,7 @@ public sealed class WorkshopApi
             token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
             ctx.Response.Cookies.Append(CsrfCookie, token, new CookieOptions
             {
-                HttpOnly = false, SameSite = SameSiteMode.Lax, Secure = ctx.Request.IsHttps,
+                HttpOnly = false, SameSite = SameSiteMode.Lax, Secure = Net.IsHttps(ctx),
                 Path = "/", MaxAge = TimeSpan.FromDays(1),
             });
         }

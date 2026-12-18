@@ -338,7 +338,7 @@ app.MapPost("/v1/rescue/report", async (HttpRequest request, CloudConfig c) =>
             receivedAt = DateTime.UtcNow,
             version = request.Headers["X-C2H6O-Rescue-Version"].ToString(),
             host = request.Headers["X-C2H6O-Host"].ToString(),
-            remote = request.HttpContext.Connection.RemoteIpAddress?.ToString()
+            remote = Net.ClientIp(request.HttpContext)
         };
         await File.WriteAllTextAsync(Path.Combine(dir, id + ".json"),
             System.Text.Json.JsonSerializer.Serialize(meta));
