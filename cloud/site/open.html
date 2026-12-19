@@ -1136,6 +1136,8 @@ body.guest .main{margin-left:0}
 
   function finishUpload(file, j) {
     scanning = false;
+    _tune = null;
+    _speed = null;
     $('scan-pct').textContent = '100%';
     $('scan-bar').style.width = '100%';
     setTimeout(function () { $('scan-progress').style.display = 'none'; }, 600);
@@ -1145,6 +1147,8 @@ body.guest .main{margin-left:0}
 
   function failUpload(msg) {
     scanning = false;
+    _tune = null;
+    _speed = null;
     $('scan-progress').style.display = 'none';
     $('scan-result').innerHTML = '<div class="card"><div class="bd"><div class="msg show err">'
       + esc(msg) + '</div></div></div>';
@@ -1154,20 +1158,30 @@ body.guest .main{margin-left:0}
   // 链路还没消化完，前一两秒就能报出几十 MB/s 的假峰值，所以用 2.5 秒滑动窗口算速率。
   var _tickSamples = [];
   var _tune = null;   // 上传期间的动态并发回调
+  var _speed = null;  // 分片上传时用服务端确认的吞吐，替代 e.loaded 的假进度
 
   function tickBar(file, loaded, t0, label) {
     var p = Math.min(99, Math.round(loaded / file.size * 100));
     $('scan-pct').textContent = p + '%';
     $('scan-bar').style.width = p + '%';
 
-    var now = Date.now();
-    _tickSamples.push([now, loaded]);
-    while (_tickSamples.length > 2 && now - _tickSamples[0][0] > 2500) _tickSamples.shift();
-    var dt = (now - _tickSamples[0][0]) / 1000;
-    var speed = dt > 0.5
-      ? (loaded - _tickSamples[0][1]) / dt                 // 窗口内真实增量
-      : loaded / Math.max(1, (now - t0) / 1000);           // 起步阶段按至少 1 秒算
-    if (!isFinite(speed) || speed <= 0) return;
+    var speed;
+    if (_speed) {
+      speed = _speed();
+    } else {
+      var now = Date.now();
+      _tickSamples.push([now, loaded]);
+      while (_tickSamples.length > 2 && now - _tickSamples[0][0] > 2500) _tickSamples.shift();
+      var dt = (now - _tickSamples[0][0]) / 1000;
+      speed = dt > 0.5
+        ? (loaded - _tickSamples[0][1]) / dt               // 窗口内真实增量
+        : loaded / Math.max(1, (now - t0) / 1000);         // 起步阶段按至少 1 秒算
+    }
+    if (!isFinite(speed) || speed <= 0) {
+      $('scan-eta').textContent = (label ? label + ' · ' : '')
+        + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size);
+      return;
+    }
     if (_tune) _tune(speed);
     $('scan-eta').textContent = (label ? label + ' · ' : '')
       + '已传 ' + fmtSize(loaded) + ' / ' + fmtSize(file.size)
@@ -1184,6 +1198,8 @@ body.guest .main{margin-left:0}
     $('scan-bar').style.width = '0%';
     $('scan-eta').textContent = '';
     _tickSamples = [];
+    _tune = null;
+    _speed = null;
 
     var t0 = Date.now();
 
@@ -1197,7 +1213,7 @@ body.guest .main{margin-left:0}
       return;
     }
 
-    // 更大的切 4 MB 分片，断线后同一个 id 能续传
+    // 更大的切 2 MB 分片，断线后同一个 id 能续传
     var key = upKey(file);
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { }
@@ -1205,10 +1221,9 @@ body.guest .main{margin-left:0}
     try { localStorage.setItem(key, JSON.stringify({ id: id, name: file.name, size: file.size })); } catch (e) { }
 
     var total = Math.ceil(file.size / CHUNK);
-    // 并发数不写死：起点保守，实测速率涨了就加路，掉了就砍半。
-    // 单条 TCP 在高延迟链路上跑不满带宽，但一路猛加只会让所有人一起丢包，
-    // 所以按 2.5 秒窗口的实际吞吐做加性增、乘性减。
-    var START_LANES = 4, MAX_LANES = 16;
+    // 并发数不写死：起点保守，按服务端确认完成的分片吞吐做加性增、乘性减；
+    // 保底 2 路，避免被单次抖动砍到 1 路后越传越慢。
+    var START_LANES = 4, MIN_LANES = 2, MAX_LANES = 16;
 
     (saved ? api('/scan/resume/' + id).catch(function () { return { received: [] }; })
            : Promise.resolve({ received: [] }))
@@ -1219,11 +1234,24 @@ body.guest .main{margin-left:0}
         Object.keys(done).forEach(function (i) { completed += Math.min(CHUNK, file.size - i * CHUNK); });
 
         var inflight = {};
+        // 进度、速率、并发调节全部只认「服务端已确认收完」的分片；
+        // XHR upload.loaded 只是写进内核发送缓冲的字节，慢链路上会先跳满再卡住。
+        var ackLog = [[Date.now(), completed]];
+
+        function noteAck() {
+          var now = Date.now();
+          ackLog.push([now, completed]);
+          while (ackLog.length > 2 && now - ackLog[1][0] > 8000) ackLog.shift();
+        }
+
+        function ackSpeed() {
+          var first = ackLog[0];
+          var dt = (Date.now() - first[0]) / 1000;
+          return dt > 0.5 ? Math.max(0, completed - first[1]) / dt : 0;
+        }
 
         function totalLoaded() {
-          var sum = completed;
-          for (var k in inflight) sum += inflight[k];
-          return Math.min(file.size, sum);
+          return Math.min(file.size, completed);
         }
 
         var queue = [];
@@ -1235,6 +1263,7 @@ body.guest .main{margin-left:0}
         }
 
         var target = Math.max(1, Math.min(START_LANES, queue.length));
+        var floorLanes = Math.max(1, Math.min(MIN_LANES, queue.length));
         var active = 0, cursor = 0, settle = null;
         var allDone = new Promise(function (r) { settle = r; });
         var tuneAt = 0, tuneSpeed = 0;
@@ -1246,21 +1275,23 @@ body.guest .main{margin-left:0}
         }
         showLanes();
 
-        // 速率涨 25% 加一路，掉 35% 砍半；基准用 0.6/0.4 平滑，避免抖一下就改
+        // 确认吞吐涨 12% 加一路，掉 40% 砍半但保底 floorLanes；基准用 0.55/0.45 平滑
         function tune(speed) {
           var now = Date.now();
-          if (now - tuneAt < 2600) return;
+          if (now - tuneAt < 3000) return;
           tuneAt = now;
+          if (!(speed > 0)) return;
           if (tuneSpeed > 0) {
             var ratio = speed / tuneSpeed;
-            if (ratio > 1.25) target = Math.min(MAX_LANES, target + 1);
-            else if (ratio < 0.65) target = Math.max(1, Math.round(target / 2));
+            if (ratio > 1.12) target = Math.min(MAX_LANES, target + 1);
+            else if (ratio < 0.6) target = Math.max(floorLanes, Math.round(target / 2));
             showLanes();
           }
-          tuneSpeed = tuneSpeed > 0 ? tuneSpeed * 0.6 + speed * 0.4 : speed;
+          tuneSpeed = tuneSpeed > 0 ? tuneSpeed * 0.55 + speed * 0.45 : speed;
           reconcile();
         }
         _tune = tune;
+        _speed = ackSpeed;
 
         function pump() {
           var idx = queue[cursor++];
@@ -1285,12 +1316,14 @@ body.guest .main{margin-left:0}
           attempt(0).then(function () {
             active--;
             completed += (end - start);
+            noteAck();
             delete inflight[idx];
             tickBar(file, totalLoaded(), t0, '');
             reconcile();
           }).catch(function (e) {
             active--;
             _tune = null;
+            _speed = null;
             failUpload(e.message || '上传失败');
           });
         }
@@ -1304,6 +1337,8 @@ body.guest .main{margin-left:0}
         reconcile();
 
         return allDone.then(function () {
+          _tune = null;
+          _speed = null;
           $('scan-eta').textContent = '分片到齐，正在校验哈希并入库…';
           $('scan-pct').textContent = '99%';
           $('scan-bar').style.width = '99%';
@@ -1314,7 +1349,7 @@ body.guest .main{margin-left:0}
           finishUpload(file, j);
         });
       })
-      .catch(function (e) { failUpload(e.message || '上传失败'); });
+      .catch(function (e) { _tune = null; _speed = null; failUpload(e.message || '上传失败'); });
   }
 
   function pollScan(sha, name, tick, first) {
