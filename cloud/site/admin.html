@@ -685,12 +685,23 @@
       <div class="card" style="margin-bottom:14px">
         <div class="hd"><h2>发一条站内通知</h2><span style="font-size:12px;color:#6b7688">发布后每个访客下次打开网站都会看到；紧急通知会置顶成红色通栏</span></div>
         <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="nt-presets">
+            <span style="font-size:12px;color:#6b7688">快捷通知：</span>
+            <button type="button" class="ghost nt-tpl" data-i="0" style="padding:4px 10px;font-size:12px;border-radius:999px">例行维护</button>
+            <button type="button" class="ghost nt-tpl" data-i="1" style="padding:4px 10px;font-size:12px;border-radius:999px">服务故障</button>
+            <button type="button" class="ghost nt-tpl" data-i="2" style="padding:4px 10px;font-size:12px;border-radius:999px">服务恢复</button>
+            <button type="button" class="ghost nt-tpl" data-i="3" style="padding:4px 10px;font-size:12px;border-radius:999px">版本发布</button>
+            <button type="button" class="ghost nt-tpl" data-i="4" style="padding:4px 10px;font-size:12px;border-radius:999px">上传提醒</button>
+            <button type="button" class="ghost nt-tpl" data-i="5" style="padding:4px 10px;font-size:12px;border-radius:999px">安全提醒</button>
+            <button type="button" class="ghost nt-tpl" data-i="6" style="padding:4px 10px;font-size:12px;border-radius:999px">紧急停服</button>
+            <button type="button" class="ghost nt-tpl" data-i="7" style="padding:4px 10px;font-size:12px;border-radius:999px">功能上线</button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap" id="nt-levels">
             <button type="button" class="ghost nt-lv on" data-lv="info" style="background:#1e293b;color:#fff;border-color:#1e293b">普通提示</button>
             <button type="button" class="ghost nt-lv" data-lv="important">重要提醒</button>
             <button type="button" class="ghost nt-lv" data-lv="urgent">紧急 · 顶部红条</button>
           </div>
-          <textarea id="nt-content" rows="3" maxlength="500" placeholder="写一句话即可，回车换行。例如：今晚 23:00 云端维护，查杀与更新期间可能中断约 10 分钟。" style="width:100%;resize:vertical;padding:10px 12px;border:1px solid #d6dde9;border-radius:10px;font:inherit;color:#0f1729;background:#fff"></textarea>
+          <textarea id="nt-content" rows="3" maxlength="500" placeholder="写一句话即可，回车换行；也可点上方快捷通知一键填入，Ctrl+Enter 快速发布。例如：今晚 23:00 云端维护，查杀与更新期间可能中断约 10 分钟。" style="width:100%;resize:vertical;padding:10px 12px;border:1px solid #d6dde9;border-radius:10px;font:inherit;color:#0f1729;background:#fff"></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <button class="primary" id="nt-publish" type="button">立即发布</button>
             <span id="nt-msg" style="font-size:12px;color:#6b7688"></span>
@@ -1075,16 +1086,37 @@
   /* ---------------- 站内通知 ---------------- */
   var ntLevel = 'info';
   var NT_ROWS = [];
+  var NT_PRESETS = [
+    { label: '例行维护', lv: 'important', text: '云端计划进行例行维护，期间样本上传与结果查询可能短暂中断，请提前保存需要提交的样本，维护完成后会自动恢复。' },
+    { label: '服务故障', lv: 'urgent', text: '检测到云端服务异常，部分功能暂时不可用，我们正在紧急处理；恢复后会更新通知。' },
+    { label: '服务恢复', lv: 'info', text: '云端服务已恢复正常，此前中断的上传与查询可以继续使用，感谢耐心等待。' },
+    { label: '版本发布', lv: 'info', text: 'C2H6O 已发布新版本，客户端将在下次同步时自动更新；如未自动升级，可到下载页获取最新安装包。' },
+    { label: '上传提醒', lv: 'important', text: '近期部分用户反馈样本上传偶发卡顿，建议避开高峰时段或切换网络重试；我们正在持续优化上传链路。' },
+    { label: '安全提醒', lv: 'important', text: '安全提醒：请勿向任何人透露账号密码或邮箱验证码，官方不会通过邮件或私信索要登录凭据。' },
+    { label: '紧急停服', lv: 'urgent', text: '紧急通知：云端即将进行紧急维护，服务可能随时中断，请暂缓上传大文件，稍后再试。' },
+    { label: '功能上线', lv: 'info', text: '开放平台已上线站内通知功能，维护与安全公告会直接显示在网站顶部，请留意查看。' }
+  ];
+  function setNtLevel(lv) {
+    ntLevel = lv;
+    document.querySelectorAll('.nt-lv').forEach(function (x) {
+      var on = x.dataset.lv === lv;
+      x.className = 'ghost nt-lv' + (on ? ' on' : '');
+      x.style.background = on ? '#1e293b' : '';
+      x.style.color = on ? '#fff' : '';
+      x.style.borderColor = on ? '#1e293b' : '';
+    });
+  }
   document.querySelectorAll('.nt-lv').forEach(function (b) {
+    b.onclick = function () { setNtLevel(b.dataset.lv); };
+  });
+  document.querySelectorAll('.nt-tpl').forEach(function (b) {
     b.onclick = function () {
-      ntLevel = b.dataset.lv;
-      document.querySelectorAll('.nt-lv').forEach(function (x) {
-        var on = x === b;
-        x.className = 'ghost nt-lv' + (on ? ' on' : '');
-        x.style.background = on ? '#1e293b' : '';
-        x.style.color = on ? '#fff' : '';
-        x.style.borderColor = on ? '#1e293b' : '';
-      });
+      var p = NT_PRESETS[+b.dataset.i];
+      if (!p) return;
+      setNtLevel(p.lv);
+      $('nt-content').value = p.text;
+      $('nt-msg').textContent = '已填入「' + p.label + '」（' + (p.lv === 'urgent' ? '紧急' : p.lv === 'important' ? '重要' : '普通') + '），可直接点「立即发布」或修改内容';
+      $('nt-content').focus();
     };
   });
   function ntBadge(lv) {
@@ -1141,6 +1173,13 @@
     }
   });
   var ntBtn = $('nt-publish');
+  var ntBox = $('nt-content');
+  if (ntBox) ntBox.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (ntBtn && !ntBtn.disabled) ntBtn.click();
+    }
+  });
   if (ntBtn) ntBtn.onclick = function () {
     var c = $('nt-content').value.trim();
     if (!c) { $('nt-msg').textContent = '先写通知内容'; $('nt-content').focus(); return; }
