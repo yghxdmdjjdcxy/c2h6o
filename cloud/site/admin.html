@@ -1117,9 +1117,10 @@
       var on = x.dataset.lv === lv;
       x.className = 'ghost nt-lv' + (on ? ' on' : '');
       var activeBg = lv === 'extreme' ? '#991b1b' : '#1e293b';
+      var isExt = x.dataset.lv === 'extreme';
       x.style.background = on ? activeBg : '';
-      x.style.color = on ? '#fff' : '';
-      x.style.borderColor = on ? activeBg : '';
+      x.style.color = on ? '#fff' : (isExt ? '#991b1b' : '');
+      x.style.borderColor = on ? activeBg : (isExt ? '#fca5a5' : '');
     });
   }
   document.querySelectorAll('.nt-lv').forEach(function (b) {
