@@ -15,6 +15,7 @@ builder.Services.AddSingleton<Queue>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<IMailer, SmtpMailer>();
 builder.Services.AddHostedService<MailInbox>();
+builder.Services.AddHostedService<AbnormalRequestMonitor>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
 builder.Services.AddSingleton<PayClient>();

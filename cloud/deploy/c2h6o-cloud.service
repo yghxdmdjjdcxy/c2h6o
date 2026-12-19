@@ -7,6 +7,8 @@ Wants=postgresql.service redis-server.service
 Type=simple
 User=c2h6o
 Group=c2h6o
+# adm 组授予 /var/log/nginx/access.log 的只读权限（异常请求监测）
+SupplementaryGroups=adm
 WorkingDirectory=/opt/c2h6o-cloud
 EnvironmentFile=/etc/c2h6o/cloud.env
 ExecStart=/usr/bin/dotnet /opt/c2h6o-cloud/C2H6O.Cloud.dll

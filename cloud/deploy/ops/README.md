@@ -49,6 +49,33 @@ sudo systemctl restart gatus
 journalctl -u gatus -f | grep -E "Sending|Failed to send"
 ```
 
+## 异常请求告警
+
+`c2h6o-cloud` 内置 `AbnormalRequestMonitor` 后台服务，1 秒一次跟随 `/var/log/nginx/access.log`（首次启动从文件末尾开始，只监测新请求；logrotate 后自动从头读新文件）。命中以下情况会发邮件给告警收件人：
+
+- 敏感路径探测：`/.env`、`/.git`、`/wp-admin`、`/phpmyadmin`、`/vendor/`、`/actuator` 等；
+- 疑似攻击载荷：`../`、`union select`、`<script`、`;wget` 等；
+- 接口鉴权失败：1 分钟内 3 次 401，或对 `/admin/api` 等后端接口的 403；
+- 触发限流（429）、服务端错误（5xx）、请求洪泛（单 IP 60 秒 ≥ 120 次）、非法 Host（444）、非常规方法/畸形请求（400）。
+
+去重与限流：同一来源 + 同一类异常 10 分钟内只提醒一次；告警邮件最快 15 秒一封、每小时最多 30 封；内网/回环/源站自身请求直接忽略。
+
+```bash
+# 收件人：/etc/c2h6o/cloud.env 里的 C2H6O_ALERT_EMAIL（逗号分隔）；不填则发给在任超级管理员
+echo 'C2H6O_ALERT_EMAIL=18088255969@163.com,chenxuanyuan557@gmail.com' >> /etc/c2h6o/cloud.env
+
+# 日志读取权限：service 里给 c2h6o 补 SupplementaryGroups=adm（access.log 是 640 www-data:adm）
+grep -n 'SupplementaryGroups=adm' /etc/systemd/system/c2h6o-cloud.service || \
+  sed -i '/^Group=c2h6o$/a # adm 组授予 /var/log/nginx/access.log 的只读权限（异常请求监测）\nSupplementaryGroups=adm' /etc/systemd/system/c2h6o-cloud.service
+systemctl daemon-reload && systemctl restart c2h6o-cloud
+
+# 验证：外部访问一个敏感路径，几秒后应收到告警邮件
+curl -s -o /dev/null -w '%{http_code}\n' https://c2h6o-antivirus.ccwu.cc/.env
+journalctl -u c2h6o-cloud -n 30 | grep -E '异常请求告警|邮件已发往'
+```
+
+环境变量：`C2H6O_ALERT_EMAIL`（收件人列表，可选）、`C2H6O_NGINX_LOG`（默认 `/var/log/nginx/access.log`）。
+
 ## 重启台的权限链路
 
 后台「服务器重启」不是应用自己重启机器。`c2h6o-cloud` 以 `c2h6o` 运行且 `NoNewPrivileges=yes`，它只做一件事：把请求写进 `/var/lib/c2h6o/restart/request.json`。root 侧的 `c2h6o-restart-trigger.path` 监视这个文件，1 秒内拉起 `c2h6o-restart-request.service` 校验参数，再用 `systemd-run` 跑 `c2h6o-restart`：停服 → `sync` → `reboot`。开机后 `c2h6o-restart-resume.service` 检查 `state.json` 的 `phase` 是否为 `rebooting`，是才拉起 10 个单元并校验 `http://127.0.0.1:5080/healthz`。

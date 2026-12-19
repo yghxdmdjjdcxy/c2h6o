@@ -28,7 +28,9 @@ public sealed record CloudConfig(
     int ImapPollSeconds,
     string PayKey,
     string PayPlatformId,
-    string PayBaseUrl)
+    string PayBaseUrl,
+    string AlertEmail,
+    string NginxLog)
 {
     public static CloudConfig FromEnv()
     {
@@ -67,7 +69,10 @@ public sealed record CloudConfig(
             // 支付子平台（0qpay）凭证；只放 /etc/c2h6o/cloud.env，不进仓库
             E("C2H6O_PAY_KEY", ""),
             E("C2H6O_PAY_PLATFORM_ID", ""),
-            E("C2H6O_PAY_BASE", "https://pay.0qpz.com"));
+            E("C2H6O_PAY_BASE", "https://pay.0qpz.com"),
+            // 异常请求告警收件人（逗号分隔）；留空时发给在任超级管理员
+            E("C2H6O_ALERT_EMAIL", "").Trim(),
+            E("C2H6O_NGINX_LOG", "/var/log/nginx/access.log"));
 
         if (string.IsNullOrWhiteSpace(cfg.Token))
             throw new InvalidOperationException("C2H6O_TOKEN 未设置：拒绝以无鉴权模式启动");
