@@ -36,6 +36,10 @@ Windows Defender 不可用（被策略禁用、被卸载、`MpCmdRun.exe` 丢失
 - **状态呈现**：GUI 设置页显示 Defender 可用性和内置签名库版本；`unknown` 不会被显示成 `clean`。
 - 签名库可放在 `C:\C2H6O\signatures`（用户更新）或安装目录 `signatures`；只加载签名数据，不执行其中的代码。
 
+## 行为分析引擎（实验中）
+
+服务内置用户态 ETW 行为采集与会话特征提取（`Behavior/`），默认 audit-only：输出 `C:\C2H6O\logs\behavior\` 下的原始事件、会话特征和可疑告警，不直接拦截。规则评分 + 本地逻辑回归模型共用 `shared/behavior-features.json`；模型训练与部署流程见 [docs/behavior-engine.md](docs/behavior-engine.md) 和 `tools/behavior-train/`。
+
 ## 安装包
 
 | 包 | 体积 | 说明 |

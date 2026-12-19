@@ -14,11 +14,15 @@
   <ItemGroup>
     <!-- 威胁命名规则两端共用一份，客户端不许有第二套实现 -->
     <Compile Include="..\..\shared\ThreatNaming.cs" Link="Detection\ThreatNaming.cs" />
+    <Content Include="..\..\shared\behavior-features.json" Link="behavior-features.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Pipes.AccessControl" Version="5.0.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
     <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.30" />
   </ItemGroup>
 </Project>
 

@@ -58,6 +58,9 @@ public sealed class ConfigStore
         if (string.IsNullOrWhiteSpace(cfg.SandboxBox)) cfg.SandboxBox = "C2H6O_Analysis";
         cfg.RollbackKeep = Math.Clamp(cfg.RollbackKeep, 1, 10);
         if (string.IsNullOrWhiteSpace(cfg.CloudBaseUrl)) cfg.CloudBaseUrl = "https://154.219.110.51";
+        cfg.BehaviorWindowSeconds = Math.Clamp(cfg.BehaviorWindowSeconds <= 0 ? 60 : cfg.BehaviorWindowSeconds, 10, 300);
+        if (string.IsNullOrWhiteSpace(cfg.BehaviorLogDir)) cfg.BehaviorLogDir = @"C:\C2H6O\logs\behavior";
+        if (string.IsNullOrWhiteSpace(cfg.BehaviorModelPath)) cfg.BehaviorModelPath = @"C:\C2H6O\models\behavior-model.json";
         cfg.CloudToken ??= "";
         cfg.CloudTimeoutMs = Math.Clamp(cfg.CloudTimeoutMs <= 0 ? 2500 : cfg.CloudTimeoutMs, 500, 10000);
         cfg.AllowHashes ??= new List<string>();

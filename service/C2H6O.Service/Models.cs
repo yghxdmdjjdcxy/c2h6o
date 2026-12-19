@@ -40,6 +40,13 @@ public sealed class ServiceConfig
     public bool BootGuardEnabled { get; set; } = true;
     public int BootGuardIntervalMinutes { get; set; } = 1;
     public bool BootGuardRestoreMbr { get; set; } = false;
+    // 行为分析引擎（用户态 ETW + 会话特征 + 规则/本地模型；默认仅审计不处置）
+    public bool BehaviorEngineEnabled { get; set; } = true;
+    public bool BehaviorEtwEnabled { get; set; } = true;
+    public int BehaviorWindowSeconds { get; set; } = 60;
+    public bool BehaviorAutoResponse { get; set; } = false;
+    public string BehaviorLogDir { get; set; } = @"C:\C2H6O\logs\behavior";
+    public string BehaviorModelPath { get; set; } = @"C:\C2H6O\models\behavior-model.json";
     public List<string> AllowHashes { get; set; } = new();
     public List<string> DenyHashes { get; set; } = new();
     public List<string> AllowPaths { get; set; } = new();
@@ -170,6 +177,7 @@ public sealed class StateDto
     public string RollbackStatus { get; set; } = "";
     public ProtectionDto Protection { get; set; } = new();
     public DefsDto Defs { get; set; } = new();
+    public Behavior.BehaviorStatsDto? Behavior { get; set; }
     public string Version { get; set; } = "0.5.6";
 }
 

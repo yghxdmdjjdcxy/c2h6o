@@ -31,6 +31,7 @@ public sealed class PolicyEngine : IDisposable
     private readonly ScanSession _scan = new();
     private NamedPipeServer? _pipe;
     private ProcessWatchdog? _watchdog;
+    private Behavior.BehaviorEngine? _behavior;
     private bool _disposed;
     private bool? _lastDriverConnected;
     private long _totalEvents;
@@ -75,6 +76,20 @@ public sealed class PolicyEngine : IDisposable
         var rollback = _configStore.Current;
         Recovery.RecoveryHost.Apply(rollback.RollbackEnabled, rollback.RollbackOnStart, rollback.RollbackKeep, ConfigStore.DataDir);
         StartDiskGuardPoll();
+        if (bootCfg.BehaviorEngineEnabled)
+        {
+            try
+            {
+                _behavior = new Behavior.BehaviorEngine(() => _configStore.Current);
+                _behavior.Start();
+            }
+            catch (Exception ex)
+            {
+                // 行为引擎只是新增检测层，起不来不能让整个策略服务躺平
+                DriverClient.Log("behavior engine start failed (degraded): " + ex.Message);
+                _behavior = null;
+            }
+        }
         DriverClient.Log("policy engine started");
     }
 
@@ -182,6 +197,7 @@ public sealed class PolicyEngine : IDisposable
         if (!IsWatchedProcessPath(path)) return;
 
         var cfg = _configStore.Current;
+        if (_behavior != null && !_behavior.EtwRunning) _behavior.ObserveProcess(pid, path);
         Interlocked.Increment(ref _totalEvents);
         _recent.Enqueue(new RecentEvent
         {
@@ -1231,6 +1247,7 @@ public sealed class PolicyEngine : IDisposable
             RollbackEnabled = cfg.RollbackEnabled,
             RollbackStatus = Recovery.RecoveryHost.Status,
             Protection = ComputeProtection(),
+            Behavior = _behavior?.GetStats() ?? new Behavior.BehaviorStatsDto { Enabled = cfg.BehaviorEngineEnabled },
             Stats = new Stats
             {
                 TotalEvents = _totalEvents,
@@ -1402,6 +1419,8 @@ public sealed class PolicyEngine : IDisposable
         if (_disposed) return;
         _disposed = true;
         StopWatchdog("dispose");
+        try { _behavior?.Dispose(); } catch (Exception) { }
+        _behavior = null;
         _pipe?.Dispose();
         _driver.Dispose();
     }
