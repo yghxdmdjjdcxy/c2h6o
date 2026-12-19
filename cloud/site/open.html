@@ -312,6 +312,18 @@ body.guest #guest-tip{display:flex}
 .auth-card .tabs{margin-bottom:20px}
 .auth-card .field input{background:#fff}
 .auth-card .auth-foot{margin-top:20px}
+.welcome-banner{display:flex;align-items:center;gap:14px;padding:16px 18px;margin-bottom:18px;border:1px solid #cfe0ff;
+  background:linear-gradient(120deg,var(--c-primary-soft),var(--c-card) 68%);border-radius:14px;box-shadow:var(--shadow)}
+.welcome-banner[hidden]{display:none}
+.welcome-banner .wb-badge{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:var(--c-primary-hover);
+  background:rgba(31,111,235,.12);border:1px solid #c9dcfb;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.welcome-banner .wb-main{flex:1;min-width:0}
+.welcome-banner .wb-title{font-size:17px;font-weight:700;letter-spacing:-.01em;color:var(--c-text);line-height:1.4}
+.welcome-banner .wb-sub{font-size:12.8px;color:var(--c-text-muted);line-height:1.65;margin-top:3px}
+.welcome-banner .wb-actions{display:flex;align-items:center;gap:8px;flex:none}
+.welcome-banner .wb-close{padding:4px 10px;font-size:14px;line-height:1.2}
+@media(max-width:640px){.welcome-banner{align-items:flex-start;flex-wrap:wrap;padding:14px}.welcome-banner .wb-badge{display:none}
+  .welcome-banner .wb-actions{margin-left:auto}}
 .guest-hero{display:none;padding:40px 0 30px;border-bottom:1px solid var(--c-border);margin-bottom:22px}
 body.guest .guest-hero{display:block}
 .guest-hero .eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-primary);font-weight:700}
@@ -504,6 +516,18 @@ body.guest .main{margin-left:0}
 
   <main class="main">
     <div class="wrap">
+
+      <section class="welcome-banner" id="welcome-banner" aria-label="欢迎使用开放平台">
+        <div class="wb-badge">OPEN PLATFORM</div>
+        <div class="wb-main">
+          <div class="wb-title">欢迎使用开放平台</div>
+          <div class="wb-sub">欢迎使用 C2H6O 开放平台：在这里上传样本、查看查杀分析结果，并通过 API 把云端查杀接入你自己的软件。</div>
+        </div>
+        <div class="wb-actions">
+          <a class="btn ghost sm" href="/docs">接口文档</a>
+          <button class="btn ghost sm wb-close" id="wb-close" type="button" aria-label="关闭欢迎横幅">×</button>
+        </div>
+      </section>
 
       <section class="guest-hero" id="guest-hero">
         <div class="eyebrow">OPEN PLATFORM</div>
@@ -2144,6 +2168,18 @@ body.guest .main{margin-left:0}
         '</div></div>';
     }).catch(function (e) { box.innerHTML = '<div class="msg show err">' + esc(e.message) + '</div>'; });
   };
+
+  /* ---------- 欢迎横幅（关闭状态记在本地） ---------- */
+  (function () {
+    var wb = $('welcome-banner');
+    if (!wb) return;
+    try { if (localStorage.getItem('c2h6o_welcome_dismissed') === '1') wb.hidden = true; } catch (e) {}
+    var wbClose = $('wb-close');
+    if (wbClose) wbClose.onclick = function () {
+      wb.hidden = true;
+      try { localStorage.setItem('c2h6o_welcome_dismissed', '1'); } catch (e) {}
+    };
+  })();
 
   /* ---------- 启动 ---------- */
   function boot() {
