@@ -371,6 +371,7 @@
     </div>
     <nav>
       <a href="#overview" data-view="overview" class="on">概览</a>
+      <a href="#notices" data-view="notices">站内通知</a>
       <a href="#samples" data-view="samples">样本</a>
       <a href="#vault" data-view="vault">云病毒库</a>
       <a href="#pending" data-view="pending">管理员审核</a>
@@ -680,6 +681,27 @@
         <div id="tb-bans"></div>
       </div>
     </section>
+    <section id="v-notices" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2>发一条站内通知</h2><span style="font-size:12px;color:#6b7688">发布后每个访客下次打开网站都会看到；紧急通知会置顶成红色通栏</span></div>
+        <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap" id="nt-levels">
+            <button type="button" class="ghost nt-lv on" data-lv="info" style="background:#1e293b;color:#fff;border-color:#1e293b">普通提示</button>
+            <button type="button" class="ghost nt-lv" data-lv="important">重要提醒</button>
+            <button type="button" class="ghost nt-lv" data-lv="urgent">紧急 · 顶部红条</button>
+          </div>
+          <textarea id="nt-content" rows="3" maxlength="500" placeholder="写一句话即可，回车换行。例如：今晚 23:00 云端维护，查杀与更新期间可能中断约 10 分钟。" style="width:100%;resize:vertical;padding:10px 12px;border:1px solid #d6dde9;border-radius:10px;font:inherit;color:#0f1729;background:#fff"></textarea>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <button class="primary" id="nt-publish" type="button">立即发布</button>
+            <span id="nt-msg" style="font-size:12px;color:#6b7688"></span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>已发布</h2><span id="nt-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-notices"></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -875,11 +897,12 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'server'].forEach(function (v) {
+    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
       overview: ['概览', '最近 24 小时安全态势与业务概览'],
+      notices: ['站内通知', '发给每个访客的站内横幅，管理员与超级管理员都可以发'],
       samples: ['样本', '按风险排序，恶意优先'],
       vault: ['云病毒库', '按危险等级归档，可按等级打包下载'],
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
@@ -895,6 +918,7 @@
     $('view-sub').textContent = T[1];
     buildHeadTools(view);
     if (view === 'overview') loadOverview();
+    if (view === 'notices') loadNotices();
     if (view === 'samples') loadSamples(true);
     if (view === 'vault') loadVault();
     if (view === 'pending') loadPending();
@@ -1046,6 +1070,88 @@
       $('ban-ip').value = ''; $('ban-reason').value = ''; $('ban-mins').value = '';
       loadBans();
     }).catch(function (e) { alert(e.message); }).finally(function () { banAdd.disabled = false; });
+  };
+
+  /* ---------------- 站内通知 ---------------- */
+  var ntLevel = 'info';
+  var NT_ROWS = [];
+  document.querySelectorAll('.nt-lv').forEach(function (b) {
+    b.onclick = function () {
+      ntLevel = b.dataset.lv;
+      document.querySelectorAll('.nt-lv').forEach(function (x) {
+        var on = x === b;
+        x.className = 'ghost nt-lv' + (on ? ' on' : '');
+        x.style.background = on ? '#1e293b' : '';
+        x.style.color = on ? '#fff' : '';
+        x.style.borderColor = on ? '#1e293b' : '';
+      });
+    };
+  });
+  function ntBadge(lv) {
+    var m = { info: ['普通', '#1d4ed8', '#eff6ff', '#b2ccff'], important: ['重要', '#b54708', '#fffaeb', '#fedf89'], urgent: ['紧急', '#b91c1c', '#fef2f2', '#fecaca'] }[lv] || ['普通', '#475569', '#f1f5f9', '#d6dde9'];
+    return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:' + m[1] + ';background:' + m[2] + ';border:1px solid ' + m[3] + '">' + m[0] + '</span>';
+  }
+  function loadNotices() {
+    api('/admin/api/notices').then(function (j) {
+      var rows = j.items || [];
+      NT_ROWS = rows;
+      var on = rows.filter(function (r) { return r.active; }).length;
+      $('nt-count').textContent = rows.length ? (on + ' 条在线 / 共 ' + rows.length + ' 条') : '';
+      if (!rows.length) {
+        $('tb-notices').innerHTML = '<div class="chain-empty" style="margin:16px">还没有发过通知。上面写一句点「立即发布」，所有访客刷新即可看到。</div>';
+        return;
+      }
+      var h = '<table class="tbl"><thead><tr><th style="width:74px">等级</th><th style="width:74px">状态</th><th>内容</th><th style="width:130px">发布人 / 时间</th><th style="width:170px"></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr>' +
+          '<td>' + ntBadge(r.level) + '</td>' +
+          '<td style="font-size:12px;color:' + (r.active ? '#067647' : '#94a3b8') + '">' + (r.active ? '● 在线' : '○ 已下线') + '</td>' +
+          '<td style="font-size:13px;white-space:pre-line;max-width:520px">' + esc(r.content) + '</td>' +
+          '<td style="font-size:11.5px;color:#6b7688">' + esc(r.createdBy || '—') + '<br>' + esc(String(r.createdAt).slice(5, 16).replace('T', ' ')) + '</td>' +
+          '<td style="white-space:nowrap">' +
+            '<button class="ghost" style="padding:4px 10px;font-size:12px" data-nt-toggle="' + r.id + '" data-on="' + (r.active ? '1' : '0') + '">' + (r.active ? '下线' : '上线') + '</button> ' +
+            '<button class="ghost" style="padding:4px 10px;font-size:12px" data-nt-edit="' + r.id + '">编辑</button> ' +
+            '<button class="ghost" style="padding:4px 10px;font-size:12px" data-nt-del="' + r.id + '">删除</button>' +
+          '</td></tr>';
+      });
+      $('tb-notices').innerHTML = h + '</tbody></table>';
+    }).catch(function (e) {
+      $('tb-notices').innerHTML = '<div class="chain-empty" style="margin:16px">' + esc(e.message) + '</div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-nt-toggle],[data-nt-del],[data-nt-edit]');
+    if (!t) return;
+    if (t.dataset.ntToggle) {
+      var onNow = t.dataset.on === '1';
+      t.disabled = true;
+      api('/admin/api/notices/' + t.dataset.ntToggle, { method: 'POST', body: { active: !onNow } })
+        .then(loadNotices).catch(function (err) { alert(err.message); t.disabled = false; });
+    } else if (t.dataset.ntDel) {
+      if (!confirm('删掉这条通知？')) return;
+      api('/admin/api/notices/' + t.dataset.ntDel, { method: 'DELETE' })
+        .then(loadNotices).catch(function (err) { alert(err.message); });
+    } else if (t.dataset.ntEdit) {
+      var row = NT_ROWS.filter(function (x) { return String(x.id) === t.dataset.ntEdit; })[0];
+      if (!row) return;
+      var v = prompt('修改通知内容（等级不变；要换等级请下线后重发）', row.content);
+      if (v == null || !v.trim() || v.trim() === row.content) return;
+      api('/admin/api/notices/' + row.id, { method: 'POST', body: { content: v.trim() } })
+        .then(loadNotices).catch(function (err) { alert(err.message); });
+    }
+  });
+  var ntBtn = $('nt-publish');
+  if (ntBtn) ntBtn.onclick = function () {
+    var c = $('nt-content').value.trim();
+    if (!c) { $('nt-msg').textContent = '先写通知内容'; $('nt-content').focus(); return; }
+    ntBtn.disabled = true;
+    api('/admin/api/notices', { method: 'POST', body: { level: ntLevel, content: c, active: true } })
+      .then(function (j) {
+        $('nt-content').value = '';
+        $('nt-msg').textContent = '已发布 #' + j.id + '，访客刷新页面即可看到';
+        loadNotices();
+      }).catch(function (err) { $('nt-msg').textContent = err.message; })
+      .finally(function () { ntBtn.disabled = false; });
   };
 
   /* ---------------- 概览 ---------------- */

@@ -189,3 +189,11 @@ curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify/test \
 - `chmod -R go-rwx /data`（样本、vault、规则、回调日志等不再全局可读）。
 - `/var/backups/c2h6o` 改 700、备份文件 600（原来 755/644，本机任意用户可读含密码哈希的整库 dump）；`c2h6o-backup.sh` 开头加 `umask 077`。
 - 未改动但已知：SSH `PasswordAuthentication yes`；Postgres/Redis 仅监听回环、口令非默认；仓库无密钥泄露。
+
+## 站内通知（2026-12-19）
+
+- 后端 `NoticeApi.cs`：表 `site_notices(level, content, active, created_by, created_at, updated_at)`；公开只读 `GET /notice/active`（匿名、`Cache-Control: no-store`，只返回生效中的，按 urgent→important→info 排序，最多 5 条，不含发布人）；后台 `GET/POST /admin/api/notices`、`POST /admin/api/notices/{id}`（改内容/等级/上下线）、`DELETE /admin/api/notices/{id}`，全部要求管理员会话（普通管理员与超级管理员都可以发），写操作记 `admin_audit`（`notice_create/update/delete`）。正文 1~500 字，纯文本，前端不拼 HTML。
+- nginx：`c2h6o-proxy.conf` 新增 `location /notice/` 反代到后端。
+- 前端：`cloud/site/assets/notice.js`，已注入全部公开页面（含 `events/*`，不含 admin/studio/系统页/older 归档）。每次页面加载都拉一次 `/notice/active`：`urgent` 在文档流最顶部显示红色通栏（会把页头推下去，不遮挡导航），`important` 右下角常驻卡片，`info` 右下角卡片 25 秒自动收起；关闭仅在本次页面生效，下次访问再出现。
+- 后台：`admin.html` 新增「站内通知」视图：选等级 → 写一句话 → 立即发布；列表支持上线/下线、编辑内容、删除。
+- 资源带 `?v=` 缓存参数（当前 v=2），改 notice.js 后要同步把 23 个页面的版本号加一，否则 nginx 的 7 天 `/assets/` 缓存会继续发旧文件。

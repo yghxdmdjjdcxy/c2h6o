@@ -20,6 +20,7 @@ builder.Services.AddSingleton<Billing>();
 builder.Services.AddSingleton<PayClient>();
 builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
+builder.Services.AddSingleton<NoticeApi>();
 builder.Services.AddSingleton<WorkshopApi>();
 builder.Services.AddHostedService<WorkshopNotifier>();
 builder.Services.AddSingleton<UiStudioApi>();
@@ -64,6 +65,9 @@ await billing.EnsureSchemaAsync();
 var adminApi = app.Services.GetRequiredService<AdminApi>();
 await adminApi.EnsureSchemaAsync();
 
+var noticeApi = app.Services.GetRequiredService<NoticeApi>();
+await noticeApi.EnsureSchemaAsync();
+
 var workshopApi = app.Services.GetRequiredService<WorkshopApi>();
 await workshopApi.EnsureSchemaAsync();
 
@@ -94,6 +98,7 @@ app.Use(async (ctx, next) =>
         || path.StartsWithSegments("/workshop")
         || path.StartsWithSegments("/studio")
         || path.StartsWithSegments("/status")
+        || path.StartsWithSegments("/notice")
         || path.StartsWithSegments("/thanks")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
@@ -173,6 +178,7 @@ app.MapSampleApi();
 app.MapBillingApi();
 PayApi.MapPayApi(app);
 AdminApi.MapAdminApi(app);
+NoticeApi.MapNoticeApi(app);
 WorkshopApi.MapWorkshopApi(app);
 StatusApi.MapStatusApi(app);
 uiStudio.MapUiStudioApi(app);
