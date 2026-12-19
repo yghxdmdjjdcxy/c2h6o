@@ -15,7 +15,7 @@ public sealed class NoticeApi
 {
     private const string AdminCookie = "c2h6o_adm";
     private const int MaxContent = 500;
-    private static readonly string[] Levels = { "info", "important", "urgent" };
+    private static readonly string[] Levels = { "info", "important", "urgent", "extreme" };
 
     private readonly NpgsqlDataSource _ds;
 
@@ -26,7 +26,7 @@ public sealed class NoticeApi
         const string sql = """
             create table if not exists site_notices (
                 id            bigserial   primary key,
-                level         text        not null default 'info',   -- info | important | urgent
+                level         text        not null default 'info',   -- info | important | urgent | extreme
                 content       text        not null,
                 active        boolean     not null default true,
                 created_by    text        not null default '',
@@ -101,7 +101,7 @@ public sealed class NoticeApi
                 select id, level, content, created_at
                   from site_notices
                  where active = true
-                 order by case level when 'urgent' then 0 when 'important' then 1 else 2 end,
+                 order by case level when 'extreme' then 0 when 'urgent' then 1 when 'important' then 2 else 3 end,
                           created_at desc
                  limit 5
                 """);
@@ -168,6 +168,13 @@ public sealed class NoticeApi
             cmd.Parameters.AddWithValue(me.Username);
             cmd.Parameters.AddWithValue(me.Id);
             var id = (long)(await cmd.ExecuteScalarAsync())!;
+            if (level == "extreme" && active)
+            {
+                await using var off = self._ds.CreateCommand(
+                    "update site_notices set active = false, updated_at = now() where level = 'extreme' and active = true and id <> $1");
+                off.Parameters.AddWithValue(id);
+                await off.ExecuteNonQueryAsync();
+            }
 
             await self.AuditAsync(me.Id, "notice_create", $"#{id} [{level}] {content[..Math.Min(content.Length, 60)]}", ctx);
             return Results.Json(new { ok = true, id });
@@ -203,6 +210,13 @@ public sealed class NoticeApi
             cmd.Parameters.AddWithValue(active);
             cmd.Parameters.AddWithValue(id);
             await cmd.ExecuteNonQueryAsync();
+            if (level == "extreme" && active)
+            {
+                await using var off = self._ds.CreateCommand(
+                    "update site_notices set active = false, updated_at = now() where level = 'extreme' and active = true and id <> $1");
+                off.Parameters.AddWithValue(id);
+                await off.ExecuteNonQueryAsync();
+            }
 
             await self.AuditAsync(me.Id, "notice_update",
                 $"#{id} [{level}] {(active ? "online" : "offline")} {content[..Math.Min(content.Length, 60)]}", ctx);

@@ -701,11 +701,13 @@
             <button type="button" class="ghost nt-tpl" data-i="11" style="padding:4px 10px;font-size:12px;border-radius:999px">响应延迟</button>
             <button type="button" class="ghost nt-tpl" data-i="12" style="padding:4px 10px;font-size:12px;border-radius:999px">API 配额</button>
             <button type="button" class="ghost nt-tpl" data-i="13" style="padding:4px 10px;font-size:12px;border-radius:999px">样本清理</button>
+            <button type="button" class="ghost nt-tpl" data-i="14" style="padding:4px 10px;font-size:12px;border-radius:999px;background:#7f1d1d;color:#fff;border-color:#7f1d1d">极紧急停站</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap" id="nt-levels">
             <button type="button" class="ghost nt-lv on" data-lv="info" style="background:#1e293b;color:#fff;border-color:#1e293b">普通提示</button>
             <button type="button" class="ghost nt-lv" data-lv="important">重要提醒</button>
             <button type="button" class="ghost nt-lv" data-lv="urgent">紧急 · 顶部红条</button>
+            <button type="button" class="ghost nt-lv" data-lv="extreme" style="color:#991b1b;border-color:#fca5a5">极紧急 · 全站 10 秒引导页</button>
           </div>
           <textarea id="nt-content" rows="8" maxlength="500" placeholder="支持多行，回车换行；也可点上方快捷通知一键填入，Ctrl+Enter 快速发布。例如：今晚 23:00 云端维护，查杀与更新期间可能中断约 10 分钟。" style="width:100%;resize:vertical;padding:10px 12px;border:1px solid #d6dde9;border-radius:10px;font:inherit;color:#0f1729;background:#fff"></textarea>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -1106,16 +1108,18 @@
     { label: '欢迎用户', lv: 'info', text: '【欢迎使用 C2H6O】\n欢迎加入 C2H6O 开放平台！\n您可以上传系统样本、查看查杀分析结果，并在账号页管理 API 密钥与用量。\n使用前请阅读平台使用说明，勿上传他人隐私或敏感数据；如遇问题可通过反馈入口联系我们。\n祝您使用愉快。' },
     { label: '响应延迟', lv: 'info', text: '【服务响应说明】\n当前处于非工作时段或节假日，人工审核与反馈回复可能有所延迟，自动查杀与 API 服务不受影响。\n紧急问题请在反馈中注明，我们会尽快查看；请勿重复提交相同内容。\n感谢您的理解与配合。' },
     { label: 'API 配额', lv: 'important', text: '【API 配额调整通知】\n平台将对 API 调用频率或每日配额进行调整，具体生效时间与限额以账号页及使用说明为准。\n如您的业务依赖较高调用量，请提前评估并做好重试与降级处理。\n给您带来的不便敬请谅解，如有疑问请通过反馈入口联系。' },
-    { label: '样本清理', lv: 'important', text: '【样本清理提醒】\n云端将按计划清理超过保留期限的历史样本与分析记录，具体保留期限以平台说明为准。\n如您需要保留相关样本或结果，请提前下载或重新提交；清理开始后不可恢复。\n感谢您的配合。' }
+    { label: '样本清理', lv: 'important', text: '【样本清理提醒】\n云端将按计划清理超过保留期限的历史样本与分析记录，具体保留期限以平台说明为准。\n如您需要保留相关样本或结果，请提前下载或重新提交；清理开始后不可恢复。\n感谢您的配合。' },
+    { label: '极紧急停站', lv: 'extreme', text: '【极紧急通知】\n平台正在遭受严重攻击或发生重大故障，为保障数据与账号安全，全站已进入极紧急状态。\n影响范围：全站页面访问、样本上传、查杀查询与账号登录。\n所有访客打开任意页面都会先进入本极紧急页面，停留 10 秒后自动返回原页面；请勿进行敏感操作或重复提交。\n请关注后续恢复通知，感谢理解与配合。' }
   ];
   function setNtLevel(lv) {
     ntLevel = lv;
     document.querySelectorAll('.nt-lv').forEach(function (x) {
       var on = x.dataset.lv === lv;
       x.className = 'ghost nt-lv' + (on ? ' on' : '');
-      x.style.background = on ? '#1e293b' : '';
+      var activeBg = lv === 'extreme' ? '#991b1b' : '#1e293b';
+      x.style.background = on ? activeBg : '';
       x.style.color = on ? '#fff' : '';
-      x.style.borderColor = on ? '#1e293b' : '';
+      x.style.borderColor = on ? activeBg : '';
     });
   }
   document.querySelectorAll('.nt-lv').forEach(function (b) {
@@ -1127,12 +1131,13 @@
       if (!p) return;
       setNtLevel(p.lv);
       $('nt-content').value = p.text;
-      $('nt-msg').textContent = '已填入「' + p.label + '」（' + (p.lv === 'urgent' ? '紧急' : p.lv === 'important' ? '重要' : '普通') + '），可直接点「立即发布」或修改内容';
+      var lvName = p.lv === 'extreme' ? '极紧急' : p.lv === 'urgent' ? '紧急' : p.lv === 'important' ? '重要' : '普通';
+      $('nt-msg').textContent = '已填入「' + p.label + '」（' + lvName + '），可直接点「立即发布」或修改内容';
       $('nt-content').focus();
     };
   });
   function ntBadge(lv) {
-    var m = { info: ['普通', '#1d4ed8', '#eff6ff', '#b2ccff'], important: ['重要', '#b54708', '#fffaeb', '#fedf89'], urgent: ['紧急', '#b91c1c', '#fef2f2', '#fecaca'] }[lv] || ['普通', '#475569', '#f1f5f9', '#d6dde9'];
+    var m = { info: ['普通', '#1d4ed8', '#eff6ff', '#b2ccff'], important: ['重要', '#b54708', '#fffaeb', '#fedf89'], urgent: ['紧急', '#b91c1c', '#fef2f2', '#fecaca'], extreme: ['极紧急', '#fff', '#991b1b', '#991b1b'] }[lv] || ['普通', '#475569', '#f1f5f9', '#d6dde9'];
     return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:' + m[1] + ';background:' + m[2] + ';border:1px solid ' + m[3] + '">' + m[0] + '</span>';
   }
   function loadNotices() {
@@ -1195,6 +1200,7 @@
   if (ntBtn) ntBtn.onclick = function () {
     var c = $('nt-content').value.trim();
     if (!c) { $('nt-msg').textContent = '先写通知内容'; $('nt-content').focus(); return; }
+    if (ntLevel === 'extreme' && !confirm('发布「极紧急」通知后，所有访客打开任意页面都会先被带到极紧急引导页，停留 10 秒后才跳回原页面。确认发布？')) return;
     ntBtn.disabled = true;
     api('/admin/api/notices', { method: 'POST', body: { level: ntLevel, content: c, active: true } })
       .then(function (j) {

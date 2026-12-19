@@ -165,6 +165,23 @@
     });
   }
 
+  function isEmergencyPage() {
+    return location.pathname === '/emergency' || location.pathname === '/emergency.html';
+  }
+
+  function consumeExtremePass(id) {
+    try {
+      var raw = sessionStorage.getItem('c2h6o_extreme_pass');
+      if (!raw) return false;
+      var p = JSON.parse(raw);
+      if (p && String(p.id) === String(id) && Date.now() - (p.t || 0) < 20000) {
+        sessionStorage.removeItem('c2h6o_extreme_pass');
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   try {
     var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = ac ? setTimeout(function () { ac.abort(); }, 6000) : null;
@@ -177,7 +194,21 @@
       if (timer) clearTimeout(timer);
       return r.ok ? r.json() : null;
     }).then(function (j) {
-      if (j && j.items && j.items.length) mount(j.items);
+      if (!j || !j.items || !j.items.length) return;
+      var items = j.items;
+      var extreme = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] && items[i].level === 'extreme') { extreme = items[i]; break; }
+      }
+      if (extreme && !isEmergencyPage()) {
+        if (!consumeExtremePass(extreme.id)) {
+          var next = location.pathname + location.search + location.hash;
+          location.replace('/emergency?next=' + encodeURIComponent(next));
+          return;
+        }
+      }
+      items = items.filter(function (x) { return x && x.level !== 'extreme'; });
+      if (items.length) mount(items);
     }).catch(function () { /* 通知拉不到就静默，不影响页面 */ });
   } catch (e) { /* ignore */ }
 })();
