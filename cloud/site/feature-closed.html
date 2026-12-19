@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>功能已临时关闭 · C2H6O</title>
+<style>
+:root{--bg:#f6f8fc;--card:#fff;--line:#e4e9f2;--text:#0f1729;--muted:#56637a;--dim:#8a97ac;--red:#b42318;--redbg:#fef3f2;--redline:#fecdca;--amber:#b54708;--amberbg:#fffaeb;--amberline:#fedf89;--blue:#1f6feb}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:radial-gradient(70% 60% at 50% 0%,#eef4ff 0%,#f6f8fc 55%,#f6f8fc 100%);color:var(--text);
+  font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  min-height:100vh;display:flex;flex-direction:column}
+.head{height:60px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.88);backdrop-filter:blur(14px);display:flex;align-items:center}
+.wrap{width:100%;max-width:880px;margin:0 auto;padding:0 22px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.02em;color:var(--text);text-decoration:none;font-size:15px}
+.logo .mk{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#2f7cf0,#1758c4);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 4px 12px rgba(31,111,235,.25)}
+.logo small{display:block;font-size:10px;letter-spacing:.15em;color:var(--dim);font-weight:500}
+.main{flex:1;display:flex;align-items:center;padding:42px 0 56px}
+.card{width:100%;max-width:620px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:30px 30px 24px;box-shadow:0 22px 60px rgba(16,24,40,.09),0 2px 6px rgba(16,24,40,.04)}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;
+  color:var(--red);background:var(--redbg);border:1px solid var(--redline)}
+.badge i{width:7px;height:7px;border-radius:50%;background:#d92d20;display:inline-block;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+h1{margin:14px 0 8px;font-size:clamp(24px,4vw,30px);line-height:1.3;letter-spacing:-.02em}
+.fname{display:inline-block;margin-left:2px;color:#1758c4}
+.sub{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.8}
+.info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#fafcff;font-size:12.6px;color:var(--muted);margin-bottom:20px}
+.info .k{color:var(--dim)}
+.info code{background:#eef3fb;border-radius:6px;padding:2px 6px;color:#344054;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;word-break:break-all}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;border:1px solid transparent;border-radius:9px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn.primary{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(31,111,235,.2)}
+.btn.ghost{background:#fff;border-color:var(--line);color:var(--text)}
+.status{margin-top:16px;font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:7px}
+.status .dot{width:6px;height:6px;border-radius:50%;background:#98a2b3}
+.status.ok{color:#067647}
+.status.ok .dot{background:#12b76a}
+@media(max-width:520px){.card{padding:22px 18px 18px}}
+</style>
+</head><body>
+<header class="head"><div class="wrap"><a class="logo" href="/"><span class="mk">C</span><span>C2H6O<small>OPEN PLATFORM</small></span></a></div></header>
+<main class="main"><div class="wrap"><div class="card" role="alert" aria-live="polite">
+  <span class="badge"><i></i>功能临时关闭</span>
+  <h1>此功能已临时关闭，请稍后再试<span class="fname" id="fname"></span></h1>
+  <p class="sub">我们正在临时关闭该功能以保障服务稳定。功能恢复后，本页面会自动带你返回刚才访问的内容。</p>
+  <div class="info"><span><span class="k">当前状态：</span><b id="state-text">临时关闭中</b></span><span id="next-wrap" style="display:none"><span class="k">原访问地址：</span><code id="next-text"></code></span></div>
+  <div class="actions">
+    <a class="btn primary" href="/">返回首页</a>
+    <button class="btn ghost" id="recheck" type="button">重新检查状态</button>
+  </div>
+  <div class="status" id="status"><span class="dot"></span><span id="status-text">正在检查功能状态…</span></div>
+</div></div></main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var featureId = (q.get('feature') || '').toLowerCase();
+  var next = q.get('next') || '/';
+  var NAMES = { open: '开放平台', studio: '软件 UI 自定义', download: '客户端下载', docs: '接口文档', events: '专题与纪念页' };
+  var LANDING = { open: '/open', studio: '/studio', download: '/download', docs: '/docs', events: '/special' };
+  function safeNext(v) {
+    if (!v || v.charAt(0) !== '/' || v.charAt(1) === '/' || v.indexOf('\\') >= 0) return LANDING[featureId] || '/';
+    if (v === '/feature-closed' || v.indexOf('/feature-closed?') === 0) return LANDING[featureId] || '/';
+    try {
+      var u = new URL(v, location.origin);
+      if (u.origin !== location.origin) return '/';
+      if (u.pathname === '/feature-closed') return LANDING[featureId] || '/';
+      return u.pathname + u.search + u.hash;
+    } catch (e) { return '/'; }
+  }
+  next = safeNext(next);
+  var fnameEl = document.getElementById('fname');
+  var name = NAMES[featureId] || '';
+  if (name) fnameEl.textContent = ' · ' + name;
+  document.title = (name ? name + ' · ' : '') + '功能已临时关闭 · C2H6O';
+  var nextWrap = document.getElementById('next-wrap');
+  if (next && next !== '/') {
+    document.getElementById('next-text').textContent = next;
+    nextWrap.style.display = '';
+  }
+  var statusEl = document.getElementById('status');
+  var statusText = document.getElementById('status-text');
+  var stateText = document.getElementById('state-text');
+  var recovered = false;
+  function check() {
+    if (recovered) return;
+    fetch('/feature/status', { cache: 'no-store', credentials: 'omit', headers: { accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.features) return;
+        var f = j.features[featureId];
+        if (!f) {
+          statusText.textContent = '未找到该功能的状态，已恢复可用时请点击返回首页。';
+          return;
+        }
+        if (f.name) {
+          fnameEl.textContent = ' · ' + f.name;
+          document.title = f.name + ' · 功能已临时关闭 · C2H6O';
+        }
+        if (f.state === 'open') {
+          recovered = true;
+          stateText.textContent = '已恢复开放';
+          statusEl.classList.add('ok');
+          statusText.textContent = '功能已恢复，正在返回刚才访问的页面…';
+          setTimeout(function () { location.replace(next); }, 500);
+        } else if (f.state === 'closing') {
+          statusEl.classList.remove('ok');
+          stateText.textContent = '即将关闭';
+          statusText.textContent = '功能正在关闭中，请稍候再试…';
+        } else {
+          statusEl.classList.remove('ok');
+          stateText.textContent = '临时关闭中';
+          statusText.textContent = '等待重新开放中，页面会自动刷新状态。';
+        }
+      })
+      .catch(function () {});
+  }
+  document.getElementById('recheck').onclick = check;
+  check();
+  setInterval(check, 1200);
+})();
+</script>
+<script src="/assets/notice.js?v=5" defer></script>
+</body></html>

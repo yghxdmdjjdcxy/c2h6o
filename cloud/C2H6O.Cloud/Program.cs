@@ -22,6 +22,7 @@ builder.Services.AddSingleton<PayClient>();
 builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
 builder.Services.AddSingleton<NoticeApi>();
+builder.Services.AddSingleton<FeatureApi>();
 builder.Services.AddSingleton<WorkshopApi>();
 builder.Services.AddHostedService<WorkshopNotifier>();
 builder.Services.AddSingleton<UiStudioApi>();
@@ -69,6 +70,9 @@ await adminApi.EnsureSchemaAsync();
 var noticeApi = app.Services.GetRequiredService<NoticeApi>();
 await noticeApi.EnsureSchemaAsync();
 
+var featureApi = app.Services.GetRequiredService<FeatureApi>();
+await featureApi.EnsureSchemaAsync();
+
 var workshopApi = app.Services.GetRequiredService<WorkshopApi>();
 await workshopApi.EnsureSchemaAsync();
 
@@ -80,6 +84,9 @@ await uiStudio.EnsureSchemaAsync();
 
 // 样本按危险等级镜像进自建云盘（Cloudreve）；没配就自动跳过
 Cloudrive.StartMirror(storage.Ds, cfg.DataDir);
+
+// 功能开关：关闭后拦截对应 API；官网核心页面与通知接口不在此列
+FeatureApi.UseFeatureGuard(app);
 
 // 鉴权：/healthz、/account/*、/captcha/*、/download/* 放行，其余 /v1 要令牌。
 // 令牌分两类：内置令牌（客户端随程序走，全权限）+ 用户在开放平台申请的 API Key（带月配额）。
@@ -180,6 +187,7 @@ app.MapBillingApi();
 PayApi.MapPayApi(app);
 AdminApi.MapAdminApi(app);
 NoticeApi.MapNoticeApi(app);
+FeatureApi.MapFeatureApi(app);
 WorkshopApi.MapWorkshopApi(app);
 StatusApi.MapStatusApi(app);
 uiStudio.MapUiStudioApi(app);

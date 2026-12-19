@@ -381,7 +381,7 @@
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
       <a href="#security" data-view="security">安全扫描</a>
-      <a href="#server" data-view="server" id="nav-server" style="display:none">服务器重启</a>
+      <a href="#server" data-view="server" id="nav-server" style="display:none">服务器管理</a>
       <a href="/admin-workshop">协作审核 ↗</a>
     </nav>
     <div class="who">
@@ -631,6 +631,23 @@
       </div>
     </section>
     <section id="v-server" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>功能开关</h2>
+          <span class="badge" style="background:var(--amber-bg);color:var(--amber)">仅超级管理员</span>
+          <span style="font-size:12px;color:#6b7688">临时关闭某项功能，30 秒倒计时后生效</span>
+          <button class="ghost" id="ft-refresh" type="button">刷新</button>
+        </div>
+        <div style="padding:10px 16px 16px">
+          <div style="font-size:12.5px;color:#6b7688;line-height:1.8;margin-bottom:12px">
+            选择要临时关闭的功能：点击后进入 <b>30 秒倒计时</b>，正在访问该功能的用户会实时看到关闭提醒和进度；
+            倒计时结束后功能关闭，之后访问该功能的用户会看到「此功能已经临时关闭，请稍后再试」，原页面在恢复后会自动返回。
+            官网首页、站内通知和应急页不在可关闭列表内。
+          </div>
+          <div id="ft-list"><div class="empty">正在加载…</div></div>
+          <div class="sub2" id="ft-msg" style="margin-top:8px"></div>
+        </div>
+      </div>
       <div class="card" style="margin-bottom:14px">
         <div class="hd">
           <h2>服务器重启台</h2>
@@ -931,7 +948,7 @@
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
       feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
       security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修'],
-      server: ['服务器重启', '先把重启台缓存到本机，再确认原因、停服、落盘、干净重启']
+      server: ['服务器管理', '功能开关（临时关闭 30 秒倒计时）与服务器重启台']
     }[view];
     $('view-title').textContent = T[0];
     $('view-sub').textContent = T[1];
@@ -947,8 +964,15 @@
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
     if (view === 'security') loadSecurity();
-    if (view === 'server') { loadRestart(); if (!RS_TIMER) RS_TIMER = setInterval(loadRestart, 5000); }
-    else if (RS_TIMER) { clearInterval(RS_TIMER); RS_TIMER = null; }
+    if (view === 'server') {
+      loadRestart(); if (!RS_TIMER) RS_TIMER = setInterval(loadRestart, 5000);
+      loadFeatures(); if (!FT_TIMER) FT_TIMER = setInterval(loadFeatures, 1500);
+      if (!FT_TICK) FT_TICK = setInterval(ftTick, 200);
+    } else {
+      if (RS_TIMER) { clearInterval(RS_TIMER); RS_TIMER = null; }
+      if (FT_TIMER) { clearInterval(FT_TIMER); FT_TIMER = null; }
+      if (FT_TICK) { clearInterval(FT_TICK); FT_TICK = null; }
+    }
     CUR_VIEW = view;
   }
 
@@ -2239,6 +2263,105 @@
       rows + '</tbody></table><p><small>' + esc(r.note || '') + '</small></p></html>';
     secDownload('c2h6o-security-' + new Date().toISOString().slice(0, 10) + '.html', html, 'text/html');
   };
+
+  // ---------------- 功能开关 ----------------
+  var FT_DATA = null, FT_TIMER = null, FT_TICK = null, FT_OFFSET = 0, FT_SIG = '', FT_BUSY = false;
+  var FT_COLORS = {
+    open: ['开放中', '#067647', '#ecfdf3', '#abefc6'],
+    closing: ['关闭中', '#b54708', '#fffaeb', '#fedf89'],
+    closed: ['已关闭', '#b91c1c', '#fef2f2', '#fecaca']
+  };
+  function ftState(f) {
+    if (f.state === 'closing' && f.closeAt && f.closeAt - (Date.now() + FT_OFFSET) <= 0) return 'closed';
+    return f.state || 'open';
+  }
+  function ftRemainMs(f) {
+    if (!f.closeAt) return 0;
+    return Math.max(0, f.closeAt - (Date.now() + FT_OFFSET));
+  }
+  function loadFeatures() {
+    if (!$('v-server') || $('v-server').style.display === 'none') return;
+    api('/admin/api/features').then(function (j) {
+      FT_DATA = j;
+      FT_OFFSET = (j.now || Date.now()) - Date.now();
+      var sig = (j.features || []).map(function (f) { return f.id + ':' + ftState(f) + ':' + f.closeAt; }).join('|');
+      if (sig !== FT_SIG) { FT_SIG = sig; renderFeatures(); }
+      else ftTick();
+    }).catch(function (e) {
+      if (!$('ft-list')) return;
+      if (/未登录/.test(e.message || '')) return;
+      $('ft-msg').textContent = e.message || '加载功能状态失败';
+    });
+  }
+  function renderFeatures() {
+    if (!FT_DATA || !$('ft-list')) return;
+    var cs = FT_DATA.closeSeconds || 30;
+    var html = (FT_DATA.features || []).map(function (f) {
+      var st = ftState(f);
+      var col = FT_COLORS[st] || FT_COLORS.open;
+      var badge = '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:' + col[1] + ';background:' + col[2] + ';border:1px solid ' + col[3] + '">● ' + col[0] + '</span>';
+      var status = badge;
+      if (st === 'closing') {
+        var rem = Math.ceil(ftRemainMs(f) / 1000);
+        status = badge + ' <span style="font-size:12px;color:#b54708">还剩 <b data-ft-rem="' + esc(f.id) + '" style="font-variant-numeric:tabular-nums">' + rem + '</b> 秒</span>' +
+          '<div style="height:5px;background:#f1f5f9;border-radius:999px;overflow:hidden;margin-top:5px;max-width:190px"><i data-ft-bar="' + esc(f.id) + '" style="display:block;height:100%;width:100%;background:linear-gradient(90deg,#f59e0b,#dc2626);transition:width .2s linear"></i></div>';
+      }
+      var btn = '';
+      if (st === 'open') btn = '<button type="button" class="ghost" data-ft-close="' + esc(f.id) + '" style="color:#b91c1c;border-color:#f3b4ae;padding:6px 12px;font-size:12.5px">临时关闭</button>';
+      else if (st === 'closing') btn = '<button type="button" class="ghost" data-ft-open="' + esc(f.id) + '" style="padding:6px 12px;font-size:12.5px">取消关闭</button>';
+      else btn = '<button type="button" class="primary" data-ft-open="' + esc(f.id) + '" style="width:auto;padding:7px 14px;font-size:12.5px">重新开启</button>';
+      return '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid #e4e9f2;border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff">' +
+        '<div style="flex:1 1 240px;min-width:0"><b style="font-size:13.5px;color:#0f1729">' + esc(f.name) + '</b>' +
+          '<div style="font-size:12px;color:#6b7688;line-height:1.65;margin-top:2px">' + esc(f.desc) + '</div></div>' +
+        '<div style="flex:0 0 auto;min-width:105px">' + status + '</div>' +
+        '<div style="flex:0 0 auto">' + btn + '</div>' +
+        '</div>';
+    }).join('');
+    $('ft-list').innerHTML = html || '<div class="empty">暂无功能</div>';
+    ftTick();
+  }
+  function ftTick() {
+    if (!FT_DATA || !$('v-server') || $('v-server').style.display === 'none') return;
+    var cs = FT_DATA.closeSeconds || 30;
+    var due = false;
+    (FT_DATA.features || []).forEach(function (f) {
+      if (ftState(f) !== 'closing') return;
+      var rem = ftRemainMs(f);
+      if (rem <= 0) { due = true; return; }
+      var sec = Math.ceil(rem / 1000);
+      var remEl = document.querySelector('[data-ft-rem="' + f.id + '"]');
+      var barEl = document.querySelector('[data-ft-bar="' + f.id + '"]');
+      if (remEl) remEl.textContent = String(sec);
+      if (barEl) barEl.style.width = Math.min(100, rem / (cs * 1000) * 100).toFixed(1) + '%';
+    });
+    if (due && !FT_BUSY) { FT_SIG = ''; loadFeatures(); }
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-ft-close],[data-ft-open]');
+    if (!t || FT_BUSY) return;
+    if (t.dataset.ftClose) {
+      var id = t.dataset.ftClose;
+      var f = ((FT_DATA && FT_DATA.features) || []).filter(function (x) { return x.id === id; })[0] || { name: id };
+      if (!confirm('临时关闭「' + f.name + '」？\n\n点击确定后开始 30 秒倒计时：正在使用的用户会实时收到关闭提醒和进度，30 秒后该功能正式关闭；期间可点「取消关闭」撤销。')) return;
+      FT_BUSY = true;
+      api('/admin/api/features/' + encodeURIComponent(id) + '/close', { method: 'POST' }).then(function () {
+        FT_SIG = '';
+        $('ft-msg').textContent = '已开始关闭「' + f.name + '」，30 秒后生效';
+        loadFeatures();
+      }).catch(function (err) { $('ft-msg').textContent = err.message || '操作失败'; })
+      .finally(function () { FT_BUSY = false; });
+    } else if (t.dataset.ftOpen) {
+      var oid = t.dataset.ftOpen;
+      FT_BUSY = true;
+      api('/admin/api/features/' + encodeURIComponent(oid) + '/open', { method: 'POST' }).then(function () {
+        FT_SIG = '';
+        $('ft-msg').textContent = '已开放该功能';
+        loadFeatures();
+      }).catch(function (err) { $('ft-msg').textContent = err.message || '操作失败'; })
+      .finally(function () { FT_BUSY = false; });
+    }
+  });
+  if ($('ft-refresh')) $('ft-refresh').onclick = loadFeatures;
 
   // ---------------- 服务器重启台 ----------------
   var RS_TIMER = null;
