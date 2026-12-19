@@ -1150,7 +1150,13 @@
         $('nt-content').value = '';
         $('nt-msg').textContent = '已发布 #' + j.id + '，访客刷新页面即可看到';
         loadNotices();
-      }).catch(function (err) { $('nt-msg').textContent = err.message; })
+      }).catch(function (err) {
+        var net = /Failed to fetch|NetworkError|Load failed/i.test((err && err.message) || '');
+        $('nt-msg').textContent = net
+          ? '连接被中断（多为浏览器 HTTP/3 / QUIC 异常）：已重新拉列表确认是否发布成功；没有的话刷新页面后再发'
+          : err.message;
+        loadNotices();
+      })
       .finally(function () { ntBtn.disabled = false; });
   };
 
