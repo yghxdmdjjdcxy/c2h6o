@@ -315,6 +315,7 @@ body.guest #guest-tip{display:flex}
 .welcome-banner{display:flex;align-items:center;gap:14px;padding:16px 18px;margin-bottom:18px;border:1px solid #cfe0ff;
   background:linear-gradient(120deg,var(--c-primary-soft),var(--c-card) 68%);border-radius:14px;box-shadow:var(--shadow)}
 .welcome-banner[hidden]{display:none}
+body.guest .welcome-banner{display:none}
 .welcome-banner .wb-badge{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:var(--c-primary-hover);
   background:rgba(31,111,235,.12);border:1px solid #c9dcfb;border-radius:999px;padding:3px 9px;white-space:nowrap}
 .welcome-banner .wb-main{flex:1;min-width:0}
@@ -517,18 +518,6 @@ body.guest .main{margin-left:0}
   <main class="main">
     <div class="wrap">
 
-      <section class="welcome-banner" id="welcome-banner" aria-label="欢迎使用开放平台">
-        <div class="wb-badge">OPEN PLATFORM</div>
-        <div class="wb-main">
-          <div class="wb-title">欢迎使用开放平台</div>
-          <div class="wb-sub">欢迎使用 C2H6O 开放平台：在这里上传样本、查看查杀分析结果，并通过 API 把云端查杀接入你自己的软件。</div>
-        </div>
-        <div class="wb-actions">
-          <a class="btn ghost sm" href="/docs">接口文档</a>
-          <button class="btn ghost sm wb-close" id="wb-close" type="button" aria-label="关闭欢迎横幅">×</button>
-        </div>
-      </section>
-
       <section class="guest-hero" id="guest-hero">
         <div class="eyebrow">OPEN PLATFORM</div>
         <h1>先查一下，再决定。</h1>
@@ -561,6 +550,18 @@ body.guest .main{margin-left:0}
           </div>
           <button class="btn ghost" id="btn-refresh">刷新</button>
         </div>
+
+        <section class="welcome-banner" id="welcome-banner" aria-label="欢迎使用开放平台">
+          <div class="wb-badge">OPEN PLATFORM</div>
+          <div class="wb-main">
+            <div class="wb-title">欢迎使用开放平台</div>
+            <div class="wb-sub">欢迎使用 C2H6O 开放平台：在这里上传样本、查看查杀分析结果，并通过 API 把云端查杀接入你自己的软件。</div>
+          </div>
+          <div class="wb-actions">
+            <a class="btn ghost sm" href="/docs">接口文档</a>
+            <button class="btn ghost sm wb-close" id="wb-close" type="button" aria-label="关闭欢迎横幅">×</button>
+          </div>
+        </section>
 
         <div class="steps" id="ov-steps">
           <div class="step" data-step="1"><span class="dot">1</span><div><b>创建 API Key</b><span>控制台 → API Keys → 新建</span></div></div>
