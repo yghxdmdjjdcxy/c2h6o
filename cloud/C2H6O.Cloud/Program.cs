@@ -107,6 +107,7 @@ app.Use(async (ctx, next) =>
         || path.StartsWithSegments("/studio")
         || path.StartsWithSegments("/status")
         || path.StartsWithSegments("/notice")
+        || path.StartsWithSegments("/feature")
         || path.StartsWithSegments("/thanks")
         || path.StartsWithSegments("/captcha") || path.StartsWithSegments("/download"))
     {
