@@ -695,6 +695,12 @@
             <button type="button" class="ghost nt-tpl" data-i="5" style="padding:4px 10px;font-size:12px;border-radius:999px">安全提醒</button>
             <button type="button" class="ghost nt-tpl" data-i="6" style="padding:4px 10px;font-size:12px;border-radius:999px">紧急停服</button>
             <button type="button" class="ghost nt-tpl" data-i="7" style="padding:4px 10px;font-size:12px;border-radius:999px">功能上线</button>
+            <button type="button" class="ghost nt-tpl" data-i="8" style="padding:4px 10px;font-size:12px;border-radius:999px;color:#b42318;border-color:#f3b4ae">遭受攻击</button>
+            <button type="button" class="ghost nt-tpl" data-i="9" style="padding:4px 10px;font-size:12px;border-radius:999px">攻击解除</button>
+            <button type="button" class="ghost nt-tpl" data-i="10" style="padding:4px 10px;font-size:12px;border-radius:999px">欢迎用户</button>
+            <button type="button" class="ghost nt-tpl" data-i="11" style="padding:4px 10px;font-size:12px;border-radius:999px">响应延迟</button>
+            <button type="button" class="ghost nt-tpl" data-i="12" style="padding:4px 10px;font-size:12px;border-radius:999px">API 配额</button>
+            <button type="button" class="ghost nt-tpl" data-i="13" style="padding:4px 10px;font-size:12px;border-radius:999px">样本清理</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap" id="nt-levels">
             <button type="button" class="ghost nt-lv on" data-lv="info" style="background:#1e293b;color:#fff;border-color:#1e293b">普通提示</button>
@@ -1094,7 +1100,13 @@
     { label: '上传提醒', lv: 'important', text: '【上传体验提醒】\n近期部分用户反馈样本上传偶发卡顿或进度停滞。\n建议：\n1. 避开晚间高峰时段上传大文件；\n2. 如长时间无进展，可刷新页面后重新上传（已完成分片会自动复用）；\n3. 切换网络后重试。\n我们正在持续优化上传链路，感谢反馈。' },
     { label: '安全提醒', lv: 'important', text: '【安全提醒】\n请勿向任何人透露您的账号密码、邮箱验证码或登录凭据。\n官方不会通过邮件、站内通知或私信向您索要密码、验证码，也不会要求您转账或安装来源不明的软件。\n如收到可疑信息，请通过官方反馈入口核实，切勿点击陌生链接。' },
     { label: '紧急停服', lv: 'urgent', text: '【紧急停服通知】\n云端即将进行紧急维护，服务可能随时中断。\n影响范围：样本上传、查杀结果查询及账号登录。\n请您立即暂停上传大文件并保存本地结果，稍后再试。\n恢复时间将另行通知，感谢配合。' },
-    { label: '功能上线', lv: 'info', text: '【功能上线通知】\n开放平台已上线站内通知功能：维护安排、服务异常与安全公告会显示在页面顶部或右下角。\n此外，管理后台已增加快捷通知模板，管理员可更快发布公告。\n欢迎通过反馈入口提出建议。' }
+    { label: '功能上线', lv: 'info', text: '【功能上线通知】\n开放平台已上线站内通知功能：维护安排、服务异常与安全公告会显示在页面顶部或右下角。\n此外，管理后台已增加快捷通知模板，管理员可更快发布公告。\n欢迎通过反馈入口提出建议。' },
+    { label: '遭受攻击', lv: 'urgent', text: '【安全告警通知】\n云端正在遭受异常流量攻击，部分用户可能遇到访问缓慢、页面打不开、上传失败或登录中断。\n影响范围：网站访问、样本上传与结果查询。\n我们已启动防护与流量清洗，请耐心等待，避免频繁刷新或重复上传大文件。\n恢复后将第一时间更新通知，感谢理解。' },
+    { label: '攻击解除', lv: 'info', text: '【安全事件解除通知】\n此前影响平台访问的异常流量攻击已得到有效控制，网站访问、样本上传与查杀查询已恢复正常。\n如仍遇到访问缓慢或上传失败，请刷新页面后重试；若问题持续，请通过反馈入口联系我们。\n感谢您的耐心等待与支持。' },
+    { label: '欢迎用户', lv: 'info', text: '【欢迎使用 C2H6O】\n欢迎加入 C2H6O 开放平台！\n您可以上传系统样本、查看查杀分析结果，并在账号页管理 API 密钥与用量。\n使用前请阅读平台使用说明，勿上传他人隐私或敏感数据；如遇问题可通过反馈入口联系我们。\n祝您使用愉快。' },
+    { label: '响应延迟', lv: 'info', text: '【服务响应说明】\n当前处于非工作时段或节假日，人工审核与反馈回复可能有所延迟，自动查杀与 API 服务不受影响。\n紧急问题请在反馈中注明，我们会尽快查看；请勿重复提交相同内容。\n感谢您的理解与配合。' },
+    { label: 'API 配额', lv: 'important', text: '【API 配额调整通知】\n平台将对 API 调用频率或每日配额进行调整，具体生效时间与限额以账号页及使用说明为准。\n如您的业务依赖较高调用量，请提前评估并做好重试与降级处理。\n给您带来的不便敬请谅解，如有疑问请通过反馈入口联系。' },
+    { label: '样本清理', lv: 'important', text: '【样本清理提醒】\n云端将按计划清理超过保留期限的历史样本与分析记录，具体保留期限以平台说明为准。\n如您需要保留相关样本或结果，请提前下载或重新提交；清理开始后不可恢复。\n感谢您的配合。' }
   ];
   function setNtLevel(lv) {
     ntLevel = lv;
