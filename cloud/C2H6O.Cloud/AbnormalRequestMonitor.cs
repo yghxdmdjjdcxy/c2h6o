@@ -330,6 +330,7 @@ public sealed class AbnormalRequestMonitor : BackgroundService
             facts.Add(("命中次数", i.Count.ToString()));
             facts.Add(("代表请求", WebUtility.HtmlEncode(
                 $"{Trunc(i.Method, 16)} {Trunc(i.Path, 180)} → {i.Status}")));
+            facts.Add(("设备类型", WebUtility.HtmlEncode(DeviceType(i.UserAgent))));
             facts.Add(("User-Agent", WebUtility.HtmlEncode(Trunc(i.UserAgent, 120))));
             facts.Add(("最近时间", new DateTimeOffset(i.Last, TimeSpan.Zero)
                 .ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss") + " (UTC+8)"));
@@ -414,6 +415,41 @@ public sealed class AbnormalRequestMonitor : BackgroundService
 
     private static string Trunc(string s, int max) =>
         string.IsNullOrEmpty(s) ? "-" : (s.Length <= max ? s : s[..max] + "…");
+
+    /// <summary>从 User-Agent 粗略识别设备和客户端类型；请求在解析阶段被拒时没有 UA，只能标记未知。</summary>
+    private static string DeviceType(string ua)
+    {
+        if (string.IsNullOrWhiteSpace(ua) || ua == "-") return "未知（无 User-Agent）";
+        bool Has(string x) => ua.Contains(x, StringComparison.OrdinalIgnoreCase);
+
+        if (Has("curl/")) return "命令行工具 curl";
+        if (Has("Wget")) return "命令行工具 Wget";
+        if (Has("python-requests") || Has("Python-urllib") || Has("aiohttp") || Has("httpx")) return "Python 脚本";
+        if (Has("Go-http-client")) return "Go 程序";
+        if (Has("sqlmap") || Has("Nikto") || Has("nmap") || Has("masscan") || Has("zgrab") || Has("Nuclei")) return "扫描器";
+        if (Has("C2H6O-Service")) return "C2H6O 客户端服务";
+
+        string os;
+        if (Has("Android")) os = Has("Mobile") ? "Android 手机" : "Android 平板";
+        else if (Has("iPhone")) os = "iPhone";
+        else if (Has("iPad")) os = "iPad";
+        else if (Has("Windows NT 10.0")) os = "Windows 10/11 桌面";
+        else if (Has("Windows NT")) os = "Windows 桌面";
+        else if (Has("Macintosh")) os = "macOS 桌面";
+        else if (Has("Linux")) os = "Linux 设备";
+        else if (Has("bot") || Has("spider") || Has("crawler")) return "爬虫/机器人";
+        else os = "未知系统";
+
+        string browser;
+        if (Has("Edg/")) browser = "Edge";
+        else if (Has("QQEX/") || Has("QQ/")) browser = "QQ 浏览器/QQ 内置";
+        else if (Has("Electron/")) browser = "Electron 应用";
+        else if (Has("Firefox/")) browser = "Firefox";
+        else if (Has("Chrome/")) browser = "Chrome";
+        else if (Has("Safari/")) browser = "Safari";
+        else browser = "";
+        return browser.Length > 0 ? os + " · " + browser : os;
+    }
 
     private sealed class IpState
     {
