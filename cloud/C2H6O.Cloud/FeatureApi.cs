@@ -39,7 +39,8 @@ public sealed class FeatureApi
         if (s == "/studio" || s == "/studio/" || s == "/workshop" || s == "/workshop/" || s == "/admin-workshop"
             || s.StartsWith("/studio/") || s.StartsWith("/workshop/"))
             return "studio";
-        if (s == "/download" || s == "/download/" || s.StartsWith("/download/"))
+        if (s == "/download" || s == "/download/" || s.StartsWith("/download/")
+            || s == "/dl" || s.StartsWith("/dl/"))
             return "download";
         if (s == "/docs" || s == "/docs/")
             return "docs";
@@ -206,6 +207,21 @@ public sealed class FeatureApi
                 closeSeconds = CloseDelaySeconds,
                 features,
             });
+        });
+
+        // 供 nginx auth_request 调用的内部校验：204 放行，403 表示功能已关闭并带 X-Feature-Closed 头
+        app.MapGet("/feature/check", async (HttpContext ctx) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            var raw = ctx.Request.Headers["X-Original-URI"].ToString();
+            var path = raw.Split('?')[0];
+            if (string.IsNullOrEmpty(path)) path = "/";
+            var feature = FeatureForPath(new PathString(path));
+            if (feature is null) return Results.StatusCode(StatusCodes.Status204NoContent);
+            var state = await self.GetStateAsync(feature);
+            if (state != "closed") return Results.StatusCode(StatusCodes.Status204NoContent);
+            ctx.Response.Headers["X-Feature-Closed"] = feature;
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
         // 后台：列出功能与当前状态

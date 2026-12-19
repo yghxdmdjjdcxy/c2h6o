@@ -174,8 +174,9 @@
       var raw = sessionStorage.getItem('c2h6o_extreme_pass');
       if (!raw) return false;
       var p = JSON.parse(raw);
-      if (p && String(p.id) === String(id) && Date.now() - (p.t || 0) < 20000) {
-        sessionStorage.removeItem('c2h6o_extreme_pass');
+      if (p && String(p.id) === String(id) && Date.now() - (p.t || 0) < 30000) {
+        // 不立刻删除：极紧急页跳回后可能还会经过功能关闭等自动跳转，30 秒内复用同一凭证，
+        // 避免同一次访问连续弹两次极紧急页；过期后再访问会重新拦截。
         return true;
       }
     } catch (e) {}
