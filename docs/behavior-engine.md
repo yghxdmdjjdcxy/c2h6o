@@ -63,7 +63,8 @@ behavior-alerts.jsonl（仅 suspicious / malicious 会话）
 ## 判读与日志
 
 - `behavior-events-YYYYMMDD.jsonl`：ETW 原始行为事件（统一字段：`seq/ts/kind/pid/ppid/image/parentImage/commandLine/target/detail/remoteIp/remotePort/source`）。
-- `behavior-sessions.jsonl`：每次进程会话结束或空闲超时输出一行，包含 `ruleScore`、`ruleReasons`、`mlScore`、`mlThreshold`、`finalScore`、`verdict` 与完整 53 维 `features`。
+  每批事件写入后执行 `FlushFileBuffers` 落盘；断电最多留下最后一条半截 JSON 行，下次启动写入前会先补换行隔离，读取/回放脚本会跳过损坏行；未结算的会话可用 `featurize_events.py` 从原始事件重建。
+- `behavior-sessions.jsonl`：每次进程会话结束或空闲超时输出一行（逐行 `FlushFileBuffers` 落盘），包含 `ruleScore`、`ruleReasons`、`mlScore`、`mlThreshold`、`finalScore`、`verdict` 与完整 53 维 `features`。
 - `behavior-alerts.jsonl`：仅 `suspicious`（≥40）或 `malicious`（≥75）会话。
 - 告警同时写一条 `EventLog.Watch("behavior-suspicious" | "behavior-malicious", ...)` 到 `watchdog.jsonl`。
 

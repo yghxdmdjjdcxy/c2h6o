@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "behavior-train"))
-from behavior_features import FEATURE_NAMES, sessions_from_events  # noqa: E402
+from behavior_features import FEATURE_NAMES, sessions_from_events, read_events  # noqa: E402
 
 
 def build_events():
@@ -51,7 +51,11 @@ def main():
         with open(ev_path, "w", encoding="utf-8") as f:
             for row in build_events():
                 f.write(json.dumps(row) + "\n")
-        sessions = sessions_from_events([json.loads(l) for l in open(ev_path, encoding="utf-8")])
+            # simulate power loss in the middle of a JSON line: must be skipped, not break replay
+            f.write('{"seq":999999,"ts":"2026-12-19T10:00:00Z","kind":"file_wr')
+        events = read_events([ev_path])
+        assert len(events) == len(build_events()), "truncated line must be skipped"
+        sessions = sessions_from_events(events)
         assert sessions and all(set(r["features"]) == set(FEATURE_NAMES) for r in sessions)
         assert any(r["features"]["has_shell_child"] > 0 for r in sessions)
 

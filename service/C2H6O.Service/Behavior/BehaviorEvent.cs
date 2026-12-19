@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
@@ -99,12 +100,13 @@ public sealed class BehaviorEventWriter : IDisposable
             {
                 string path = Path.Combine(_dir, $"behavior-events-{group.Key}.jsonl");
                 using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                using var sw = new StreamWriter(fs);
+                var sb = new StringBuilder();
                 foreach (var ev in group)
                 {
-                    sw.WriteLine(JsonSerializer.Serialize(ev, BehaviorJson.Options));
+                    sb.Append(JsonSerializer.Serialize(ev, BehaviorJson.Options)).Append('\n');
                     Interlocked.Increment(ref _written);
                 }
+                BehaviorJson.AppendDurable(fs, sb.ToString());
             }
         }
         catch (Exception ex)
@@ -134,6 +136,25 @@ public static class BehaviorJson
 
     private static readonly object Gate = new();
 
+    /// <summary>
+    /// 追加写入并 FlushFileBuffers：断电后已返回的事件仍尽量落盘。
+    /// 如果上次断电留下了半截行（没有换行结尾），先补一个换行再写，
+    /// 这样后续行不会和损坏的残行粘在一起；读取端跳过无法解析的行即可。
+    /// </summary>
+    public static void AppendDurable(FileStream fs, string text)
+    {
+        if (fs.Length > 0)
+        {
+            fs.Seek(-1, SeekOrigin.End);
+            int last = fs.ReadByte();
+            fs.Seek(0, SeekOrigin.End);
+            if (last != '\n' && last != '\r') fs.WriteByte((byte)'\n');
+        }
+        var bytes = Encoding.UTF8.GetBytes(text);
+        fs.Write(bytes, 0, bytes.Length);
+        fs.Flush(flushToDisk: true);
+    }
+
     public static void AppendLine(string path, object row)
     {
         try
@@ -141,7 +162,10 @@ public static class BehaviorJson
             string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             lock (Gate)
-                File.AppendAllText(path, JsonSerializer.Serialize(row, Options) + Environment.NewLine);
+            {
+                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                AppendDurable(fs, JsonSerializer.Serialize(row, Options) + "\n");
+            }
         }
         catch (Exception ex)
         {
