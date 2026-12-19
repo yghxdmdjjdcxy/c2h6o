@@ -642,6 +642,7 @@
           <div style="font-size:12.5px;color:#6b7688;line-height:1.8;margin-bottom:12px">
             选择要临时关闭的功能：点击后进入 <b>30 秒倒计时</b>，正在访问该功能的用户会实时看到关闭提醒和进度；
             倒计时结束后功能关闭，之后访问该功能的用户会看到「此功能已经临时关闭，请稍后再试」，原页面在恢复后会自动返回。
+            每个功能下方的「关闭原因」会展示给用户（关闭前后都能填写或修改，已关闭后补写也会实时同步到用户提示页）。
             官网首页、站内通知和应急页不在可关闭列表内。
           </div>
           <div id="ft-list"><div class="empty">正在加载…</div></div>
@@ -2284,7 +2285,7 @@
     api('/admin/api/features').then(function (j) {
       FT_DATA = j;
       FT_OFFSET = (j.now || Date.now()) - Date.now();
-      var sig = (j.features || []).map(function (f) { return f.id + ':' + ftState(f) + ':' + f.closeAt; }).join('|');
+      var sig = (j.features || []).map(function (f) { return f.id + ':' + ftState(f) + ':' + f.closeAt + ':' + (f.reason || ''); }).join('|');
       if (sig !== FT_SIG) { FT_SIG = sig; renderFeatures(); }
       else ftTick();
     }).catch(function (e) {
@@ -2315,6 +2316,11 @@
           '<div style="font-size:12px;color:#6b7688;line-height:1.65;margin-top:2px">' + esc(f.desc) + '</div></div>' +
         '<div style="flex:0 0 auto;min-width:105px">' + status + '</div>' +
         '<div style="flex:0 0 auto">' + btn + '</div>' +
+        '<div style="flex:1 1 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px dashed #e8edf5;padding-top:9px">' +
+          '<input type="text" data-ft-reason-input="' + esc(f.id) + '" maxlength="200" value="' + esc(f.reason || '') + '" placeholder="关闭原因（展示给用户，可稍后补写；如：系统维护升级，预计 30 分钟后恢复）" style="flex:1 1 320px;min-width:0;border:1px solid #d6dde9;border-radius:8px;padding:7px 10px;font:13px/1.4 inherit;color:#0f1729;background:#fbfcfe">' +
+          '<button type="button" class="ghost" data-ft-save-reason="' + esc(f.id) + '" style="padding:6px 12px;font-size:12.5px">保存原因</button>' +
+          '<span style="font-size:11.5px;color:#6b7688">' + (st !== 'open' ? ((f.reason || '').trim() ? '当前原因：' + esc(f.reason) : '未填写原因，用户将看到通用提示') : '') + '</span>' +
+        '</div>' +
         '</div>';
     }).join('');
     $('ft-list').innerHTML = html || '<div class="empty">暂无功能</div>';
@@ -2337,14 +2343,30 @@
     if (due && !FT_BUSY) { FT_SIG = ''; loadFeatures(); }
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-ft-close],[data-ft-open]');
+    var t = e.target.closest && e.target.closest('[data-ft-close],[data-ft-open],[data-ft-save-reason]');
     if (!t || FT_BUSY) return;
+    if (t.dataset.ftSaveReason) {
+      var sid = t.dataset.ftSaveReason;
+      var sinp = document.querySelector('[data-ft-reason-input="' + sid + '"]');
+      var sreason = sinp ? sinp.value.trim() : '';
+      FT_BUSY = true;
+      api('/admin/api/features/' + encodeURIComponent(sid) + '/reason', { method: 'POST', body: { reason: sreason } }).then(function (j) {
+        FT_SIG = '';
+        $('ft-msg').textContent = '已保存关闭原因' + (j && j.reason ? '：' + j.reason : '（已清空）');
+        loadFeatures();
+      }).catch(function (err) { $('ft-msg').textContent = err.message || '保存失败'; })
+      .finally(function () { FT_BUSY = false; });
+      return;
+    }
     if (t.dataset.ftClose) {
       var id = t.dataset.ftClose;
       var f = ((FT_DATA && FT_DATA.features) || []).filter(function (x) { return x.id === id; })[0] || { name: id };
-      if (!confirm('临时关闭「' + f.name + '」？\n\n点击确定后开始 30 秒倒计时：正在使用的用户会实时收到关闭提醒和进度，30 秒后该功能正式关闭；期间可点「取消关闭」撤销。')) return;
+      var inp = document.querySelector('[data-ft-reason-input="' + id + '"]');
+      var reason = inp ? inp.value.trim() : '';
+      var rmsg = reason ? '\n\n关闭原因：' + reason : '\n\n未填写关闭原因，用户将看到通用提示（关闭后可随时补写）。';
+      if (!confirm('临时关闭「' + f.name + '」？' + rmsg + '\n\n点击确定后开始 30 秒倒计时：正在使用的用户会实时收到关闭提醒和进度，30 秒后该功能正式关闭；期间可点「取消关闭」撤销。')) return;
       FT_BUSY = true;
-      api('/admin/api/features/' + encodeURIComponent(id) + '/close', { method: 'POST' }).then(function () {
+      api('/admin/api/features/' + encodeURIComponent(id) + '/close', { method: 'POST', body: { reason: reason } }).then(function () {
         FT_SIG = '';
         $('ft-msg').textContent = '已开始关闭「' + f.name + '」，30 秒后生效';
         loadFeatures();

@@ -28,6 +28,8 @@ h1{margin:14px 0 8px;font-size:clamp(24px,4vw,30px);line-height:1.3;letter-spaci
 .info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#fafcff;font-size:12.6px;color:var(--muted);margin-bottom:20px}
 .info .k{color:var(--dim)}
 .info code{background:#eef3fb;border-radius:6px;padding:2px 6px;color:#344054;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;word-break:break-all}
+.reason{padding:12px 14px;border:1px solid var(--amberline);background:var(--amberbg);border-radius:11px;font-size:13.5px;color:#7a2e0e;line-height:1.75;margin:0 0 16px;white-space:pre-wrap}
+.reason .k{font-size:11.5px;font-weight:700;color:var(--amber);margin-bottom:3px;letter-spacing:.02em}
 .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;border:1px solid transparent;border-radius:9px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .btn.primary{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(31,111,235,.2)}
@@ -44,6 +46,7 @@ h1{margin:14px 0 8px;font-size:clamp(24px,4vw,30px);line-height:1.3;letter-spaci
   <span class="badge"><i></i>功能临时关闭</span>
   <h1>此功能已临时关闭，请稍后再试<span class="fname" id="fname"></span></h1>
   <p class="sub">我们正在临时关闭该功能以保障服务稳定。功能恢复后，本页面会自动带你返回刚才访问的内容。</p>
+  <div class="reason" id="reason-wrap" style="display:none"><div class="k">关闭原因</div><div id="reason-text"></div></div>
   <div class="info"><span><span class="k">当前状态：</span><b id="state-text">临时关闭中</b></span><span id="next-wrap" style="display:none"><span class="k">原访问地址：</span><code id="next-text"></code></span></div>
   <div class="actions">
     <a class="btn primary" href="/">返回首页</a>
@@ -81,6 +84,8 @@ h1{margin:14px 0 8px;font-size:clamp(24px,4vw,30px);line-height:1.3;letter-spaci
   var statusEl = document.getElementById('status');
   var statusText = document.getElementById('status-text');
   var stateText = document.getElementById('state-text');
+  var reasonWrap = document.getElementById('reason-wrap');
+  var reasonText = document.getElementById('reason-text');
   var recovered = false;
   function check() {
     if (recovered) return;
@@ -96,6 +101,14 @@ h1{margin:14px 0 8px;font-size:clamp(24px,4vw,30px);line-height:1.3;letter-spaci
         if (f.name) {
           fnameEl.textContent = ' · ' + f.name;
           document.title = f.name + ' · 功能已临时关闭 · C2H6O';
+        }
+        var reason = (f.reason || '').trim();
+        if (reason) {
+          reasonText.textContent = reason;
+          reasonWrap.style.display = '';
+        } else {
+          reasonText.textContent = '';
+          reasonWrap.style.display = 'none';
         }
         if (f.state === 'open') {
           recovered = true;

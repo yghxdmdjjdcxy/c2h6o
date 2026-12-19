@@ -22,7 +22,7 @@
   var NAMES = { open: '开放平台', studio: '软件 UI 自定义', download: '客户端下载', docs: '接口文档', events: '专题与纪念页' };
   var featureName = NAMES[feature] || feature;
   var CLOSE_SECONDS = 30;
-  var state = 'open', closeAt = null, offset = 0, ended = false;
+  var state = 'open', closeAt = null, offset = 0, ended = false, currentReason = '';
   var mask = null, els = {}, pollTimer = null, tickTimer = null, inFlight = false, closedAt = 0;
   var ackKey = 'c2h6o_fg_ack_' + feature;
 
@@ -55,6 +55,7 @@
       '.c2h6o-fg-badge i{width:7px;height:7px;border-radius:50%;background:#f59e0b;display:inline-block;animation:c2h6oFgPulse 1.1s ease-in-out infinite}' +
       '.c2h6o-fg-card h3{margin:12px 0 6px;font-size:18px;line-height:1.4;letter-spacing:-.01em}' +
       '.c2h6o-fg-card p{margin:0 0 14px;color:#56637a;font-size:13.2px;line-height:1.75}' +
+      '.c2h6o-fg-reason{margin:0 0 14px;padding:9px 11px;border:1px solid #fecdca;background:#fef3f2;border-radius:9px;color:#912018;font-size:12.8px;line-height:1.7;white-space:pre-wrap}' +
       '.c2h6o-fg-count{display:flex;align-items:baseline;gap:6px;margin-bottom:8px;color:#56637a;font-size:12.5px}' +
       '.c2h6o-fg-count b{font-size:30px;line-height:1;color:#b42318;font-variant-numeric:tabular-nums}' +
       '.c2h6o-fg-bar{height:6px;background:#f1f5f9;border-radius:999px;overflow:hidden;margin-bottom:16px}' +
@@ -78,6 +79,7 @@
         '<span class="c2h6o-fg-badge"><i></i>功能即将临时关闭</span>' +
         '<h3 id="c2h6o-fg-title"></h3>' +
         '<p>该功能将在倒计时结束后临时关闭，请及时保存正在进行的操作。关闭后请稍后再试。</p>' +
+        '<div class="c2h6o-fg-reason" id="c2h6o-fg-reason" style="display:none"></div>' +
         '<div class="c2h6o-fg-count"><b id="c2h6o-fg-sec">30</b><span>秒后关闭</span></div>' +
         '<div class="c2h6o-fg-bar"><i id="c2h6o-fg-bar"></i></div>' +
         '<div class="c2h6o-fg-act"><button type="button" class="c2h6o-fg-btn" id="c2h6o-fg-ok">我知道了</button></div>' +
@@ -89,6 +91,7 @@
     document.body.appendChild(pill);
     els = {
       title: mask.querySelector('#c2h6o-fg-title'),
+      reason: mask.querySelector('#c2h6o-fg-reason'),
       sec: mask.querySelector('#c2h6o-fg-sec'),
       bar: mask.querySelector('#c2h6o-fg-bar'),
       pill: pill
@@ -115,6 +118,10 @@
       if (els.pill) els.pill.classList.remove('on');
       return;
     }
+    if (els.reason) {
+      if (currentReason) { els.reason.textContent = '关闭原因：' + currentReason; els.reason.style.display = ''; }
+      else { els.reason.textContent = ''; els.reason.style.display = 'none'; }
+    }
     var rem = remainingMs();
     if (rem <= 0) { goClosed(); return; }
     var sec = Math.ceil(rem / 1000);
@@ -140,6 +147,7 @@
 
   function applyState(f) {
     if (!f) { setOpen(); return; }
+    currentReason = (f.reason || '').trim();
     if (f.state === 'closed') { state = 'closed'; closeAt = null; goClosed(); return; }
     if (f.state === 'closing' && f.closeAt) {
       if (state !== 'closing' || closeAt !== f.closeAt) {
