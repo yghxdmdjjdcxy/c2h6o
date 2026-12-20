@@ -143,7 +143,8 @@ def run(cmd, timeout=120, cwd=None, user=None):
 
 
 def git(args, timeout=30):
-    return run(["git", "-C", str(REPO)] + args, timeout=timeout)
+    # root 读取 c2h6o 属主的工作区，显式信任该目录，避免 git dubious ownership 报错
+    return run(["git", "-c", f"safe.directory={REPO}", "-C", str(REPO)] + args, timeout=timeout)
 
 
 def health_ok():

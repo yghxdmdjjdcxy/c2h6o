@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
 <title>C2H6O · 代码维护</title>
 <style>
   :root{
@@ -500,6 +501,7 @@
     ['btn-save', 'btn-save-all', 'btn-commit', 'btn-pull'].forEach(function (id) { $(id).disabled = !editable; });
     $('btn-deploy').disabled = !j.repo.clean;
     $('btn-deploy').title = !j.repo.clean ? '工作区有未提交更改，请先保存并提交' : (j.me.role === 'super' ? '构建并部署当前 commit' : '提交发版报备（需超管审批）');
+    $('btn-deploy').textContent = j.me.role === 'super' ? '发版' : '报备发版';
     $('btn-save').disabled = !editable || !S.active;
     $('editor').readOnly = !editable;
     $('st-mode').textContent = j.me.role === 'super' ? '可编辑（超管）' : (j.canEdit ? '已授权可编辑' : '只读');

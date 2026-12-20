@@ -573,11 +573,12 @@ public sealed class CodeMaintenanceApi
             var me = await self.SessionAdminAsync(ctx);
             if (me is null) return Results.Json(new { error = "请先登录" }, statusCode: 401);
             string? rel = null;
+            string? fullPath = null;
             if (!string.IsNullOrWhiteSpace(ctx.Request.Query["path"].ToString()))
             {
-                if (!TrySafePath(ctx.Request.Query["path"].ToString(), out var r, out _, out var perr))
+                if (!TrySafePath(ctx.Request.Query["path"].ToString(), out var r, out var f, out var perr))
                     return Results.Json(new { error = perr }, statusCode: 400);
-                rel = r;
+                rel = r; fullPath = f;
             }
             var args1 = new List<string> { "diff", "--no-color" };
             var args2 = new List<string> { "diff", "--cached", "--no-color" };
@@ -585,6 +586,30 @@ public sealed class CodeMaintenanceApi
             var r1 = await self.RunGitAsync(args1, 10000);
             var r2 = await self.RunGitAsync(args2, 10000);
             var diff = string.Join("\n", new[] { r1.Out, r2.Out }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            // git diff 不展示未跟踪的新文件；单文件查询时合成一份 unified diff 方便页面预览
+            if (rel is not null && fullPath is not null && string.IsNullOrWhiteSpace(diff) && IsAllowedExt(rel) && File.Exists(fullPath))
+            {
+                var st = await self.RunGitAsync(["status", "--porcelain=v1", "--", rel], 5000);
+                if (st.Out.StartsWith("??"))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(fullPath);
+                        if (fi.Length <= MaxFileBytes)
+                        {
+                            var text = (await File.ReadAllTextAsync(fullPath)).Replace("\r\n", "\n").TrimEnd('\n');
+                            var lines = text.Length == 0 ? Array.Empty<string>() : text.Split('\n');
+                            var sb = new System.Text.StringBuilder();
+                            sb.Append("diff --git a/").Append(rel).Append(" b/").Append(rel).Append('\n');
+                            sb.Append("new file mode 100644\n--- /dev/null\n+++ b/").Append(rel).Append('\n');
+                            sb.Append("@@ -0,0 +1,").Append(lines.Length).Append(" @@\n");
+                            foreach (var line in lines) sb.Append('+').Append(line).Append('\n');
+                            diff = sb.ToString();
+                        }
+                    }
+                    catch { /* 忽略读取失败，保持空 diff */ }
+                }
+            }
             if (diff.Length > 250_000) diff = diff[..250_000] + "\n…（已截断）";
             return Results.Json(new { ok = true, path = rel ?? "", diff });
         });
