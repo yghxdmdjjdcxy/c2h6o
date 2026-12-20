@@ -6,18 +6,19 @@ using Npgsql;
 namespace C2H6O.Cloud;
 
 /// <summary>
-/// 异常请求监测：跟随 nginx access.log（Cloudflare realip 已还原真实访客 IP），
-/// 识别敏感路径探测、疑似攻击载荷、接口鉴权失败、限流命中、5xx、请求洪泛、非法 Host 等，
-/// 同一来源同类异常 10 分钟内去重，然后通过项目自有 SMTP 给超级管理员发告警邮件。
+/// 异常请求监测：跟随 nginx access.log（Cloudflare realip 已还原真实访客 IP）。
+/// 只对真正有影响的异常发邮件：敏感路径/攻击载荷仅在返回 2xx 时告警（4xx/3xx 的背景扫描不打扰），
+/// 非法 Host、畸形请求、非常规方法等互联网背景噪声只做静默计数并定期写日志。
+/// 同一来源同类异常 30 分钟内去重，然后通过项目自有 SMTP 给超级管理员发告警邮件。
 /// 只读日志，不拦截也不改动任何请求；日志文件不可读时自动跳过并记一条警告。
 /// </summary>
 public sealed class AbnormalRequestMonitor : BackgroundService
 {
-    private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan SweepIdle = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan MailMinGap = TimeSpan.FromSeconds(15);
-    private const int MaxMailsPerHour = 30;
+    private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan SweepIdle = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan MailMinGap = TimeSpan.FromSeconds(60);
+    private const int MaxMailsPerHour = 6;
     private const int FloodPerMinute = 120;
     private const int AuthFailuresPerMinute = 3;
 
@@ -65,6 +66,8 @@ public sealed class AbnormalRequestMonitor : BackgroundService
     private List<string> _recipients = new();
     private DateTime _recipientsAt = DateTime.MinValue;
     private DateTime _lastWarnAt = DateTime.MinValue;
+    private readonly Dictionary<string, int> _suppressed = new();
+    private DateTime _lastSuppressLogAt = DateTime.UtcNow;
 
     public AbnormalRequestMonitor(CloudConfig cfg, Storage storage, IMailer mail, ILogger<AbnormalRequestMonitor> log)
     {
@@ -101,6 +104,7 @@ public sealed class AbnormalRequestMonitor : BackgroundService
                     lastFlush = DateTime.UtcNow;
                     await FlushAsync(stoppingToken);
                     Sweep();
+                    LogSuppressedIfDue();
                 }
             }
             catch (OperationCanceledException) { break; }
@@ -167,7 +171,7 @@ public sealed class AbnormalRequestMonitor : BackgroundService
         ParseRequest(req, out var method, out var target);
         if (method.Length == 0 && target.Length == 0)
         {
-            Trigger(ip, "badreq", status, "-", "-", ua, DateTime.UtcNow);
+            Suppress("badreq");
             return;
         }
 
@@ -178,18 +182,29 @@ public sealed class AbnormalRequestMonitor : BackgroundService
         try { decodedTarget = Uri.UnescapeDataString(target); } catch { }
         var now = DateTime.UtcNow;
 
-        // 敏感路径探测：不管返回 200 还是 404，只要命中就提醒（200 说明真有东西暴露了）
+        // 敏感路径探测：只有真的返回 2xx 才说明可能暴露；互联网上大量 404/400/444 扫描不再发邮件
         if (ScanRx.IsMatch(path) || ScanRx.IsMatch(rawPath))
-            Trigger(ip, "scan", status, method, path, ua, now);
+        {
+            if (status is >= 200 and < 300)
+                Trigger(ip, "scan", status, method, path, ua, now);
+            else
+                Suppress("scan");
+        }
 
         if (AttackRx.IsMatch(target) || AttackRx.IsMatch(decodedTarget))
-            Trigger(ip, "attack", status, method, path, ua, now);
+        {
+            if (status is >= 200 and < 300)
+                Trigger(ip, "attack", status, method, path, ua, now);
+            else
+                Suppress("attack");
+        }
 
-        if (status == 444) Trigger(ip, "badhost", status, method, path, ua, now);
-        if (status == 400) Trigger(ip, "badreq", status, method, path, ua, now);
+        // 非法 Host、畸形请求、非常规方法绝大多数是背景扫描器/协议探测；只静默计数，不发邮件
+        if (status == 444) Suppress("badhost");
+        if (status == 400) Suppress("badreq");
         if (status == 429) Trigger(ip, "ratelimit", status, method, path, ua, now);
         if (status >= 500) Trigger(ip, "5xx", status, method, path, ua, now);
-        if (!NormalMethods.Contains(method)) Trigger(ip, "badmethod", status, method, path, ua, now);
+        if (!NormalMethods.Contains(method)) Suppress("badmethod");
 
         var st = GetIpState(ip, now);
         while (st.Hits.Count > 0 && (now - st.Hits.Peek()).TotalSeconds > 60) st.Hits.Dequeue();
@@ -338,7 +353,7 @@ public sealed class AbnormalRequestMonitor : BackgroundService
 
         var title = "检测到异常请求";
         var href = _cfg.PublicUrl.TrimEnd('/') + "/admin";
-        var tail = "同一来源的同类异常 10 分钟内不重复提醒；如果确认是攻击，可以在后台「IP 封禁」中直接拉黑。";
+        var tail = "同一来源的同类异常 30 分钟内不重复提醒；如果确认是攻击，可以在后台「IP 封禁」中直接拉黑。";
         var (html, text) = MailTemplates.Notice(title, lead, facts.ToArray(), href, "打开管理后台", tail);
         var topCats = string.Join("、", batch.Select(x => Label(x.Category)).Distinct().Take(3));
         var subject = $"[C2H6O] 异常请求告警：{topCats}（{batch.Count} 项）";
@@ -399,6 +414,26 @@ public sealed class AbnormalRequestMonitor : BackgroundService
         _recipients = list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _recipientsAt = DateTime.UtcNow;
         return _recipients;
+    }
+
+    private void Suppress(string cat)
+    {
+        _suppressed[cat] = _suppressed.TryGetValue(cat, out var n) ? n + 1 : 1;
+    }
+
+    private void LogSuppressedIfDue()
+    {
+        var now = DateTime.UtcNow;
+        if (now - _lastSuppressLogAt < TimeSpan.FromMinutes(30)) return;
+        if (_suppressed.Count > 0)
+        {
+            var summary = string.Join("，", _suppressed
+                .OrderByDescending(kv => kv.Value)
+                .Select(kv => $"{Label(kv.Key)} {kv.Value} 次"));
+            _log.LogInformation("异常请求告警：近 30 分钟静默忽略低风险扫描噪声（{Summary}）", summary);
+            _suppressed.Clear();
+        }
+        _lastSuppressLogAt = now;
     }
 
     private void Sweep()

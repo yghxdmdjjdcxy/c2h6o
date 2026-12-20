@@ -51,14 +51,16 @@ journalctl -u gatus -f | grep -E "Sending|Failed to send"
 
 ## 异常请求告警
 
-`c2h6o-cloud` 内置 `AbnormalRequestMonitor` 后台服务，1 秒一次跟随 `/var/log/nginx/access.log`（首次启动从文件末尾开始，只监测新请求；logrotate 后自动从头读新文件）。命中以下情况会发邮件给告警收件人：
+`c2h6o-cloud` 内置 `AbnormalRequestMonitor` 后台服务，1 秒一次跟随 `/var/log/nginx/access.log`（首次启动从文件末尾开始，只监测新请求；logrotate 后自动从头读新文件）。命中以下高置信情况才会发邮件给告警收件人：
 
-- 敏感路径探测：`/.env`、`/.git`、`/wp-admin`、`/phpmyadmin`、`/vendor/`、`/actuator` 等；
-- 疑似攻击载荷：`../`、`union select`、`<script`、`;wget` 等；
+- 敏感路径探测且真的返回 2xx：`/.env`、`/.git`、`/wp-admin`、`/phpmyadmin`、`/vendor/`、`/actuator` 等（404/400/444/301 等背景扫描只静默计数）；
+- 疑似攻击载荷且真的返回 2xx：`../`、`union select`、`<script`、`;wget` 等（被拒绝的 4xx 只静默计数）；
 - 接口鉴权失败：1 分钟内 3 次 401，或对 `/admin/api` 等后端接口的 403；
-- 触发限流（429）、服务端错误（5xx）、请求洪泛（单 IP 60 秒 ≥ 120 次）、非法 Host（444）、非常规方法/畸形请求（400）。
+- 触发限流（429）、服务端错误（5xx）、请求洪泛（单 IP 60 秒 ≥ 120 次）。
 
-去重与限流：同一来源 + 同一类异常 10 分钟内只提醒一次；告警邮件最快 15 秒一封、每小时最多 30 封；内网/回环/源站自身请求直接忽略。
+非法 Host（444）、畸形请求（400）、非常规请求方法（如扫描器/垃圾流量）只静默计数，每 30 分钟在服务日志里汇总一次，不再发邮件。
+
+去重与限流：同一来源 + 同一类异常 30 分钟内只提醒一次；告警邮件最快 60 秒一封、每小时最多 6 封；内网/回环/源站自身请求直接忽略。
 
 ```bash
 # 收件人：/etc/c2h6o/cloud.env 里的 C2H6O_ALERT_EMAIL（逗号分隔）；不填则发给在任超级管理员
@@ -69,7 +71,7 @@ grep -n 'SupplementaryGroups=adm' /etc/systemd/system/c2h6o-cloud.service || \
   sed -i '/^Group=c2h6o$/a # adm 组授予 /var/log/nginx/access.log 的只读权限（异常请求监测）\nSupplementaryGroups=adm' /etc/systemd/system/c2h6o-cloud.service
 systemctl daemon-reload && systemctl restart c2h6o-cloud
 
-# 验证：外部访问一个敏感路径，几秒后应收到告警邮件
+# 验证：普通 404 背景扫描（如 /.env）不再发邮件；只有命中 2xx 的敏感路径或 5xx/401/429/洪泛才会告警
 curl -s -o /dev/null -w '%{http_code}\n' https://c2h6o-antivirus.ccwu.cc/.env
 journalctl -u c2h6o-cloud -n 30 | grep -E '异常请求告警|邮件已发往'
 ```
