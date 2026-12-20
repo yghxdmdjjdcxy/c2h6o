@@ -27,6 +27,8 @@ builder.Services.AddSingleton<CodeMaintenanceApi>();
 builder.Services.AddSingleton<QuickMaintenanceApi>();
 builder.Services.AddSingleton<WorkshopApi>();
 builder.Services.AddHostedService<WorkshopNotifier>();
+builder.Services.AddSingleton<FalsePositiveApi>();
+builder.Services.AddHostedService<FalsePositiveWorker>();
 builder.Services.AddSingleton<UiStudioApi>();
 builder.Services.AddHostedService<UiStudioBuildWorker>();
 builder.Services.AddCors(o => o.AddPolicy("c2h6o-api", p => p
@@ -69,6 +71,9 @@ await billing.EnsureSchemaAsync();
 var adminApi = app.Services.GetRequiredService<AdminApi>();
 await adminApi.EnsureSchemaAsync();
 
+var falsePositiveApi = app.Services.GetRequiredService<FalsePositiveApi>();
+await falsePositiveApi.EnsureSchemaAsync();
+
 var noticeApi = app.Services.GetRequiredService<NoticeApi>();
 await noticeApi.EnsureSchemaAsync();
 
@@ -108,6 +113,7 @@ app.Use(async (ctx, next) =>
         || path.StartsWithSegments("/scan")
         || path.StartsWithSegments("/admin")
         || path.StartsWithSegments("/feedback")
+        || path.StartsWithSegments("/fp")
         || path.StartsWithSegments("/workshop")
         || path.StartsWithSegments("/studio")
         || path.StartsWithSegments("/status")
@@ -188,6 +194,7 @@ app.Use(async (ctx, next) =>
 
 app.MapAccountApi();
 app.MapCaptchaApi();
+falsePositiveApi.MapFalsePositiveApi(app);
 app.MapSampleApi();
 app.MapBillingApi();
 PayApi.MapPayApi(app);

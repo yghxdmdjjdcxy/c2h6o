@@ -341,6 +341,15 @@
     border-radius:9px;padding:14px;text-align:center;line-height:1.7}
   .drawer pre{background:#0f172a;color:#c9d7e8;padding:12px;border-radius:9px;font-size:11.5px;
               line-height:1.65;overflow:auto;max-height:320px;margin:0}
+  /* ---------- 误报分析工单 ---------- */
+  .fp-sha{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:#475569;word-break:break-all}
+  .fp-detail{max-width:330px;white-space:normal;line-height:1.6;font-size:12px;color:#475569}
+  .fp-note{max-width:260px;white-space:normal;line-height:1.55;font-size:11.5px;color:#6b7688;margin-top:3px}
+  .fp-acts{display:flex;gap:6px;flex-wrap:wrap;white-space:nowrap}
+  .fp-acts .mini.ok{border-color:#abefc6;color:#067647;background:#ecfdf3}
+  .fp-acts .mini.ok:hover{background:#dcfce7;border-color:#6ee7a8}
+  .fp-acts .mini.no{border-color:#fecdca;color:#b42318}
+  .fp-acts .mini.no:hover{background:#fef3f2;border-color:#fca5a5}
 
   @media (max-width:1100px){
     .kpis{grid-template-columns:repeat(2,1fr)}
@@ -411,6 +420,7 @@
       <a href="#bans" data-view="bans">IP 封禁</a>
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
+      <a href="#fp" data-view="fp">误报分析</a>
       <a href="#security" data-view="security">安全扫描</a>
       <a href="#maintenance" data-view="maintenance">快速维护</a>
       <a href="/admin/code">代码维护 ↗</a>
@@ -628,6 +638,53 @@
       <div class="card">
         <div class="hd"><h2>申诉与反馈</h2><span id="fb-count" style="font-size:12px;color:#6b7688"></span></div>
         <div id="tb-feedback"></div>
+      </div>
+    </section>
+    <section id="v-fp" style="display:none">
+      <div class="kpis" style="grid-template-columns:repeat(5,1fr)">
+        <div class="kpi">
+          <div class="label">待处理</div>
+          <div class="value" id="fp-k-open">—</div>
+          <div class="trend" id="fp-k-open-t">待人工审批</div>
+        </div>
+        <div class="kpi">
+          <div class="label">云端分析中</div>
+          <div class="value" id="fp-k-run">—</div>
+          <div class="trend">已提交 / 分析中</div>
+        </div>
+        <div class="kpi">
+          <div class="label">确认误报</div>
+          <div class="value" id="fp-k-confirmed" style="color:#067647">—</div>
+          <div class="trend">已加入良好缓存</div>
+        </div>
+        <div class="kpi">
+          <div class="label">不构成误报</div>
+          <div class="value" id="fp-k-rejected">—</div>
+          <div class="trend">维持原判定</div>
+        </div>
+        <div class="kpi">
+          <div class="label">累计工单</div>
+          <div class="value" id="fp-k-total">—</div>
+          <div class="trend">全部误报反馈</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd">
+          <h2>误报反馈工单</h2>
+          <span id="fp-count" style="font-size:12px;color:#6b7688"></span>
+          <div class="seg" id="fp-filter">
+            <button data-fp-st="open" class="on" type="button">待处理</button>
+            <button data-fp-st="pending_review" type="button">待审批</button>
+            <button data-fp-st="done" type="button">已完成</button>
+            <button data-fp-st="all" type="button">全部</button>
+          </div>
+        </div>
+        <div class="filters">
+          <input type="text" id="fp-q" placeholder="搜索文件名 / SHA-256 / 邮箱 / 备注" maxlength="100">
+          <button class="ghost" id="fp-search" type="button">搜索</button>
+          <span style="font-size:12px;color:#6b7688;line-height:1.6">确认误报会把 SHA-256 写入白名单并把样本翻成干净；驳回只结束工单，不改判定。公开报告页：<a href="/fp" target="_blank" rel="noopener">/fp ↗</a></span>
+        </div>
+        <div id="tb-fp"><div class="empty">加载中…</div></div>
       </div>
     </section>
     <section id="v-security" style="display:none">
@@ -956,6 +1013,8 @@
   var CUR_VIEW = 'overview';
   var PAGE = 50;
   var state = { lv: 'all', q: '', score: 0, hide: true, offset: 0, total: 0 };
+  var fpState = { status: 'open', q: '' };
+  var FP_TIMER = null;
   var ovRange = 7;
 
   document.addEventListener('click', function (e) {
@@ -973,8 +1032,45 @@
       if (!confirm('删除这条反馈？')) return;
       api('/admin/api/feedback/' + did, { method: 'DELETE' })
         .then(loadFeedback).catch(function (err) { alert(err.message); });
+      return;
+    }
+    var fok = e.target.closest && e.target.closest('[data-fp-ok]');
+    if (fok) {
+      var oid = fok.getAttribute('data-fp-ok');
+      var onote = prompt('确认误报：会把该 SHA-256 加入白名单并把样本改为干净。\n可以填写给用户看的处理说明（可留空）：', '');
+      if (onote === null) return;
+      fok.disabled = true;
+      api('/admin/api/fp/' + oid, { method: 'POST', body: { action: 'confirm', note: onote } })
+        .then(loadFp).catch(function (err) { alert(err.message); fok.disabled = false; });
+      return;
+    }
+    var fno = e.target.closest && e.target.closest('[data-fp-no]');
+    if (fno) {
+      var nid = fno.getAttribute('data-fp-no');
+      var nnote = prompt('驳回这条误报反馈：不改判定，只结束工单。\n可以填写驳回说明（可留空）：', '');
+      if (nnote === null) return;
+      fno.disabled = true;
+      api('/admin/api/fp/' + nid, { method: 'POST', body: { action: 'reject', note: nnote } })
+        .then(loadFp).catch(function (err) { alert(err.message); fno.disabled = false; });
+      return;
+    }
+    var fst = e.target.closest && e.target.closest('[data-fp-st]');
+    if (fst) {
+      fpState.status = fst.getAttribute('data-fp-st');
+      document.querySelectorAll('#fp-filter button').forEach(function (b) { b.className = b === fst ? 'on' : ''; });
+      loadFp();
     }
   });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'fp-q') {
+      fpState.q = document.getElementById('fp-q').value.trim();
+      loadFp();
+    }
+  });
+  document.getElementById('fp-search').onclick = function () {
+    fpState.q = document.getElementById('fp-q').value.trim();
+    loadFp();
+  };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -1102,7 +1198,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'maintenance', 'server'].forEach(function (v) {
+    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'fp', 'security', 'maintenance', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -1116,6 +1212,7 @@
       bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
       feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
+      fp: ['误报分析', '访客提交的误报反馈：云端自动分析，人工复核确认后写入良好缓存'],
       security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修'],
       maintenance: ['快速维护', '常用维护动作集中处理；超级管理员直接执行，普通管理员需报备并由超级管理员审批'],
       server: ['服务器管理', '功能开关（临时关闭 30 秒倒计时）与服务器重启台']
@@ -1133,6 +1230,7 @@
     if (view === 'bans') loadBans();
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
+    if (view === 'fp') loadFp();
     if (view === 'security') loadSecurity();
     if (view === 'maintenance') loadMaintenance();
     if (view === 'server') {
@@ -1147,6 +1245,9 @@
     if (view === 'maintenance') {
       if (!MT_TIMER) MT_TIMER = setInterval(loadMaintenance, 5000);
     } else if (MT_TIMER) { clearInterval(MT_TIMER); MT_TIMER = null; }
+    if (view === 'fp') {
+      if (!FP_TIMER) FP_TIMER = setInterval(function () { loadFp(true); }, 5000);
+    } else if (FP_TIMER) { clearInterval(FP_TIMER); FP_TIMER = null; }
     CUR_VIEW = view;
   }
 
@@ -1184,6 +1285,53 @@
       }).join('') || '<tr><td colspan="8" style="text-align:center;color:#6b7688;padding:26px">还没有人提交</td></tr>';
       $('tb-feedback').innerHTML = '<table><thead><tr><th>编号</th><th>状态</th><th>类型</th><th>来源</th><th>邮箱</th><th>内容</th><th>时间</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
     }).catch(function (e) { $('tb-feedback').innerHTML = '<div style="padding:20px;color:#b4453f">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadFp(quiet) {
+    var q = fpState.q ? ('&q=' + encodeURIComponent(fpState.q)) : '';
+    api('/admin/api/fp?status=' + encodeURIComponent(fpState.status) + q).then(function (j) {
+      var c = j.counts || {};
+      $('fp-k-open').textContent = c.pendingReview == null ? '—' : c.pendingReview;
+      $('fp-k-open-t').textContent = (c.open || 0) + ' 条未完成，其中待人工审批 ' + (c.pendingReview || 0) + ' 条';
+      $('fp-k-run').textContent = (c.submitted || 0) + (c.analyzing || 0);
+      $('fp-k-confirmed').textContent = c.confirmed || 0;
+      $('fp-k-rejected').textContent = c.rejected || 0;
+      $('fp-k-total').textContent = c.done != null ? (Number(c.done) + Number(c.open || 0)) : '—';
+      $('fp-count').textContent = (j.items || []).length + ' 条';
+      var rows = (j.items || []).map(function (f) {
+        var st = f.status;
+        var tag = st === 'done'
+          ? (f.conclusion === 'confirmed_fp' ? '<span class="mt-pill used">确认误报</span>' : '<span class="mt-pill rejected">不构成误报</span>')
+          : st === 'pending_review' ? '<span class="mt-pill pending">待人工审批</span>'
+          : st === 'analyzing' ? '<span class="mt-pill approved">云端分析中</span>'
+          : '<span class="mt-pill expired">已提交</span>';
+        var analysis = [];
+        if (f.threatLevel) analysis.push('威胁：' + esc(f.threatLevel));
+        if (f.score != null) analysis.push('分数：' + esc(f.score));
+        if (f.blockReason) analysis.push('拦截原因：' + esc(f.blockReason));
+        var note = f.adminNote || f.analysisNote || '';
+        var actions = st === 'done'
+          ? '<span style="font-size:11.5px;color:#6b7688">' + esc(f.handledBy || '系统') + '<br>' + esc(rel(f.handledAt || f.completedAt)) + '</span>'
+          : '<div class="fp-acts"><button class="mini ok" type="button" data-fp-ok="' + f.id + '">确认误报</button>' +
+            '<button class="mini no" type="button" data-fp-no="' + f.id + '">驳回</button></div>';
+        return '<tr>' +
+          '<td style="white-space:nowrap"><b>#' + f.id + '</b><div style="font-size:11px;color:#94a3b8">' + esc(f.shortId) + '</div>' +
+              '<div style="font-size:11px;color:#94a3b8;margin-top:2px">' + esc(rel(f.createdAt)) + '</div></td>' +
+          '<td style="max-width:190px"><div class="fname" title="' + esc(f.fileName) + '">' + esc(f.fileName) + '</div>' +
+              '<div class="fp-sha" title="' + esc(f.sha256) + '">' + esc(f.sha256.slice(0, 12)) + '…' + esc(f.sha256.slice(-8)) + '</div>' +
+              '<div style="font-size:11.5px;color:#6b7688">' + (f.email ? esc(f.email) : '未留邮箱') + '</div></td>' +
+          '<td><div><span class="badge clean" style="font-size:11px;padding:1px 8px">' + esc(f.reasonLabel) + '</span></div>' +
+              '<div class="fp-detail">' + (f.detail ? esc(f.detail) : '<span style="color:#b3bdcc">未填写详细说明</span>') + '</div></td>' +
+          '<td><div style="font-size:12px;color:#344054;line-height:1.6">' + (analysis.length ? analysis.join('<br>') : '<span style="color:#b3bdcc">等待云端分析…</span>') + '</div>' +
+              (note ? '<div class="fp-note">' + esc(note) + '</div>' : '') + '</td>' +
+          '<td>' + tag + '</td>' +
+          '<td>' + actions + '</td></tr>';
+      }).join('') || '<tr><td colspan="6"><div class="empty">' + (fpState.status === 'open' ? '没有待处理的误报反馈' : '没有符合条件的记录') + '</div></td></tr>';
+      $('tb-fp').innerHTML = '<table><thead><tr><th>编号 / 时间</th><th>文件 / 提交人</th><th>反馈内容</th><th>云端分析 / 处理说明</th><th>状态</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      if (!quiet) $('tb-fp').scrollTop = 0;
+    }).catch(function (e) {
+      if (!quiet) $('tb-fp').innerHTML = '<div class="empty" style="color:#b42318">' + esc(e.message) + '</div>';
+    });
   }
 
   function loadAllow() {

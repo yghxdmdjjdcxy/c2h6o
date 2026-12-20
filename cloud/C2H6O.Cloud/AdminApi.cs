@@ -14,6 +14,7 @@ public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 public sealed record AllowReq(string? Sha256, string? Note);
 public sealed record FeedbackReq(string? Kind, string? Email, string? Subject, string? Body, string? Note);
+public sealed record FpAdminReq(string? Action, string? Note);
 public sealed record AdminPasswordReq(string? OldPassword, string? NewPassword);
 
 /// <summary>
@@ -1039,6 +1040,202 @@ public sealed class AdminApi
             await self.AuditAsync(me.Id, "feedback-del", id.ToString(),
                 Net.ClientIp(ctx));
             return Results.Json(new { ok = true });
+        });
+
+        // ---- 误报反馈：后台查看、人工复核、确认后写入白名单
+
+        app.MapGet("/admin/api/fp", async (string? status, string? q, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var st = (status ?? "open").Trim().ToLowerInvariant();
+            var query = (q ?? "").Trim();
+            if (query.Length > 100) query = query[..100];
+
+            var where = new List<string>();
+            await using var conn = await self._ds.OpenConnectionAsync();
+
+            await using (var cnt = conn.CreateCommand())
+            {
+                cnt.CommandText = """
+                    select count(*) filter (where status <> 'done'),
+                           count(*) filter (where status = 'submitted'),
+                           count(*) filter (where status = 'analyzing'),
+                           count(*) filter (where status = 'pending_review'),
+                           count(*) filter (where status = 'done'),
+                           count(*) filter (where conclusion = 'confirmed_fp'),
+                           count(*) filter (where conclusion = 'not_fp')
+                      from fp_reports
+                    """;
+                await using var rd = await cnt.ExecuteReaderAsync();
+                await rd.ReadAsync();
+                var counts = new
+                {
+                    open = rd.GetInt64(0),
+                    submitted = rd.GetInt64(1),
+                    analyzing = rd.GetInt64(2),
+                    pendingReview = rd.GetInt64(3),
+                    done = rd.GetInt64(4),
+                    confirmed = rd.GetInt64(5),
+                    rejected = rd.GetInt64(6),
+                };
+
+                await rd.CloseAsync();
+                await using var list = conn.CreateCommand();
+                var sql = new StringBuilder("""
+                    select id, token, sha256, file_name, reason, detail, email, status, conclusion,
+                           block_reason, threat_level, score, sample_status, analysis_note, admin_note,
+                           handled_by, handled_at, analyzed_at, completed_at, created_at, updated_at
+                      from fp_reports
+                    """);
+                if (st == "open") where.Add("status <> 'done'");
+                else if (st is "pending_review" or "submitted" or "analyzing" or "done" or "confirmed" or "rejected")
+                {
+                    if (st == "confirmed") where.Add("conclusion = 'confirmed_fp'");
+                    else if (st == "rejected") where.Add("conclusion = 'not_fp'");
+                    else
+                    {
+                        where.Add("status = @st");
+                        list.Parameters.AddWithValue("@st", st);
+                    }
+                }
+                if (query.Length > 0)
+                {
+                    where.Add("(sha256::text ilike @q or file_name ilike @q or coalesce(email,'') ilike @q or coalesce(admin_note,'') ilike @q or token::text ilike @q)");
+                    list.Parameters.AddWithValue("@q", "%" + query + "%");
+                }
+                if (where.Count > 0) sql.Append(" where ").Append(string.Join(" and ", where));
+                sql.Append(" order by (status <> 'done') desc, created_at desc limit 200");
+                list.CommandText = sql.ToString();
+
+                var items = new List<object>();
+                await using var lr = await list.ExecuteReaderAsync();
+                while (await lr.ReadAsync())
+                {
+                    var tk = lr.GetString(1).Trim();
+                    var reason = lr.GetString(4);
+                    items.Add(new
+                    {
+                        id = lr.GetInt64(0),
+                        t = tk,
+                        shortId = tk[..8] + "..." + tk[^4..],
+                        sha256 = lr.GetString(2).Trim(),
+                        fileName = lr.GetString(3),
+                        reason,
+                        reasonLabel = FalsePositiveApi.ReasonText(reason),
+                        detail = lr.GetString(5),
+                        email = lr.IsDBNull(6) ? "" : lr.GetString(6),
+                        status = lr.GetString(7),
+                        conclusion = lr.IsDBNull(8) ? null : lr.GetString(8),
+                        blockReason = lr.IsDBNull(9) ? null : lr.GetString(9),
+                        threatLevel = lr.IsDBNull(10) ? null : lr.GetString(10),
+                        score = lr.IsDBNull(11) ? (int?)null : lr.GetInt32(11),
+                        sampleStatus = lr.IsDBNull(12) ? null : lr.GetString(12),
+                        analysisNote = lr.IsDBNull(13) ? null : lr.GetString(13),
+                        adminNote = lr.IsDBNull(14) ? null : lr.GetString(14),
+                        handledBy = lr.IsDBNull(15) ? null : lr.GetString(15),
+                        handledAt = lr.IsDBNull(16) ? (DateTime?)null : lr.GetDateTime(16),
+                        analyzedAt = lr.IsDBNull(17) ? (DateTime?)null : lr.GetDateTime(17),
+                        completedAt = lr.IsDBNull(18) ? (DateTime?)null : lr.GetDateTime(18),
+                        createdAt = lr.GetDateTime(19),
+                        updatedAt = lr.GetDateTime(20),
+                    });
+                }
+                return Results.Json(new { ok = true, counts, items });
+            }
+        });
+
+        app.MapPost("/admin/api/fp/{id:long}", async (long id, FpAdminReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var action = (req.Action ?? "").Trim().ToLowerInvariant();
+            if (action is not ("confirm" or "reject"))
+                return Results.Json(new { error = "action 只能是 confirm 或 reject" }, statusCode: 400);
+
+            var note = (req.Note ?? "").Trim();
+            if (note.Length > 500) note = note[..500];
+
+            await using var conn = await self._ds.OpenConnectionAsync();
+            string sha;
+            string currentStatus;
+            await using (var chk = conn.CreateCommand())
+            {
+                chk.CommandText = "select sha256, status from fp_reports where id = $1";
+                chk.Parameters.AddWithValue(id);
+                await using var rd = await chk.ExecuteReaderAsync();
+                if (!await rd.ReadAsync()) return Results.Json(new { error = "找不到这条误报反馈" }, statusCode: 404);
+                sha = rd.GetString(0).Trim();
+                currentStatus = rd.GetString(1);
+            }
+            if (currentStatus == "done")
+                return Results.Json(new { error = "这条工单已经处理过了" }, statusCode: 409);
+
+            var finalNote = note.Length > 0
+                ? note
+                : action == "confirm" ? "人工复核确认为误报" : "人工复核维持原判定";
+
+            await using var tx = await conn.BeginTransactionAsync();
+            await using (var up = conn.CreateCommand())
+            {
+                up.Transaction = tx;
+                up.CommandText = """
+                    update fp_reports
+                       set status = 'done', conclusion = $3, admin_note = $4, handled_by = $5,
+                           handled_at = now(), completed_at = now(), updated_at = now()
+                     where id = $1
+                    """;
+                up.Parameters.AddWithValue(id);
+                up.Parameters.AddWithValue(me.Username);
+                up.Parameters.AddWithValue(action == "confirm" ? "confirmed_fp" : "not_fp");
+                up.Parameters.AddWithValue(finalNote);
+                up.Parameters.AddWithValue(me.Username);
+                await up.ExecuteNonQueryAsync();
+            }
+
+            if (action == "confirm")
+            {
+                var allowNote = "误报反馈 #" + id + (note.Length > 0 ? "：" + note : "");
+                if (allowNote.Length > 400) allowNote = allowNote[..400];
+                await using (var al = conn.CreateCommand())
+                {
+                    al.Transaction = tx;
+                    al.CommandText = """
+                        insert into allowlist (sha256, note) values ($1, $2)
+                        on conflict (sha256) do update set note = excluded.note
+                        """;
+                    al.Parameters.AddWithValue(sha);
+                    al.Parameters.AddWithValue(allowNote);
+                    await al.ExecuteNonQueryAsync();
+                }
+                await using (var sm = conn.CreateCommand())
+                {
+                    sm.Transaction = tx;
+                    sm.CommandText = """
+                        update samples
+                           set verdict = 'clean', tier = 'clean', score = 0, sandbox_status = 'n/a',
+                               report = jsonb_build_object('engine','allowlist','verdict','clean',
+                                                           'tier','clean','score',0,
+                                                           'schema','c2h6o.analysis/v1')::jsonb
+                         where sha256 = $1
+                        """;
+                    sm.Parameters.AddWithValue(sha);
+                    await sm.ExecuteNonQueryAsync();
+                }
+            }
+            await tx.CommitAsync();
+
+            await self.AuditAsync(me.Id, action == "confirm" ? "fp-confirm" : "fp-reject",
+                $"#{id} {sha} {finalNote}", Net.ClientIp(ctx));
+
+            return Results.Json(new
+            {
+                ok = true,
+                conclusion = action == "confirm" ? "confirmed_fp" : "not_fp",
+                allowlisted = action == "confirm",
+            });
         });
 
         // ---- 沙箱运行时截图

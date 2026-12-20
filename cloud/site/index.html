@@ -259,7 +259,7 @@
 <section class="pad tight"><div class="wrap">
   <div class="sec-head"><div><div class="eyebrow">FAQ</div><h2>常见问题</h2></div></div>
   <div class="grid g2">
-    <div class="card"><h3>会不会误杀正常软件？</h3><p>会降低概率但不敢保证零误杀。所以高规则分但模型不认同时走沙箱；可信发布者签名、已知良好哈希都会把结论往下压。</p></div>
+    <div class="card"><h3>会不会误杀正常软件？</h3><p>会降低概率但不敢保证零误杀。所以高规则分但模型不认同时走沙箱；可信发布者签名、已知良好哈希都会把结论往下压。真的遇到了？<a href="/fp" style="color:var(--accent);font-weight:600">提交误报反馈 →</a></p></div>
     <div class="card"><h3>断网还能用吗？</h3><p>能。云端查不到就当"没意见"，本地规则、模型、结构判定照常工作，行为和不接云端时完全一致。</p></div>
     <div class="card"><h3>为什么有两条云端入口？</h3><p>部分家宽线路会对特定域名做 Host/SNI 拦截，所以保留 IP 通道，客户端按证书指纹钉死，不查系统 CA。</p></div>
     <div class="card"><h3>规则谁签的？</h3><p>打包机用离线 P-256 私钥签 manifest，客户端内置公钥验签。验签不过就不许更新——这是整条链路唯一不能省的一步。</p></div>
@@ -274,7 +274,7 @@
     </div>
     <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
     <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o">源码仓库</a></div>
-    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="/terms">用户协议</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues">问题反馈</a></div>
+    <div><h4>服务</h4><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/fp">误报反馈</a><a href="/uptime">实时拨测</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="/terms">用户协议</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o/issues">问题反馈</a></div>
   </div>
   <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
 </div></footer>

@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>误报分析 · C2H6O</title>
+<meta name="description" content="C2H6O 误报反馈与云端复核：提交被误拦的文件，查看分析进度与最终结论。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6feb'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EC%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --ink:#0f1729; --muted:#667085; --dim:#98a2b3;
+    --line:#e7ecf3; --line-2:#dbe3ef; --soft:#f7f9fc; --soft-2:#f1f4f9;
+    --blue:#1f6feb; --blue-d:#1758c4; --blue-soft:#eaf1ff;
+    --green:#0f9d58; --green-d:#0b7a3b; --green-soft:#eaf8f0; --green-line:#c9ecd8;
+    --amber:#b54708; --amber-soft:#fffaeb; --amber-line:#fedf89;
+    --red:#b42318; --red-soft:#fef3f2; --red-line:#fecdca;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 10px 28px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  .shell{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+  /* 左侧边栏（参照安全软件控制台，保持 C2H6O 自己的品牌与配色） */
+  .side{background:#fff;border-right:1px solid var(--line);padding:24px 16px 20px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:11px;padding:2px 8px 22px}
+  .brand .mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#2f7cf0,#1758c4);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 6px 16px rgba(31,111,235,.22);flex:none}
+  .brand b{display:block;font-size:17px;line-height:1.2;letter-spacing:.02em}
+  .brand small{display:block;color:var(--dim);font-size:10.5px;letter-spacing:.14em;margin-top:2px}
+  .side nav{display:flex;flex-direction:column;gap:4px}
+  .side nav a{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--muted);transition:.15s}
+  .side nav a:hover{background:var(--soft);color:var(--ink)}
+  .side nav a.active{background:var(--green-soft);color:var(--green-d)}
+  .side nav a.active .nav-dot{background:var(--green);box-shadow:0 0 0 3px rgba(15,157,88,.12)}
+  .nav-dot{width:7px;height:7px;border-radius:50%;background:#c3ccd9;flex:none}
+  .side nav a.sep{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);border-radius:0 0 10px 10px;font-weight:500}
+  .side-foot{margin-top:auto;padding:14px 10px 0;border-top:1px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.12em;line-height:1.7}
+
+  .main{padding:38px 44px 54px;min-width:0}
+  .inner{max-width:980px;margin:0 auto}
+  .top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px}
+  .top h1{margin:0;font-size:30px;line-height:1.25;letter-spacing:-.025em;font-weight:750}
+  .top p{margin:5px 0 0;color:var(--dim);font-size:12.5px}
+  .state-pill{flex:none;margin-top:3px;padding:5px 14px;border-radius:999px;border:1px solid var(--green-line);background:var(--green-soft);color:var(--green-d);font-size:12px;font-weight:650;white-space:nowrap}
+  .state-pill.neutral{background:var(--soft);border-color:var(--line);color:var(--muted)}
+  .state-pill.warn{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber)}
+
+  .banner{background:#fff;border:1px solid var(--line);border-radius:16px;padding:21px 24px;display:flex;gap:16px;align-items:center;box-shadow:0 1px 2px rgba(16,24,40,.03);margin-bottom:16px}
+  .banner-ico{width:48px;height:48px;border-radius:50%;background:var(--green-soft);border:1px solid var(--green-line);display:grid;place-items:center;flex:none;color:var(--green);font-weight:800;font-size:20px}
+  .banner-ico.warn{background:var(--amber-soft);border-color:var(--amber-line);color:var(--amber)}
+  .banner-ico.plain{background:var(--blue-soft);border-color:#cfe0ff;color:var(--blue)}
+  .spinner{width:21px;height:21px;border-radius:50%;border:2px solid #d6eee0;border-top-color:var(--green);animation:spin .95s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .banner h2{margin:0 0 4px;font-size:17px;font-weight:750}
+  .banner p{margin:0;color:var(--muted);font-size:12.8px}
+
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.03);padding:22px 24px;margin-bottom:16px}
+  .card > h3{margin:0 0 14px;font-size:14px;font-weight:750;letter-spacing:.01em}
+
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .step{border:1px solid #eef1f6;background:var(--soft);border-radius:12px;padding:14px 8px 13px;display:flex;flex-direction:column;align-items:center;gap:9px;color:#a7b1c2;font-size:12.8px;font-weight:650;text-align:center;transition:.2s}
+  .step-dot{width:8px;height:8px;border-radius:50%;background:#ccd4e0;transition:.2s}
+  .step.done{background:var(--green-soft);border-color:#d5f0e2;color:var(--green-d)}
+  .step.done .step-dot{background:#20b26b}
+  .step.active{background:#fff;border-color:#cfe6da;color:var(--green-d);box-shadow:0 8px 20px rgba(16,24,40,.07)}
+  .step.active .step-dot{background:var(--green);box-shadow:0 0 0 4px rgba(15,157,88,.12)}
+  .step.done.final{background:#fff;border-color:#cfe6da;color:var(--green-d);box-shadow:0 8px 20px rgba(16,24,40,.07)}
+
+  .detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .kv{background:#f8fafc;border:1px solid #eef2f7;border-radius:10px;padding:11px 14px;min-width:0}
+  .kv span{display:block;color:var(--dim);font-size:11px;margin-bottom:2px}
+  .kv b{display:block;color:var(--ink);font-size:13.5px;font-weight:700;line-height:1.5;word-break:break-word}
+  .kv.wide{grid-column:1/-1}
+  .kv b.sha{font-size:12px;font-weight:600;letter-spacing:.01em}
+  .kv b.green{color:var(--green)}
+  .kv b.danger{color:var(--red)}
+  .kv b.amber{color:var(--amber)}
+
+  .auto-line{text-align:center;color:var(--dim);font-size:11.5px;margin:14px 0 0}
+  .foot-mark{margin-top:38px;color:#b3bdcc;font-size:10px;letter-spacing:.14em}
+
+  /* 提交表单 */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+  .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .field.span2{grid-column:1/-1}
+  .field > span{font-size:12.5px;font-weight:650;color:#344054}
+  .field em{font-style:normal;color:var(--red)}
+  .field input,.field select,.field textarea{width:100%;border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);font-size:13.5px;outline:none;transition:.15s}
+  .field textarea{resize:vertical;min-height:96px;line-height:1.65}
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:#8fb3f5;box-shadow:0 0 0 3px rgba(31,111,235,.10)}
+  .field input::placeholder,.field textarea::placeholder{color:#b3bdcc}
+  .field small{align-self:flex-end;color:var(--dim);font-size:11px;margin-top:-2px}
+  .form-err{display:none;margin-top:14px;padding:10px 12px;border-radius:9px;background:var(--red-soft);border:1px solid var(--red-line);color:var(--red);font-size:12.5px}
+  .form-err.on{display:block}
+  .form-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:650;border:1px solid transparent;cursor:pointer;transition:.16s;white-space:nowrap}
+  .btn.primary{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(31,111,235,.20)}
+  .btn.primary:hover{background:var(--blue-d)}
+  .btn.primary:disabled{opacity:.55;cursor:default}
+  .btn.ghost{border-color:var(--line-2);background:#fff;color:#344054}
+  .btn.ghost:hover{border-color:#b8cdf3;color:var(--blue)}
+  .form-tip{margin:12px 0 0;color:var(--dim);font-size:11.5px}
+  .recent{margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:14px}
+  .recent h3{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+  .recent a{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid #f1f4f9;font-size:12.5px;color:#344054}
+  .recent a:first-of-type{border-top:0}
+  .recent a:hover{color:var(--blue)}
+  .recent a span:last-child{color:var(--dim);font-size:11.5px;white-space:nowrap}
+  .missing{text-align:center;padding:44px 24px}
+  .missing h2{margin:0 0 8px;font-size:18px}
+  .missing p{margin:0 0 18px;color:var(--muted);font-size:13px}
+
+  @media(max-width:900px){
+    .shell{grid-template-columns:1fr}
+    .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 18px;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap}
+    .brand{padding:0 12px 0 0}
+    .brand small{display:none}
+    .side nav{flex-direction:row;flex-wrap:wrap;margin-left:auto}
+    .side nav a{padding:7px 10px}
+    .side nav a.sep{margin-top:0;padding-top:7px;border-top:0}
+    .side nav a:not(.active){display:none}
+    .side-foot{display:none}
+    .main{padding:24px 18px 40px}
+  }
+  @media(max-width:620px){
+    .top h1{font-size:24px}
+    .card{padding:18px 16px;border-radius:14px}
+    .banner{padding:17px 16px;border-radius:14px}
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .detail-grid{grid-template-columns:1fr}
+    .form-grid{grid-template-columns:1fr}
+    .kv.wide{grid-column:auto}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="brand" href="/" aria-label="C2H6O 首页">
+      <span class="mark">C</span>
+      <span><b>C2H6O</b><small>安全防护</small></span>
+    </a>
+    <nav>
+      <a class="active" href="/fp"><span class="nav-dot"></span>误报分析</a>
+      <a class="sep" href="/download">下载客户端</a>
+      <a href="/play">验证游乐场</a>
+      <a href="/">返回官网</a>
+    </nav>
+    <div class="side-foot">FALSE POSITIVE<br>CLOUD REVIEW · ALPHA</div>
+  </aside>
+
+  <main class="main"><div class="inner">
+    <div class="top">
+      <div>
+        <h1 id="page-title">误报分析</h1>
+        <p id="page-sub">提交被误拦的文件，云端复核后给出结论</p>
+      </div>
+      <span class="state-pill neutral" id="state-pill">在线提交</span>
+    </div>
+
+    <!-- 提交表单 -->
+    <div id="form-view">
+      <div class="banner">
+        <div class="banner-ico plain">!</div>
+        <div>
+          <h2>被误判了？把文件信息告诉我们</h2>
+          <p>提交后会生成一份专属报告，云端自动核对样本库，必要时转人工复核；确认误报后将加入良好缓存。</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>误报反馈</h3>
+        <form id="fp-form" novalidate>
+          <div class="form-grid">
+            <label class="field"><span>文件名称 <em>*</em></span>
+              <input id="f-name" type="text" maxlength="200" autocomplete="off" placeholder="例如 GTWall.exe">
+            </label>
+            <label class="field"><span>拦截原因 <em>*</em></span>
+              <select id="f-reason">
+                <option value="static">静态特征拦截</option>
+                <option value="behavior">行为拦截</option>
+                <option value="cloud" selected>云端判定拦截</option>
+                <option value="quarantine">文件被隔离</option>
+                <option value="other">其它拦截</option>
+              </select>
+            </label>
+            <label class="field span2"><span>SHA-256 <em>*</em></span>
+              <input id="f-sha" class="mono" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="64 位十六进制，可在隔离区或客户端日志中查看">
+            </label>
+            <label class="field span2"><span>详细说明</span>
+              <textarea id="f-detail" maxlength="2000" placeholder="什么时候被拦截的？是哪个软件、哪个版本？是否影响正常使用？"></textarea>
+              <small id="detail-count">0 / 2000</small>
+            </label>
+            <label class="field span2"><span>联系邮箱（可选）</span>
+              <input id="f-email" type="email" maxlength="200" autocomplete="email" placeholder="需要补充材料时联系你，不会公开">
+            </label>
+          </div>
+          <div class="form-err" id="form-err"></div>
+          <div class="form-actions">
+            <button class="btn primary" id="f-submit" type="submit">提交误报反馈</button>
+            <a class="btn ghost" href="/download">下载客户端</a>
+          </div>
+          <p class="form-tip">提交后会生成专属报告页面，地址里带有查看凭证，请勿随意分享；同一文件重复提交会自动复用最近的报告。</p>
+        </form>
+      </div>
+      <div class="recent" id="recent-box" style="display:none">
+        <h3>最近提交</h3>
+        <div id="recent-list"></div>
+      </div>
+    </div>
+
+    <!-- 报告详情 -->
+    <div id="report-view" style="display:none">
+      <div class="banner" id="status-banner">
+        <div class="banner-ico" id="banner-ico"><span class="spinner"></span></div>
+        <div>
+          <h2 id="banner-title">分析中</h2>
+          <p id="banner-desc">云端正在分析样本，页面会自动更新结论。</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>处理进度</h3>
+        <div class="steps" id="steps">
+          <div class="step"><i class="step-dot"></i><span>已提交</span></div>
+          <div class="step"><i class="step-dot"></i><span>云端分析</span></div>
+          <div class="step"><i class="step-dot"></i><span>待人工审批</span></div>
+          <div class="step"><i class="step-dot"></i><span>已完成</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>详细信息</h3>
+        <div class="detail-grid">
+          <div class="kv"><span>报告编号</span><b id="d-id">—</b></div>
+          <div class="kv"><span>状态</span><b id="d-status">—</b></div>
+          <div class="kv"><span>结论</span><b id="d-conclusion" class="green">分析中</b></div>
+          <div class="kv"><span>拦截原因</span><b id="d-reason">—</b></div>
+          <div class="kv wide"><span>文件</span><b id="d-file">—</b></div>
+          <div class="kv wide"><span>SHA256</span><b id="d-sha" class="mono sha">—</b></div>
+          <div class="kv"><span>威胁等级</span><b id="d-threat">未知</b></div>
+          <div class="kv"><span>分数</span><b id="d-score">—</b></div>
+          <div class="kv wide" id="d-note-wrap" style="display:none"><span>处理说明</span><b id="d-note">—</b></div>
+          <div class="kv wide" id="d-detail-wrap" style="display:none"><span>补充说明</span><b id="d-detail">—</b></div>
+        </div>
+      </div>
+      <div class="form-actions" style="justify-content:center;margin-top:4px">
+        <button class="btn ghost" id="btn-refresh" type="button">立即刷新</button>
+        <a class="btn ghost" href="/fp">提交新的反馈</a>
+        <a class="btn primary" href="/download">下载客户端</a>
+      </div>
+      <p class="auto-line" id="auto-line">页面每 3 秒自动刷新，无需手动操作。</p>
+    </div>
+
+    <!-- 报告不存在 -->
+    <div id="missing-view" style="display:none">
+      <div class="card missing">
+        <h2>找不到这份报告</h2>
+        <p id="missing-desc">链接可能不完整，或者报告凭证不正确。</p>
+        <a class="btn primary" href="/fp">提交一份新的误报反馈</a>
+      </div>
+    </div>
+
+    <div class="foot-mark">FALSE POSITIVE · C2H6O ENDPOINT SECURITY</div>
+  </div></main>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var REAL_RE = /^[0-9a-f]{64}$/;
+  var TOKEN_RE = /^[0-9a-f]{32}$/;
+  var RECENT_KEY = 'c2h6o_fp_recent';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function showOnly(id) {
+    ['form-view', 'report-view', 'missing-view'].forEach(function (x) { $(x).style.display = x === id ? '' : 'none'; });
+    $('auto-line').style.display = id === 'report-view' ? '' : 'none';
+  }
+
+  // ---------- 提交表单 ----------
+  function readRecent() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(arr) ? arr.filter(function (x) { return x && TOKEN_RE.test(x.t); }).slice(0, 6) : [];
+    } catch (e) { return []; }
+  }
+  function saveRecent(item) {
+    var arr = readRecent().filter(function (x) { return x.t !== item.t; });
+    arr.unshift(item);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(arr.slice(0, 6))); } catch (e) {}
+  }
+  function renderRecent() {
+    var arr = readRecent();
+    if (!arr.length) { $('recent-box').style.display = 'none'; return; }
+    $('recent-box').style.display = '';
+    $('recent-list').innerHTML = arr.map(function (r) {
+      return '<a href="/fp?t=' + encodeURIComponent(r.t) + '"><span>' + esc(r.name || '未命名文件') + '</span><span>' + esc(fmtTime(r.time)) + ' →</span></a>';
+    }).join('');
+  }
+  function initForm() {
+    showOnly('form-view');
+    $('page-title').textContent = '误报分析';
+    $('page-sub').textContent = '提交被误拦的文件，云端复核后给出结论';
+    $('state-pill').className = 'state-pill neutral';
+    $('state-pill').textContent = '在线提交';
+    renderRecent();
+
+    var shaInput = $('f-sha');
+    shaInput.addEventListener('input', function () {
+      var v = shaInput.value.replace(/\s+/g, '').toLowerCase();
+      if (v !== shaInput.value) shaInput.value = v;
+    });
+    var detail = $('f-detail');
+    detail.addEventListener('input', function () {
+      $('detail-count').textContent = detail.value.length + ' / 2000';
+    });
+
+    var btn = $('f-submit');
+    function err(msg) {
+      var box = $('form-err');
+      if (!msg) { box.className = 'form-err'; box.textContent = ''; return; }
+      box.className = 'form-err on'; box.textContent = msg;
+    }
+    $('fp-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      err('');
+      var name = $('f-name').value.trim();
+      var sha = $('f-sha').value.trim().toLowerCase();
+      var reason = $('f-reason').value;
+      var text = $('f-detail').value.trim();
+      var email = $('f-email').value.trim();
+      if (!name) { err('请填写被拦截的文件名称'); $('f-name').focus(); return; }
+      if (!REAL_RE.test(sha)) { err('SHA-256 应为 64 位十六进制字符串'); $('f-sha').focus(); return; }
+      if (email && (email.length < 5 || email.indexOf('@') < 1 || /\s/.test(email))) { err('邮箱格式不对'); $('f-email').focus(); return; }
+
+      btn.disabled = true; btn.textContent = '提交中…';
+      fetch('/fp/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: name, sha256: sha, reason: reason, detail: text, email: email })
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(j.error || ('提交失败（HTTP ' + r.status + '）'));
+          return j;
+        });
+      }).then(function (j) {
+        if (!j.t) throw new Error('提交失败，请稍后再试');
+        saveRecent({ t: j.t, name: name, time: Date.now() });
+        location.href = '/fp?t=' + encodeURIComponent(j.t);
+      }).catch(function (e2) {
+        err(e2.message || '网络异常，请稍后再试');
+        btn.disabled = false; btn.textContent = '提交误报反馈';
+      });
+    });
+  }
+
+  // ---------- 报告详情 ----------
+  var token = '';
+  var pollTimer = null;
+
+  var STATUS_TEXT = { submitted: '已提交', analyzing: '分析中', pending_review: '待人工审批', done: '已完成' };
+  var STEP_INDEX = { submitted: 0, analyzing: 1, pending_review: 2, done: 3 };
+
+  function metaFor(r) {
+    if (r.status === 'submitted') return {
+      tone: 'plain', spin: true, pill: '已提交', pillCls: '',
+      title: '已提交', desc: '报告已进入队列，稍后开始云端分析，页面会自动更新状态。'
+    };
+    if (r.status === 'analyzing') return {
+      tone: 'plain', spin: true, pill: '分析中', pillCls: '',
+      title: '分析中', desc: '云端正在分析样本，页面会自动更新结论。'
+    };
+    if (r.status === 'pending_review') return {
+      tone: 'plain', spin: true, pill: '待人工审批', pillCls: '',
+      title: '待人工审批', desc: '云端分析已完成，正在等待人工复核，页面会自动更新结论。'
+    };
+    if (r.conclusion === 'confirmed_fp') return {
+      tone: 'ok', spin: false, icon: '✓', pill: '已完成', pillCls: '',
+      title: '已完成 · 确认误报', desc: '复核通过：该文件已被判定为误报，并已加入良好缓存。'
+    };
+    if (r.conclusion === 'not_fp') return {
+      tone: 'warn', spin: false, icon: '!', pill: '已完成', pillCls: 'warn',
+      title: '已完成 · 不构成误报', desc: '复核结论：拦截有依据，维持原判定。'
+    };
+    return {
+      tone: 'ok', spin: false, icon: '✓', pill: '已完成', pillCls: '',
+      title: '已完成', desc: '人工复核已完成。'
+    };
+  }
+
+  function renderReport(r) {
+    showOnly('report-view');
+    $('page-title').textContent = '误报分析报告';
+    $('page-sub').textContent = r.status === 'done' ? '分析已完成' : (r.status === 'pending_review' ? '等待人工复核' : '分析进行中');
+
+    var m = metaFor(r);
+    $('state-pill').className = 'state-pill ' + m.pillCls;
+    $('state-pill').textContent = m.pill;
+    $('banner-title').textContent = m.title;
+    $('banner-desc').textContent = m.desc;
+    var ico = $('banner-ico');
+    ico.className = 'banner-ico' + (m.tone === 'warn' ? ' warn' : '');
+    ico.innerHTML = m.spin ? '<span class="spinner"></span>' : esc(m.icon);
+
+    var idx = STEP_INDEX[r.status] == null ? 0 : STEP_INDEX[r.status];
+    var steps = $('steps').children;
+    var labels = ['已提交', '云端分析', '待人工审批', '已完成'];
+    for (var i = 0; i < steps.length; i++) {
+      var cls = 'step';
+      if (r.status === 'done') cls += (i < 3 ? ' done' : ' done final');
+      else if (i < idx) cls += ' done';
+      else if (i === idx) cls += ' active';
+      steps[i].className = cls;
+      steps[i].innerHTML = '<i class="step-dot"></i><span>' + labels[i] + '</span>';
+    }
+
+    $('d-id').textContent = r.id || '—';
+    $('d-status').textContent = STATUS_TEXT[r.status] || r.status || '—';
+    var concl = $('d-conclusion');
+    if (r.conclusion === 'confirmed_fp') { concl.textContent = '确认误报'; concl.className = 'green'; }
+    else if (r.conclusion === 'not_fp') { concl.textContent = '不构成误报'; concl.className = 'danger'; }
+    else if (r.status === 'pending_review') { concl.textContent = '待人工复核'; concl.className = ''; }
+    else if (r.status === 'done') { concl.textContent = '已完成'; concl.className = 'green'; }
+    else { concl.textContent = '分析中'; concl.className = 'green'; }
+
+    $('d-reason').textContent = r.blockReason || r.reasonLabel || '—';
+    $('d-file').textContent = r.fileName || '—';
+    $('d-sha').textContent = r.sha256 || '—';
+    $('d-threat').textContent = r.threatLevel || '未知';
+    $('d-score').textContent = (r.score === null || r.score === undefined) ? '—' : String(r.score);
+
+    var note = r.adminNote || r.analysisNote || '';
+    $('d-note-wrap').style.display = note ? '' : 'none';
+    $('d-note').textContent = note;
+
+    $('d-detail-wrap').style.display = r.detail ? '' : 'none';
+    $('d-detail').textContent = r.detail || '';
+
+    if (r.status === 'done') {
+      $('auto-line').textContent = '分析已完成，结论已更新。';
+    } else {
+      $('auto-line').textContent = '页面每 3 秒自动刷新，无需手动操作。';
+    }
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  function fetchReport(manual) {
+    if (!token) return;
+    if (manual) $('btn-refresh').disabled = true;
+    fetch('/fp/api/report/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.status === 404) {
+            stopPolling();
+            showOnly('missing-view');
+            $('page-title').textContent = '误报分析';
+            $('page-sub').textContent = '报告不存在或链接不完整';
+            $('state-pill').className = 'state-pill neutral';
+            $('state-pill').textContent = '未找到';
+            $('missing-desc').textContent = j.error || '链接可能不完整，或者报告凭证不正确。';
+            return null;
+          }
+          if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+          return j;
+        });
+      })
+      .then(function (j) {
+        if (j && j.report) {
+          renderReport(j.report);
+          if (j.report.status === 'done') stopPolling();
+        }
+      })
+      .catch(function () {
+        if ($('report-view').style.display !== 'none') {
+          $('auto-line').textContent = '刷新失败，稍后会自动重试…';
+        }
+      })
+      .finally(function () {
+        if (manual) $('btn-refresh').disabled = false;
+      });
+  }
+
+  function initReport(t) {
+    token = t;
+    showOnly('report-view');
+    $('page-title').textContent = '误报分析报告';
+    $('page-sub').textContent = '分析进行中';
+    $('state-pill').className = 'state-pill';
+    $('state-pill').textContent = '加载中';
+    $('btn-refresh').addEventListener('click', function () { fetchReport(true); });
+    fetchReport(false);
+    stopPolling();
+    pollTimer = setInterval(function () { fetchReport(false); }, 3000);
+  }
+
+  var qs = new URLSearchParams(location.search);
+  var t = (qs.get('t') || '').trim().toLowerCase();
+  if (t) {
+    if (TOKEN_RE.test(t)) initReport(t);
+    else {
+      showOnly('missing-view');
+      $('page-title').textContent = '误报分析';
+      $('page-sub').textContent = '报告不存在或链接不完整';
+      $('state-pill').className = 'state-pill neutral';
+      $('state-pill').textContent = '未找到';
+      $('missing-desc').textContent = '报告链接里的查看凭证格式不对，请核对完整链接。';
+    }
+  } else {
+    initForm();
+  }
+})();
+</script>
+</body>
+</html>
