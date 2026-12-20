@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""C2H6O 固定代码发版脚本（root 侧，由 systemd path 单元触发）。
+
+应用（c2h6o 用户）只负责写 /var/lib/c2h6o/code/deploy-request.json；
+本脚本只接受固定的仓库路径与固定的 dotnet publish 项目，不接受任何命令参数。
+流程：校验请求与工作区干净 -> 构建 -> 备份 -> 替换云端与静态文件 -> 重启 -> 健康检查（失败回滚）。
+"""
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = Path("/opt/c2h6o-code/repo")
+PUBLISH = Path("/opt/c2h6o-code/publish")
+CLOUD = Path("/opt/c2h6o-cloud")
+SITE = Path("/srv/c2h6o-site")
+DEPLOY = Path("/var/lib/c2h6o/code")
+REQ = DEPLOY / "deploy-request.json"
+STATUS = DEPLOY / "deploy-status.json"
+LOG = DEPLOY / "deploy.log"
+BACKUPS = DEPLOY / "backups"
+CSProj = REPO / "cloud/C2H6O.Cloud/C2H6O.Cloud.csproj"
+DOTNET = "/usr/bin/dotnet"
+RUN_USER = "c2h6o"
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def log(msg):
+    DEPLOY.mkdir(parents=True, exist_ok=True)
+    line = f"[{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n"
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(line)
+        if os.path.getsize(LOG) > 2 * 1024 * 1024:
+            with open(LOG, "rb") as f:
+                f.seek(-1024 * 1024, os.SEEK_END)
+                tail = f.read()
+            with open(LOG, "wb") as f:
+                f.write(tail)
+        os.chmod(LOG, 0o644)
+        try:
+            shutil.chown(LOG, RUN_USER, RUN_USER)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def log_tail(limit=8000):
+    try:
+        if not LOG.exists():
+            return ""
+        data = LOG.read_text(encoding="utf-8", errors="replace")
+        return data[-limit:]
+    except Exception:
+        return ""
+
+
+class Deploy:
+    def __init__(self, req_id, commit):
+        self.req_id = req_id
+        self.commit = commit
+        self.started = now_ms()
+        self.steps = []
+        self.phase = "running"
+        self.ok = None
+        self.message = "开始处理"
+        self.write()
+
+    def step(self, key, label, state, note=""):
+        self.steps.append({
+            "key": key,
+            "label": label,
+            "state": state,
+            "note": note[:2000],
+            "at": now_ms(),
+        })
+        log(f"[{key}] {state}: {label} {note}")
+        self.phase = "running"
+        self.write()
+
+    def write(self):
+        DEPLOY.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "id": self.req_id,
+            "commit": self.commit,
+            "phase": self.phase,
+            "ok": self.ok,
+            "message": self.message,
+            "startedAtMs": self.started,
+            "updatedAtMs": now_ms(),
+            "finishedAtMs": 0 if self.ok is None else now_ms(),
+            "steps": self.steps,
+            "logTail": log_tail(),
+        }
+        tmp = STATUS.with_suffix(".json.tmp")
+        try:
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.chmod(tmp, 0o644)
+            try:
+                shutil.chown(tmp, RUN_USER, RUN_USER)
+            except Exception:
+                pass
+            os.replace(tmp, STATUS)
+        except Exception as e:
+            log(f"写状态失败: {e}")
+
+    def finish(self, ok, phase, message):
+        self.ok = ok
+        self.phase = phase
+        self.message = message
+        self.write()
+        log(f"结束 ok={ok} phase={phase}: {message}")
+
+
+def run(cmd, timeout=120, cwd=None, user=None):
+    if user:
+        cmd = ["runuser", "-u", user, "--"] + cmd
+    try:
+        p = subprocess.run(cmd, cwd=str(cwd) if cwd else None, env=None,
+                           capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "").strip()
+        err = (p.stderr or "").strip()
+        if out:
+            log("$ " + " ".join(cmd) + "\n" + out[-3000:])
+        if err:
+            log("stderr: " + err[-3000:])
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        log("超时: " + " ".join(cmd))
+        return 124, "", "命令执行超时"
+    except Exception as e:
+        log("执行异常: " + str(e))
+        return 1, "", str(e)
+
+
+def git(args, timeout=30):
+    return run(["git", "-C", str(REPO)] + args, timeout=timeout)
+
+
+def health_ok():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:5080/healthz", timeout=2) as r:
+            body = r.read().decode("utf-8", errors="replace")
+        data = json.loads(body)
+        return bool(data.get("ok")) and bool(data.get("db"))
+    except Exception:
+        return False
+
+
+def wait_health(seconds=25):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if health_ok():
+            return True
+        time.sleep(1)
+    return False
+
+
+def list_files(root: Path):
+    result = []
+    if not root.exists():
+        return result
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in (".git",)]
+        for name in filenames:
+            if ".bak" in name:
+                continue
+            full = Path(dirpath) / name
+            try:
+                result.append(str(full.relative_to(root)))
+            except Exception:
+                pass
+    return sorted(result)
+
+
+def main():
+    if not REQ.exists():
+        return
+    try:
+        req = json.loads(REQ.read_text(encoding="utf-8"))
+    except Exception as e:
+        log(f"请求文件无法解析: {e}")
+        try:
+            REQ.unlink()
+        except Exception:
+            pass
+        return
+
+    req_id = str(req.get("id") or "")[:40]
+    commit = str(req.get("commit") or "").strip().lower()
+    actor = str(req.get("actor") or "unknown")[:80]
+
+    d = Deploy(req_id, commit)
+    try:
+        REQ.unlink()
+    except Exception:
+        pass
+
+    # 0. 校验参数与工作区
+    d.step("validate", "校验发版请求与代码工作区", "running")
+    if not req_id or not (7 <= len(commit) <= 40) or any(c not in "0123456789abcdef" for c in commit):
+        d.step("validate", "校验发版请求与代码工作区", "fail", "请求参数不合法")
+        d.finish(False, "failed", "发版请求参数不合法")
+        return
+    if not REPO.exists() or not CSProj.exists():
+        d.step("validate", "校验发版请求与代码工作区", "fail", "代码工作区或项目文件不存在")
+        d.finish(False, "failed", "代码工作区不存在")
+        return
+
+    rc, head, err = git(["rev-parse", "HEAD"])
+    head = head.strip().lower()
+    if rc != 0 or not head:
+        d.step("validate", "校验发版请求与代码工作区", "fail", err or "读取 HEAD 失败")
+        d.finish(False, "failed", "无法读取代码工作区 HEAD")
+        return
+    rc, st, err = git(["status", "--porcelain=v1"])
+    if rc != 0 or st.strip():
+        d.step("validate", "校验发版请求与代码工作区", "fail", "工作区存在未提交更改")
+        d.finish(False, "failed", "代码工作区存在未提交更改，请先提交")
+        return
+    if not head.startswith(commit):
+        d.step("validate", "校验发版请求与代码工作区", "fail",
+               f"HEAD={head[:8]} 与请求提交 {commit[:8]} 不一致")
+        d.finish(False, "failed", "请求提交与工作区 HEAD 不一致")
+        return
+    d.step("validate", "校验发版请求与代码工作区", "ok", f"HEAD={head[:8]} actor={actor}")
+
+    # 1. 构建
+    d.message = "正在构建 C2H6O.Cloud"
+    d.write()
+    d.step("build", "dotnet publish 构建云端服务", "running")
+    try:
+        if PUBLISH.exists():
+            shutil.rmtree(PUBLISH)
+        PUBLISH.mkdir(parents=True, exist_ok=True)
+        shutil.chown(PUBLISH, RUN_USER, RUN_USER)
+    except Exception as e:
+        d.step("build", "dotnet publish 构建云端服务", "fail", str(e))
+        d.finish(False, "failed", "准备构建目录失败")
+        return
+
+    env_prefix = [
+        "env",
+        "HOME=/home/c2h6o",
+        "NUGET_PACKAGES=/opt/c2h6o-code/.nuget",
+        "DOTNET_CLI_HOME=/opt/c2h6o-code/.dotnet",
+        "DOTNET_NOLOGO=1",
+        "DOTNET_CLI_TELEMETRY_OPTOUT=1",
+    ]
+    rc, out, err = run(
+        ["runuser", "-u", RUN_USER, "--"] + env_prefix + [
+            DOTNET, "publish", str(CSProj), "-c", "Release", "-o", str(PUBLISH), "--nologo",
+        ],
+        timeout=240, cwd=REPO,
+    )
+    if rc != 0 or not (PUBLISH / "C2H6O.Cloud.dll").exists():
+        msg = (err or out or "dotnet publish 失败")[-1200:]
+        d.step("build", "dotnet publish 构建云端服务", "fail", msg)
+        d.finish(False, "failed", "构建失败：" + msg[-300:])
+        return
+    d.step("build", "dotnet publish 构建云端服务", "ok", "构建成功")
+
+    # 2. 备份当前线上文件
+    d.message = "正在备份线上文件"
+    d.write()
+    d.step("backup", "备份线上云端与静态文件", "running")
+    backup_dir = BACKUPS / f"{time.strftime('%Y%m%d-%H%M%S')}-{req_id}"
+    backup_cloud = backup_dir / "cloud"
+    backup_site = backup_dir / "site"
+    cloud_rels = list_files(PUBLISH)
+    cloud_existed = {}
+    site_rels = []
+    try:
+        backup_cloud.mkdir(parents=True, exist_ok=True)
+        for rel in cloud_rels:
+            src = CLOUD / rel
+            cloud_existed[rel] = src.exists()
+            if src.exists() and src.is_file():
+                dst = backup_cloud / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+
+        # 找出 repo cloud/site 相对当前站点有差异的文件（用于回滚）
+        rc, out, err = run([
+            "rsync", "-rcn", "--exclude=*.bak*", "--out-format=%n",
+            str(REPO / "cloud/site") + "/", str(SITE) + "/",
+        ], timeout=60)
+        if rc == 0:
+            for line in out.splitlines():
+                line = line.strip()
+                if not line or line.endswith("/"):
+                    continue
+                rel = line.lstrip("/")
+                if rel.startswith("deleting "):
+                    continue
+                site_rels.append(rel)
+                src = SITE / rel
+                if src.exists() and src.is_file():
+                    dst = backup_site / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+        d.step("backup", "备份线上云端与静态文件", "ok",
+               f"云端 {sum(1 for v in cloud_existed.values() if v)} 个文件，站点 {len(site_rels)} 个改动文件")
+    except Exception as e:
+        d.step("backup", "备份线上云端与静态文件", "fail", str(e))
+        d.finish(False, "failed", "备份失败：" + str(e))
+        return
+
+    # 3. 替换文件
+    d.message = "正在替换线上文件"
+    d.write()
+    d.step("install", "替换云端程序与静态站点文件", "running")
+    rc, out, err = run([
+        "rsync", "-a", "--exclude=*.bak*",
+        str(REPO / "cloud/site") + "/", str(SITE) + "/",
+        "--chown=www-data:www-data", "--chmod=D755,F644",
+    ], timeout=60)
+    if rc != 0:
+        d.step("install", "替换云端程序与静态站点文件", "fail", err or out)
+        d.finish(False, "failed", "替换静态文件失败")
+        return
+    rc, out, err = run([
+        "rsync", "-a", "--exclude=*.bak*", str(PUBLISH) + "/", str(CLOUD) + "/",
+    ], timeout=60)
+    if rc != 0:
+        d.step("install", "替换云端程序与静态站点文件", "fail", err or out)
+        d.finish(False, "failed", "替换云端程序失败")
+        return
+    run(["chown", "-R", f"{RUN_USER}:{RUN_USER}", str(CLOUD)], timeout=30)
+    run(["chmod", "-R", "go-rwx", str(CLOUD)], timeout=30)
+    d.step("install", "替换云端程序与静态站点文件", "ok", f"云端 {len(cloud_rels)} 个文件已同步")
+
+    # 4. 重启与健康检查
+    d.message = "正在重启服务并做健康检查"
+    d.write()
+    d.step("restart", "重启 c2h6o-cloud 并健康检查", "running")
+    rc, out, err = run(["systemctl", "restart", "c2h6o-cloud"], timeout=30)
+    if rc == 0 and wait_health(25):
+        d.step("restart", "重启 c2h6o-cloud 并健康检查", "ok", "服务已恢复，/healthz 正常")
+        d.finish(True, "done", f"发版成功：{head[:8]} 已上线")
+        prune_backups()
+        return
+
+    d.step("restart", "重启 c2h6o-cloud 并健康检查", "fail", "服务未通过健康检查，开始回滚")
+    d.message = "健康检查失败，正在回滚"
+    d.write()
+    d.step("rollback", "回滚到上一版本", "running")
+    try:
+        for rel in cloud_rels:
+            dst = CLOUD / rel
+            if cloud_existed.get(rel):
+                src = backup_cloud / rel
+                if src.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, dst)
+            else:
+                if dst.exists():
+                    dst.unlink()
+        for rel in site_rels:
+            dst = SITE / rel
+            src = backup_site / rel
+            if src.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+        run(["chown", "-R", f"{RUN_USER}:{RUN_USER}", str(CLOUD)], timeout=30)
+        run(["chmod", "-R", "go-rwx", str(CLOUD)], timeout=30)
+        run(["chown", "-R", "www-data:www-data", str(SITE)], timeout=60)
+        run(["systemctl", "restart", "c2h6o-cloud"], timeout=30)
+        ok = wait_health(25)
+        d.step("rollback", "回滚到上一版本", "ok" if ok else "fail",
+               "已恢复旧版本并重启" if ok else "回滚后仍未通过健康检查，请人工检查")
+        d.finish(False, "failed", "发版失败，已回滚旧版本" if ok else "发版失败且回滚后健康检查仍失败，请人工排查")
+    except Exception as e:
+        d.step("rollback", "回滚到上一版本", "fail", str(e))
+        d.finish(False, "failed", "回滚失败：" + str(e))
+
+
+def prune_backups():
+    try:
+        dirs = sorted([p for p in BACKUPS.iterdir() if p.is_dir()], key=lambda p: p.name)
+        for old in dirs[:-5]:
+            shutil.rmtree(old, ignore_errors=True)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()

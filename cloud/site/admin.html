@@ -413,6 +413,7 @@
       <a href="#feedback" data-view="feedback">反馈</a>
       <a href="#security" data-view="security">安全扫描</a>
       <a href="#maintenance" data-view="maintenance">快速维护</a>
+      <a href="/admin/code">代码维护 ↗</a>
       <a href="#server" data-view="server" id="nav-server" style="display:none">服务器管理</a>
       <a href="/admin-workshop">协作审核 ↗</a>
     </nav>
@@ -687,6 +688,14 @@
         <div style="padding:14px 16px 16px">
           <div id="mt-msg" style="font-size:12.5px;line-height:1.7;min-height:20px;margin-bottom:10px;color:#6b7688"></div>
           <div class="mt-grid" id="mt-actions">
+            <div class="mt-act" style="border-color:#bfdbfe;background:#f5f9ff">
+              <h3>代码维护与发版 <span class="mt-risk mid" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe">受控发版</span></h3>
+              <p>打开类 VS Code 的在线编程工作区：查看/编辑 VPS 代码、保存、提交、同步 main、下载补丁，并可构建部署到线上。超级管理员可直接编辑与发版；普通管理员需先报备「代码维护授权」，发版需另行报备并由超管批准，操作全程写入审计日志。</p>
+              <div class="row">
+                <a href="/admin/code" class="primary" style="display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;border-radius:8px;text-decoration:none;background:var(--blue);color:#fff;font-weight:600;width:auto">打开代码维护工作区 ↗</a>
+              </div>
+              <p style="font-size:11.5px;color:#7a879c">部署由 root 侧固定脚本完成：构建 → 备份 → 替换 → 重启 → 健康检查，失败自动回滚。</p>
+            </div>
             <div class="mt-act">
               <h3>临时关闭功能开关 <span class="mt-risk mid">中风险</span></h3>
               <p>进入 30 秒倒计时后关闭指定功能，正在使用的用户会实时看到关闭提醒和进度。</p>
@@ -2750,7 +2759,9 @@
     cloudrive_sync: '立即镜像样本到云盘',
     ban_sync: '刷新 IP 封禁名单',
     housekeeping: '清理过期数据',
-    security_scan: '启动安全体检'
+    security_scan: '启动安全体检',
+    code_maintenance: '代码维护授权',
+    code_deploy: '构建并部署代码'
   };
   var MT_STATUS = {
     pending: '待审批', approved: '已批准', rejected: '已驳回',

@@ -1,0 +1,11 @@
+[Unit]
+Description=C2H6O code build and deploy handler (root fixed script)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/c2h6o-code-deploy
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=360

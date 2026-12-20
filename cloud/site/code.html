@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>C2H6O · 代码维护</title>
+<style>
+  :root{
+    --bg:#1e1e1e; --side:#252526; --side2:#2d2d2d; --act:#333333; --editor:#1e1e1e;
+    --border:#3c3c3c; --border2:#2b2b2b; --ink:#cccccc; --ink2:#e7e7e7; --mut:#8b8b8b;
+    --blue:#007acc; --blue2:#0e639c; --green:#4ec9b0; --amber:#dcdcaa; --red:#f48771;
+    --purple:#c586c0; --status:#007acc; --tab:#2d2d2d; --tab-active:#1e1e1e; --hover:#2a2d2e;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+  button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+  input,textarea{font:inherit;color:inherit}
+  a{color:#4daafc;text-decoration:none}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#424242;border:2px solid transparent;background-clip:padding-box;border-radius:8px}
+  ::-webkit-scrollbar-thumb:hover{background:#4f4f4f;border:2px solid transparent;background-clip:padding-box}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  #app{height:100vh;display:flex;flex-direction:column;min-width:960px}
+
+  /* ---------- 标题栏 ---------- */
+  .titlebar{height:40px;flex:none;background:#323233;border-bottom:1px solid #1f1f1f;display:flex;align-items:center;gap:10px;padding:0 10px}
+  .tb-left,.tb-right{display:flex;align-items:center;gap:7px}
+  .tb-center{flex:1;text-align:center;font-size:12px;color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .back{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;color:#cfcfcf;background:#3a3a3c;font-size:12px}
+  .back:hover{background:#4a4a4d;color:#fff}
+  .brand{font-weight:700;font-size:13px;color:#fff;letter-spacing:.3px;white-space:nowrap}
+  .brand span{color:#4daafc;font-weight:600;margin-left:2px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#3a3a3c;color:#bdbdbd;white-space:nowrap;font-family:ui-monospace,Consolas,monospace}
+  .mode-pill{font-size:11px;padding:2px 9px;border-radius:999px;font-weight:600;white-space:nowrap}
+  .mode-pill.readonly{background:#49351c;color:#f0c674;border:1px solid #6b4c24}
+  .mode-pill.edit{background:#173b2b;color:#73d0a9;border:1px solid #235c43}
+  .mode-pill.super{background:#103a52;color:#7ad0f5;border:1px solid #1a5d82}
+  .tb-btn{padding:5px 10px;border-radius:5px;background:#3a3a3c;color:#d6d6d6;font-size:12px;white-space:nowrap}
+  .tb-btn:hover:not(:disabled){background:#4a4a4d;color:#fff}
+  .tb-btn:disabled{opacity:.4;cursor:not-allowed}
+  .tb-btn.primary{background:var(--blue);color:#fff}
+  .tb-btn.primary:hover:not(:disabled){background:#1792d3}
+  .tb-btn.warn{background:#8a5a12;color:#fff}
+  .tb-btn.warn:hover:not(:disabled){background:#a26a16}
+
+  /* ---------- 工作区 ---------- */
+  .workbench{flex:1;display:flex;min-height:0}
+  .activitybar{width:46px;flex:none;background:var(--act);border-right:1px solid #252526;display:flex;flex-direction:column;align-items:center;padding:5px 0;gap:2px}
+  .activitybar button,.activitybar a{width:38px;height:38px;display:flex;align-items:center;justify-content:center;border-radius:7px;font-size:18px;color:#9d9d9d;position:relative}
+  .activitybar button:hover,.activitybar a:hover{color:#fff;background:#424244}
+  .activitybar button.active{color:#fff;background:#4a4a4d}
+  .activitybar button.active::before{content:"";position:absolute;left:-5px;top:7px;bottom:7px;width:2px;background:#fff;border-radius:1px}
+  .activitybar .spacer{flex:1}
+  .sidebar{width:272px;flex:none;background:var(--side);border-right:1px solid #1f1f1f;display:flex;flex-direction:column;min-height:0}
+  .side-head{height:34px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#b8b8b8;border-bottom:1px solid #1f1f1f}
+  .side-sub{font-size:10.5px;color:#7f7f7f;text-transform:none;letter-spacing:0;font-family:ui-monospace,Consolas,monospace}
+  .side-panel{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px}
+  .side-input{width:100%;background:#3c3c3c;border:1px solid #4a4a4a;border-radius:4px;padding:5px 8px;font-size:12px;color:#e0e0e0;outline:none;margin-bottom:7px}
+  .side-input:focus{border-color:var(--blue)}
+  .side-btn{padding:5px 10px;border-radius:4px;background:var(--blue);color:#fff;font-size:12px;margin-bottom:7px}
+  .side-btn:hover{background:#1792d3}
+  .side-info{font-size:11.5px;color:#a8a8a8;line-height:1.65;margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
+  .tree{flex:1;overflow:auto;font-size:12.5px;user-select:none}
+  .tree .empty{color:#7f7f7f;padding:12px 4px;font-size:12px;user-select:text}
+  .tnode{display:flex;align-items:center;gap:5px;min-height:24px;padding:1px 6px;border-radius:4px;cursor:pointer;white-space:nowrap}
+  .tnode:hover{background:var(--hover)}
+  .tnode.active{background:#37373d;color:#fff}
+  .tnode .arrow{width:12px;display:inline-block;text-align:center;color:#9d9d9d;font-size:10px;flex:none}
+  .tnode .ico{width:15px;text-align:center;font-size:11px;font-weight:700;flex:none;font-family:ui-monospace,Consolas,monospace}
+  .tnode .name{overflow:hidden;text-overflow:ellipsis}
+  .tnode .mark{font-size:10.5px;margin-left:auto;padding-left:5px;flex:none}
+  .tnode .mark.m{color:#e2c08d}.tnode .mark.u{color:#73c991}.tnode .mark.d{color:#f48771}.tnode .mark.r{color:#c586c0}
+  .tnode.folder .name{color:#d0d0d0}
+  .ico.cs{color:#68a063}.ico.html{color:#e37933}.ico.css{color:#42a5f5}.ico.js{color:#f0db4f}.ico.json{color:#e2c08d}
+  .ico.md{color:#4daafc}.ico.py{color:#ffd43b}.ico.sh{color:#89e051}.ico.yml,.ico.yaml,.ico.conf{color:#c586c0}.ico.other{color:#9d9d9d}
+  .search-hit{padding:5px 6px;border-radius:4px;cursor:pointer;border-bottom:1px solid #2d2d2d}
+  .search-hit:hover{background:var(--hover)}
+  .search-hit b{display:block;font-size:11.5px;color:#e7e7e7;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .search-hit span{display:block;font-size:11px;color:#9d9d9d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scm-item{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:4px;cursor:pointer;font-size:12px}
+  .scm-item:hover{background:var(--hover)}
+  .scm-item .st{font-family:ui-monospace,Consolas,monospace;font-size:11px;font-weight:700;width:16px;flex:none}
+  .scm-item .path{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scm-item .act{font-size:10.5px;color:#9d9d9d;padding:1px 4px;border-radius:3px}
+  .scm-item .act:hover{background:#4a4a4d;color:#fff}
+  .deploy-steps{overflow:auto;font-size:11.5px}
+  .deploy-step{display:flex;gap:7px;padding:5px 4px;border-bottom:1px solid #2d2d2d;line-height:1.5}
+  .deploy-step .dot{flex:none;width:14px;text-align:center;font-family:ui-monospace,Consolas,monospace}
+  .deploy-step .lbl{color:#d6d6d6}.deploy-step .note{color:#8f8f8f;font-size:11px;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+  .deploy-step.ok .dot{color:#73c991}.deploy-step.fail .dot{color:#f48771}.deploy-step.running .dot{color:#75beff}
+  .req-list{flex:1;overflow:auto}
+  .req-card{border:1px solid #3a3a3a;border-radius:6px;padding:8px 9px;margin-bottom:8px;background:#2a2a2b;font-size:11.5px;line-height:1.6}
+  .req-card h4{margin:0 0 3px;font-size:12px;color:#e7e7e7;font-weight:600;white-space:normal;word-break:break-word}
+  .req-card .meta{color:#9a9a9a;word-break:break-word}
+  .req-card .row{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .req-btn{padding:3px 8px;border-radius:4px;background:#3a3a3c;color:#d6d6d6;font-size:11px}
+  .req-btn:hover{background:#4a4a4d;color:#fff}
+  .req-btn.ok{background:#1c5a3a;color:#b9efd1}.req-btn.ok:hover{background:#24724a}
+  .req-btn.danger{background:#6b2b26;color:#ffd2cc}.req-btn.danger:hover{background:#85352e}
+  .req-btn.blue{background:#0e5a86;color:#c9ecff}.req-btn.blue:hover{background:#126fa5}
+  .req-pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;margin-left:4px}
+  .req-pill.pending{background:#4a3a1a;color:#f0c674}.req-pill.approved{background:#143c54;color:#7ad0f5}
+  .req-pill.used{background:#173b2b;color:#73d0a9}.req-pill.rejected,.req-pill.expired{background:#4a2724;color:#f0a39a}
+  .req-pill.cancelled,.req-pill.executing{background:#3a3a3c;color:#bdbdbd}
+
+  /* ---------- 编辑器 ---------- */
+  .editor-area{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--editor)}
+  .tabs{height:35px;flex:none;background:#252526;display:flex;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid #1f1f1f}
+  .tab{display:flex;align-items:center;gap:6px;padding:0 11px;min-width:120px;max-width:210px;background:var(--tab);border-right:1px solid #1f1f1f;font-size:12.5px;color:#9d9d9d;cursor:pointer;flex:none;position:relative;white-space:nowrap}
+  .tab:hover{color:#e7e7e7}
+  .tab.active{background:var(--tab-active);color:#fff;border-top:1px solid var(--blue)}
+  .tab .tname{overflow:hidden;text-overflow:ellipsis}
+  .tab .tdot{width:7px;height:7px;border-radius:50%;background:#e2c08d;flex:none}
+  .tab .tclose{font-size:14px;line-height:1;color:#9d9d9d;border-radius:3px;padding:0 2px;margin-left:2px}
+  .tab .tclose:hover{background:#4a4a4d;color:#fff}
+  .breadcrumb{height:27px;flex:none;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:11.5px;color:#9d9d9d;background:var(--editor);border-bottom:1px solid #262626;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .breadcrumb b{color:#d0d0d0;font-weight:500}
+  .editor-wrap{flex:1;min-height:120px;display:flex;overflow:hidden;position:relative}
+  .gutter{width:56px;flex:none;padding:8px 9px 8px 0;text-align:right;color:#858585;background:#1e1e1e;font:13.5px/21px ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Code",monospace;overflow:hidden;user-select:none;white-space:pre;border-right:1px solid #262626}
+  #editor{flex:1;width:100%;height:100%;resize:none;border:0;outline:none;background:transparent;color:#d4d4d4;font:13.5px/21px ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Code",monospace;padding:8px 14px 8px 10px;tab-size:4;white-space:pre;overflow:auto;caret-color:#aeafad}
+  #editor[readonly]{color:#b8b8b8}
+  .welcome{flex:1;display:flex;align-items:center;justify-content:center;color:#7f7f7f}
+  .welcome-box{text-align:center;max-width:560px;padding:30px}
+  .welcome-logo{font-size:28px;font-weight:800;color:#e7e7e7;letter-spacing:1px;margin-bottom:12px}
+  .welcome-logo b{color:#4daafc}
+  .welcome-box p{font-size:13px;line-height:1.8;margin:0 0 16px}
+  .welcome-keys{font-size:12px;color:#9a9a9a;line-height:2}
+  .welcome-keys span{display:inline-block;background:#333;border:1px solid #4a4a4a;border-radius:4px;padding:1px 6px;margin:0 4px 0 12px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#d6d6d6}
+  .welcome-keys span:first-child{margin-left:0}
+
+  /* ---------- 底部面板 ---------- */
+  .bottom-panel{height:205px;flex:none;border-top:1px solid var(--border);background:#1e1e1e;display:flex;flex-direction:column;min-height:90px}
+  .bp-tabs{height:31px;flex:none;display:flex;align-items:center;gap:16px;padding:0 14px;border-bottom:1px solid #2b2b2b;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#9d9d9d}
+  .bp-tabs button{padding:8px 1px 7px;color:#9d9d9d;border-bottom:1px solid transparent;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+  .bp-tabs button.active{color:#e7e7e7;border-bottom-color:#e7e7e7}
+  .bp-tabs .spacer{flex:1}
+  .bp-tabs .bp-clear{text-transform:none;letter-spacing:0;font-size:11px;color:#8b8b8b}
+  .bp-tabs .bp-clear:hover{color:#e7e7e7}
+  .bp-body{flex:1;min-height:0;overflow:auto;padding:8px 14px}
+  .bp-pane{margin:0;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#c8c8c8;white-space:pre-wrap;word-break:break-word}
+  #bp-requests{font:12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #bp-requests .req-card{margin:0;background:#252526}
+
+  /* ---------- 状态栏 ---------- */
+  .statusbar{height:23px;flex:none;background:var(--status);color:#fff;display:flex;align-items:center;gap:14px;padding:0 10px;font-size:11.5px;white-space:nowrap;overflow:hidden}
+  .statusbar .spacer{flex:1}
+  .statusbar span{opacity:.95}
+
+  /* ---------- 弹窗 / Toast ---------- */
+  .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(2px)}
+  .modal-mask.on{display:flex}
+  .modal{width:480px;max-width:calc(100vw - 32px);background:#252526;border:1px solid #454545;border-radius:10px;box-shadow:0 24px 70px rgba(0,0,0,.55);padding:18px 18px 14px;color:#d6d6d6}
+  .modal h3{margin:0 0 8px;font-size:15px;color:#f0f0f0}
+  .modal .m-desc{font-size:12.5px;color:#a8a8a8;line-height:1.7;margin-bottom:12px}
+  .modal .m-sum{background:#1e1e1e;border:1px solid #3a3a3a;border-radius:6px;padding:9px 11px;font-size:12px;color:#d6d6d6;line-height:1.65;margin-bottom:12px;word-break:break-word}
+  .modal label{display:block;margin-bottom:11px;font-size:12px;color:#bcbcbc}
+  .modal label span{display:block;margin-bottom:5px;color:#9d9d9d}
+  .modal textarea,.modal input,.modal select{width:100%;background:#1e1e1e;border:1px solid #454545;border-radius:5px;padding:8px 10px;font-size:12.5px;color:#e7e7e7;outline:none}
+  .modal textarea{resize:vertical;min-height:72px;line-height:1.6;font-family:inherit}
+  .modal textarea:focus,.modal input:focus,.modal select:focus{border-color:var(--blue)}
+  .modal .m-err{min-height:17px;color:#f48771;font-size:12px;margin:4px 0 4px}
+  .modal .m-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+  .modal .m-acts button{padding:7px 14px;border-radius:5px;background:#3a3a3c;color:#d6d6d6;font-size:12.5px}
+  .modal .m-acts button:hover{background:#4a4a4d}
+  .modal .m-acts button.ok{background:var(--blue);color:#fff}
+  .modal .m-acts button.ok:hover{background:#1792d3}
+  .modal .m-acts button.danger{background:#a1362d;color:#fff}
+  .modal .m-acts button.danger:hover{background:#b84036}
+  .toast{position:fixed;right:18px;bottom:38px;background:#252526;border:1px solid #4a4a4a;color:#e7e7e7;padding:9px 14px;border-radius:7px;font-size:12.5px;box-shadow:0 8px 28px rgba(0,0,0,.45);opacity:0;transform:translateY(8px);transition:all .18s;pointer-events:none;z-index:200;max-width:460px;line-height:1.6}
+  .toast.show{opacity:1;transform:none}
+  .toast.ok{border-color:#2d6b4a}.toast.err{border-color:#8a3b32}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="titlebar">
+    <div class="tb-left">
+      <a class="back" href="/admin">← 后台</a>
+      <div class="brand">C2H6O <span>CODE</span></div>
+      <span class="pill" id="branch-pill">—</span>
+      <span class="pill" id="head-pill">—</span>
+    </div>
+    <div class="tb-center" id="title-text">代码维护工作区</div>
+    <div class="tb-right">
+      <span class="mode-pill readonly" id="mode-pill">加载中</span>
+      <button class="tb-btn warn" id="btn-auth" style="display:none" type="button">提交维护报备</button>
+      <button class="tb-btn" id="btn-save" type="button">保存</button>
+      <button class="tb-btn" id="btn-save-all" type="button">全部保存</button>
+      <button class="tb-btn" id="btn-commit" type="button">提交</button>
+      <button class="tb-btn" id="btn-pull" type="button">同步 main</button>
+      <button class="tb-btn" id="btn-export" type="button">下载补丁</button>
+      <button class="tb-btn primary" id="btn-deploy" type="button">发版</button>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <div class="activitybar">
+      <button data-panel="explorer" class="active" title="资源管理器" type="button">📁</button>
+      <button data-panel="search" title="搜索" type="button">🔎</button>
+      <button data-panel="scm" title="源代码管理" type="button">⑂</button>
+      <button data-panel="deploy" title="发版与部署" type="button">🚀</button>
+      <button data-panel="requests" title="报备与授权" type="button">📨</button>
+      <div class="spacer"></div>
+      <a href="/admin" title="返回管理后台">↩</a>
+    </div>
+
+    <aside class="sidebar">
+      <div class="side-head"><span id="side-title">资源管理器</span><span class="side-sub" id="side-sub"></span></div>
+
+      <div class="side-panel" id="panel-explorer">
+        <input class="side-input" id="file-filter" placeholder="按文件名过滤… (Ctrl+P)">
+        <div class="tree" id="file-tree"><div class="empty">加载中…</div></div>
+      </div>
+
+      <div class="side-panel" id="panel-search" style="display:none">
+        <input class="side-input" id="search-input" placeholder="搜索文件内容（至少 2 个字符）…">
+        <button class="side-btn" id="search-go" type="button">搜索</button>
+        <div class="tree" id="search-results"><div class="empty">输入关键词后搜索整个代码工作区</div></div>
+      </div>
+
+      <div class="side-panel" id="panel-scm" style="display:none">
+        <div class="side-info" id="scm-info">—</div>
+        <div class="tree" id="scm-changes"></div>
+      </div>
+
+      <div class="side-panel" id="panel-deploy" style="display:none">
+        <div class="side-info" id="deploy-info">—</div>
+        <div class="deploy-steps" id="deploy-steps"></div>
+      </div>
+
+      <div class="side-panel" id="panel-requests" style="display:none">
+        <div class="side-info" id="grant-info">—</div>
+        <div class="req-list" id="code-requests"></div>
+      </div>
+    </aside>
+
+    <main class="editor-area">
+      <div class="tabs" id="tabs"></div>
+      <div class="breadcrumb" id="breadcrumb">未打开文件</div>
+      <div class="editor-wrap" id="editor-wrap" style="display:none">
+        <div class="gutter" id="gutter">1</div>
+        <textarea id="editor" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off" readonly></textarea>
+      </div>
+      <div class="welcome" id="welcome">
+        <div class="welcome-box">
+          <div class="welcome-logo">C2H6O <b>CODE</b></div>
+          <p id="welcome-sub">正在加载代码工作区…</p>
+          <div class="welcome-keys">
+            <span>Ctrl+S</span> 保存当前文件
+            <span>Ctrl+P</span> 聚焦文件过滤
+            <span>Tab</span> 插入 4 空格
+          </div>
+        </div>
+      </div>
+
+      <section class="bottom-panel">
+        <div class="bp-tabs" id="bp-tabs">
+          <button data-bp="output" class="active" type="button">输出</button>
+          <button data-bp="diff" type="button">Git Diff</button>
+          <button data-bp="deploy" type="button">发版日志</button>
+          <button data-bp="requests" type="button">报备/授权</button>
+          <span class="spacer"></span>
+          <button class="bp-clear" id="bp-clear" type="button">清空输出</button>
+        </div>
+        <div class="bp-body">
+          <pre class="bp-pane" id="bp-output"></pre>
+          <pre class="bp-pane" id="bp-diff" style="display:none"></pre>
+          <pre class="bp-pane" id="bp-deploy" style="display:none"></pre>
+          <div class="bp-pane" id="bp-requests" style="display:none"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span id="st-mode">只读</span>
+    <span id="st-branch">—</span>
+    <span id="st-head">—</span>
+    <span id="st-dirty">干净</span>
+    <span class="spacer"></span>
+    <span id="st-file">—</span>
+    <span id="st-lang">—</span>
+    <span>UTF-8</span>
+    <span>空格: 4</span>
+    <span id="st-pos">行 1，列 1</span>
+  </footer>
+</div>
+
+<div class="modal-mask" id="modal-mask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <h3 id="m-title">提示</h3>
+    <div class="m-desc" id="m-desc" style="display:none"></div>
+    <div class="m-sum" id="m-sum" style="display:none"></div>
+    <div id="m-body"></div>
+    <div class="m-err" id="m-err"></div>
+    <div class="m-acts">
+      <button id="m-cancel" type="button">取消</button>
+      <button id="m-ok" class="ok" type="button">确定</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch(path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: 'same-origin',
+      cache: 'no-store'
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) { location.href = '/admin'; throw new Error('未登录'); }
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function toast(msg, ok) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show ' + (ok === false ? 'err' : (ok ? 'ok' : ''));
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.className = 'toast ' + (ok === false ? 'err' : (ok ? 'ok' : '')); }, 3200);
+  }
+  function nowStr() {
+    var d = new Date();
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function logLine(msg) {
+    var el = $('bp-output');
+    el.textContent += '[' + nowStr() + '] ' + msg + '\n';
+    el.scrollTop = el.scrollHeight;
+  }
+  function fmtTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function langOf(path) {
+    var p = path.toLowerCase();
+    if (p.endsWith('.cs')) return 'C#';
+    if (p.endsWith('.csproj') || p.endsWith('.props') || p.endsWith('.targets')) return 'MSBuild XML';
+    if (p.endsWith('.html') || p.endsWith('.htm')) return 'HTML';
+    if (p.endsWith('.css')) return 'CSS';
+    if (p.endsWith('.js')) return 'JavaScript';
+    if (p.endsWith('.json')) return 'JSON';
+    if (p.endsWith('.md')) return 'Markdown';
+    if (p.endsWith('.py')) return 'Python';
+    if (p.endsWith('.sh')) return 'Shell';
+    if (p.endsWith('.yml') || p.endsWith('.yaml')) return 'YAML';
+    if (p.endsWith('.sql')) return 'SQL';
+    if (p.endsWith('.xml') || p.endsWith('.svg')) return 'XML';
+    return 'Plain Text';
+  }
+  function iconClass(path) {
+    var p = path.toLowerCase();
+    if (p.endsWith('.cs')) return 'cs';
+    if (p.endsWith('.html') || p.endsWith('.htm')) return 'html';
+    if (p.endsWith('.css')) return 'css';
+    if (p.endsWith('.js')) return 'js';
+    if (p.endsWith('.json')) return 'json';
+    if (p.endsWith('.md')) return 'md';
+    if (p.endsWith('.py')) return 'py';
+    if (p.endsWith('.sh')) return 'sh';
+    if (p.endsWith('.yml') || p.endsWith('.yaml')) return 'yml';
+    if (p.endsWith('.conf')) return 'conf';
+    return 'other';
+  }
+  function iconText(path) {
+    var p = path.toLowerCase();
+    if (p.endsWith('.cs')) return 'C#';
+    if (p.endsWith('.html') || p.endsWith('.htm')) return '<>';
+    if (p.endsWith('.css')) return '#';
+    if (p.endsWith('.js')) return 'JS';
+    if (p.endsWith('.json')) return '{}';
+    if (p.endsWith('.md')) return 'M';
+    if (p.endsWith('.py')) return 'Py';
+    if (p.endsWith('.sh')) return '$';
+    if (p.endsWith('.yml') || p.endsWith('.yaml')) return 'Y';
+    return '•';
+  }
+
+  // ---------------- state ----------------
+  var S = {
+    ov: null,
+    files: [],             // [{path,size}]
+    open: [],              // open tab paths
+    active: null,          // active path
+    docs: {},              // path -> {content, original, loading}
+    collapsed: {},
+    filter: '',
+    side: 'explorer',
+    bp: 'output',
+    modalCb: null,
+    modalBusy: false,
+    lastMode: null,
+    dirtyPrompt: false,
+    deploySig: '',
+    changedSig: ''
+  };
+
+  // ---------------- modal ----------------
+  function showModal(opts) {
+    $('m-title').textContent = opts.title || '提示';
+    var desc = $('m-desc'), sum = $('m-sum');
+    if (opts.desc) { desc.style.display = ''; desc.textContent = opts.desc; } else desc.style.display = 'none';
+    if (opts.summary) { sum.style.display = ''; sum.textContent = opts.summary; } else sum.style.display = 'none';
+    $('m-body').innerHTML = opts.body || '';
+    $('m-err').textContent = '';
+    $('m-ok').textContent = opts.okText || '确定';
+    $('m-ok').className = opts.danger ? 'danger' : 'ok';
+    $('m-cancel').textContent = opts.cancelText || '取消';
+    $('m-cancel').style.display = opts.hideCancel ? 'none' : '';
+    S.modalCb = opts.onOk || null;
+    $('modal-mask').classList.add('on');
+    setTimeout(function () {
+      var first = $('m-body').querySelector('textarea,input,select');
+      if (first) first.focus();
+    }, 40);
+  }
+  function closeModal() {
+    if (S.modalBusy) return;
+    $('modal-mask').classList.remove('on');
+    S.modalCb = null;
+  }
+  $('m-cancel').onclick = closeModal;
+  $('modal-mask').addEventListener('click', function (e) { if (e.target === $('modal-mask')) closeModal(); });
+  $('m-ok').onclick = function () {
+    if (!S.modalCb || S.modalBusy) return;
+    var btn = $('m-ok');
+    var old = btn.textContent;
+    S.modalBusy = true; btn.disabled = true;
+    Promise.resolve().then(function () { return S.modalCb(); }).then(function (keep) {
+      if (keep !== false) closeModal();
+    }).catch(function (e) {
+      $('m-err').textContent = e.message || '操作失败';
+    }).then(function () {
+      S.modalBusy = false; btn.disabled = false; btn.textContent = old;
+    });
+  };
+  function modalErr(msg) { $('m-err').textContent = msg || ''; }
+
+  // ---------------- overview ----------------
+  function loadOverview(silent) {
+    return api('/admin/api/code/overview').then(function (j) {
+      S.ov = j;
+      renderHeader();
+      renderPanels();
+      if (!silent) logLine('已连接代码工作区：' + j.repo.branch + ' @ ' + j.repo.headShort + '（' + (j.canEdit ? '可编辑' : '只读') + '）');
+      S.lastMode = j.canEdit;
+    }).catch(function (e) {
+      if (!silent) toast('加载代码工作区失败：' + e.message, false);
+    });
+  }
+  function isSuper() { return !!(S.ov && S.ov.me && S.ov.me.role === 'super'); }
+  function canEdit() { return !!(S.ov && S.ov.canEdit); }
+
+  function renderHeader() {
+    var j = S.ov;
+    if (!j) return;
+    $('branch-pill').textContent = j.repo.branch || '—';
+    $('head-pill').textContent = j.repo.headShort || '—';
+    $('title-text').textContent = 'C2H6O / ' + (j.repo.branch || 'main') + ' @ ' + (j.repo.headShort || '—') + ' · 代码维护';
+    var mode = $('mode-pill');
+    if (j.me.role === 'super') {
+      mode.className = 'mode-pill super'; mode.textContent = '超级管理员 · 可直接编辑/发版';
+    } else if (j.canEdit) {
+      mode.className = 'mode-pill edit'; mode.textContent = '已授权 · 可编辑（#' + (j.grant ? j.grant.id : '') + '）';
+    } else {
+      mode.className = 'mode-pill readonly'; mode.textContent = '只读模式 · 需报备授权';
+    }
+    var pendingGrant = (j.requests || []).filter(function (r) {
+      return r.action === 'code_maintenance' && r.status === 'pending' && j.me.role !== 'super' && r.adminId === j.me.id;
+    })[0];
+    var authBtn = $('btn-auth');
+    if (j.me.role === 'super' || j.canEdit) {
+      authBtn.style.display = 'none';
+    } else {
+      authBtn.style.display = '';
+      authBtn.disabled = !!pendingGrant;
+      authBtn.textContent = pendingGrant ? '已报备 #' + pendingGrant.id + ' 待审批' : '提交维护报备';
+    }
+    var editable = j.canEdit;
+    ['btn-save', 'btn-save-all', 'btn-commit', 'btn-pull'].forEach(function (id) { $(id).disabled = !editable; });
+    $('btn-deploy').disabled = !j.repo.clean;
+    $('btn-deploy').title = !j.repo.clean ? '工作区有未提交更改，请先保存并提交' : (j.me.role === 'super' ? '构建并部署当前 commit' : '提交发版报备（需超管审批）');
+    $('btn-save').disabled = !editable || !S.active;
+    $('editor').readOnly = !editable;
+    $('st-mode').textContent = j.me.role === 'super' ? '可编辑（超管）' : (j.canEdit ? '已授权可编辑' : '只读');
+    $('st-branch').textContent = j.repo.branch || '—';
+    $('st-head').textContent = j.repo.headShort || '—';
+    var dirtyCount = Object.keys(S.docs).filter(function (p) { return S.docs[p].content !== S.docs[p].original; }).length;
+    $('st-dirty').textContent = dirtyCount > 0 ? ('未保存 ' + dirtyCount) : (j.repo.clean ? '干净' : ('未提交 ' + (j.repo.changed || []).length));
+    $('st-dirty').style.background = dirtyCount > 0 ? '#8a5a12' : 'transparent';
+    $('st-dirty').style.padding = dirtyCount > 0 ? '0 6px' : '0';
+    $('st-dirty').style.borderRadius = '3px';
+    // 切换只读状态后提示
+    if (S.lastMode === false && j.canEdit) {
+      toast('代码维护授权已生效，现在可以编辑文件了', true);
+      logLine('代码维护授权已生效（' + (j.grant ? '到期 ' + fmtTime(j.grant.expiresAt) : '超级管理员') + '）');
+      renderEditor();
+    } else if (S.lastMode === true && !j.canEdit) {
+      toast('代码维护授权已过期或已撤销，当前为只读', false);
+      logLine('当前为只读模式：授权已过期或被撤销');
+      renderEditor();
+    }
+    var changedSig = JSON.stringify((j.repo.changed || []).map(function (c) { return c.status + ':' + c.path; }));
+    if (changedSig !== S.changedSig) { S.changedSig = changedSig; renderTree(); }
+  }
+
+  function renderPanels() {
+    var j = S.ov;
+    if (!j) return;
+    renderScm();
+    renderDeploy();
+    renderRequests();
+    // requests bottom
+    var reqHtml = codeRequestsHtml(false);
+    $('code-requests').innerHTML = reqHtml || '<div class="empty">暂无代码维护报备</div>';
+    $('bp-requests').innerHTML = reqHtml || '<div class="empty">暂无代码维护报备</div>';
+    // grant info
+    if (j.me.role === 'super') {
+      $('grant-info').textContent = '超级管理员：可直接编辑、提交与发版；下方可审批普通管理员的报备或撤销授权。';
+    } else if (j.canEdit) {
+      $('grant-info').textContent = '已获得代码维护授权 #' + (j.grant ? j.grant.id : '') + '，有效期至 ' + fmtTime(j.grant ? j.grant.expiresAt : '') + '。过期后自动回到只读。';
+    } else {
+      $('grant-info').textContent = '只读模式。普通管理员需先提交「代码维护授权」报备，由超级管理员批准后在有效期内编辑/提交；发版需另行报备。';
+    }
+    // bottom deploy
+    $('bp-deploy').textContent = (j.deployLogTail || '') || (j.deploy ? JSON.stringify(j.deploy, null, 2) : '还没有发版记录');
+  }
+
+  function renderScm() {
+    var j = S.ov;
+    if (!j) return;
+    var changed = j.repo.changed || [];
+    $('scm-info').innerHTML = '<div>分支：<b>' + esc(j.repo.branch) + '</b>　HEAD：<span style="font-family:monospace">' + esc(j.repo.headShort) + '</span></div>' +
+      '<div>工作区：' + (j.repo.clean ? '<span style="color:#73c991">干净</span>' : '<span style="color:#e2c08d">' + changed.length + ' 个文件有未提交更改</span>') + '</div>' +
+      '<div style="color:#8f8f8f">' + esc(j.note || '') + '</div>';
+    if (!changed.length) {
+      $('scm-changes').innerHTML = '<div class="empty">没有未提交的更改</div>';
+      return;
+    }
+    $('scm-changes').innerHTML = changed.map(function (c) {
+      var cls = c.status === '??' || c.status === '?' ? 'u' : (c.status.indexOf('D') >= 0 ? 'd' : (c.status.indexOf('R') >= 0 ? 'r' : 'm'));
+      return '<div class="scm-item" data-scm-path="' + esc(c.path) + '">' +
+        '<span class="st" style="color:' + (cls === 'u' ? '#73c991' : cls === 'd' ? '#f48771' : '#e2c08d') + '">' + esc(c.status === '??' ? 'U' : c.status) + '</span>' +
+        '<span class="path">' + esc(c.path) + '</span>' +
+        '<span class="act" data-discard-path="' + esc(c.path) + '" title="放弃此文件更改">撤销</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  function statusLabel(st) {
+    return ({ pending: '待审批', approved: '已批准', rejected: '已驳回', cancelled: '已撤销', used: '已执行', expired: '已过期', executing: '执行中' })[st] || st;
+  }
+  function codeRequestsHtml(compact) {
+    var j = S.ov;
+    if (!j) return '';
+    var reqs = j.requests || [];
+    if (!reqs.length) return '';
+    return reqs.map(function (r) {
+      var actionName = r.action === 'code_maintenance' ? '代码维护授权' : '构建并部署';
+      var actions = [];
+      if (r.canReview) {
+        actions.push('<button class="req-btn ok" data-code-review="' + r.id + '" data-decision="approve">批准</button>');
+        actions.push('<button class="req-btn danger" data-code-review="' + r.id + '" data-decision="reject">驳回</button>');
+      }
+      if (r.canExecute) {
+        actions.push('<button class="req-btn blue" data-code-exec="' + r.id + '">' + (j.me.role === 'super' ? '代执行发版' : '执行发版') + '</button>');
+      }
+      if (r.canCancel) actions.push('<button class="req-btn" data-code-cancel="' + r.id + '">撤销</button>');
+      if (r.canRevoke) actions.push('<button class="req-btn danger" data-code-revoke="' + r.id + '">撤销授权</button>');
+      var exp = '';
+      if (r.status === 'approved' && r.expiresAt) exp = ' · 有效至 ' + fmtTime(r.expiresAt);
+      if (r.executedAt) exp = ' · 执行于 ' + fmtTime(r.executedAt) + (r.executedBy ? '（' + r.executedBy + '）' : '');
+      var canShow = j.me.role === 'super' || r.adminId === j.me.id;
+      if (!canShow) return '';
+      return '<div class="req-card">' +
+        '<h4>#' + r.id + ' ' + esc(actionName) + '<span class="req-pill ' + esc(r.status) + '">' + esc(statusLabel(r.status)) + '</span></h4>' +
+        '<div class="meta">' + esc(r.summary || '') + '</div>' +
+        (j.me.role === 'super' ? '<div class="meta">申请人：' + esc(r.adminUsername || '') + '（' + esc(r.adminEmail || '') + '）</div>' : '') +
+        '<div class="meta">原因：' + esc(r.reason || '—') + ' · 申请 ' + (r.durationMin || 30) + ' 分钟' + esc(exp) + '</div>' +
+        (r.reviewNote ? '<div class="meta">审批备注：' + esc(r.reviewNote) + '</div>' : '') +
+        (actions.length ? '<div class="row">' + actions.join('') + '</div>' : '') +
+        '</div>';
+    }).join('');
+  }
+
+  function renderDeploy() {
+    var j = S.ov;
+    if (!j) return;
+    var dep = j.deploy;
+    var phase = dep && dep.phase ? dep.phase : 'idle';
+    var phaseLabel = ({ idle: '空闲', queued: '排队中', running: '构建/发布中', done: '已完成', failed: '失败' })[phase] || phase;
+    var info = '<div>当前 HEAD：<b>' + esc(j.repo.headShort) + '</b>（' + esc(j.repo.branch) + '）</div>' +
+      '<div>工作区：' + (j.repo.clean ? '<span style="color:#73c991">干净，可发版</span>' : '<span style="color:#e2c08d">有未提交更改，需先提交</span>') + '</div>' +
+      '<div>最近发版：' + esc(phaseLabel) + (dep && dep.message ? ' · ' + esc(dep.message) : '') + '</div>';
+    if (phase === 'running') info += '<div style="color:#75beff">部署脚本运行中，页面每 4 秒自动刷新进度…</div>';
+    if (dep && dep.startedAtMs) info += '<div style="color:#8f8f8f">开始：' + esc(fmtTime(dep.startedAtMs)) + (dep.finishedAtMs ? ' · 结束：' + esc(fmtTime(dep.finishedAtMs)) : '') + '</div>';
+    $('deploy-info').innerHTML = info;
+    var steps = (dep && dep.steps) || [];
+    $('deploy-steps').innerHTML = steps.length ? steps.map(function (s) {
+      var mark = s.state === 'ok' ? '✓' : s.state === 'fail' ? '✗' : s.state === 'running' ? '…' : '·';
+      return '<div class="deploy-step ' + esc(s.state || '') + '">' +
+        '<span class="dot">' + mark + '</span><div><div class="lbl">' + esc(s.label || s.key) + '</div>' +
+        (s.note ? '<div class="note">' + esc(s.note) + '</div>' : '') + '</div></div>';
+    }).join('') : '<div class="empty">还没有发版步骤</div>';
+    $('bp-deploy').textContent = (dep && dep.logTail ? dep.logTail : (j.deployLogTail || '')) || '还没有发版记录';
+  }
+
+  // ---------------- tree ----------------
+  function loadTree() {
+    return api('/admin/api/code/tree').then(function (j) {
+      S.files = j.files || [];
+      renderTree();
+    }).catch(function (e) { $('file-tree').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function changedMap() {
+    var m = {};
+    if (S.ov && S.ov.repo && S.ov.repo.changed) {
+      S.ov.repo.changed.forEach(function (c) { m[c.path] = c.status; });
+    }
+    return m;
+  }
+  function renderTree() {
+    var filter = S.filter.trim().toLowerCase();
+    var files = S.files.filter(function (f) { return !filter || f.path.toLowerCase().indexOf(filter) >= 0; });
+    $('side-sub').textContent = files.length + ' / ' + S.files.length + ' 文件';
+    if (!files.length) { $('file-tree').innerHTML = '<div class="empty">没有匹配的文件</div>'; return; }
+    var root = { dirs: {}, files: [] };
+    files.forEach(function (f) {
+      var parts = f.path.split('/');
+      var node = root;
+      for (var i = 0; i < parts.length - 1; i++) {
+        if (!node.dirs[parts[i]]) node.dirs[parts[i]] = { dirs: {}, files: [] };
+        node = node.dirs[parts[i]];
+      }
+      node.files.push({ name: parts[parts.length - 1], path: f.path });
+    });
+    var cmap = changedMap();
+    var html = '';
+    function walk(node, prefix, depth) {
+      var dirs = Object.keys(node.dirs).sort();
+      dirs.forEach(function (d) {
+        var full = prefix ? prefix + '/' + d : d;
+        var collapsed = !!S.collapsed[full];
+        html += '<div class="tnode folder" data-folder="' + esc(full) + '" style="padding-left:' + (6 + depth * 12) + 'px">' +
+          '<span class="arrow">' + (collapsed ? '▸' : '▾') + '</span><span class="ico other">▣</span><span class="name">' + esc(d) + '</span></div>';
+        if (!collapsed) walk(node.dirs[d], full, depth + 1);
+      });
+      node.files.sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (f) {
+        var active = S.active === f.path ? ' active' : '';
+        var st = cmap[f.path];
+        var mark = '';
+        if (st) {
+          var cls = st === '??' || st === '?' ? 'u' : (st.indexOf('D') >= 0 ? 'd' : (st.indexOf('R') >= 0 ? 'r' : 'm'));
+          mark = '<span class="mark ' + cls + '">' + esc(st === '??' ? 'U' : st.replace(/ /g, '')) + '</span>';
+        }
+        html += '<div class="tnode file' + active + '" data-file="' + esc(f.path) + '" style="padding-left:' + (6 + depth * 12) + 'px" title="' + esc(f.path) + '">' +
+          '<span class="arrow"></span><span class="ico ' + iconClass(f.path) + '">' + esc(iconText(f.path)) + '</span>' +
+          '<span class="name">' + esc(f.name) + '</span>' + mark + '</div>';
+      });
+    }
+    walk(root, '', 0);
+    $('file-tree').innerHTML = html;
+  }
+
+  // ---------------- editor ----------------
+  function openFile(path) {
+    var existing = S.docs[path];
+    if (existing) {
+      S.active = path; renderTabs(); renderEditor(); setSide('explorer'); return;
+    }
+    if (S.docs[path] && S.docs[path].loading) return;
+    S.docs[path] = { content: '', original: '', loading: true };
+    if (S.open.indexOf(path) < 0) S.open.push(path);
+    S.active = path;
+    renderTabs();
+    $('breadcrumb').textContent = '正在打开 ' + path + ' …';
+    api('/admin/api/code/file?path=' + encodeURIComponent(path)).then(function (j) {
+      S.docs[path] = { content: j.content || '', original: j.content || '', loading: false };
+      S.active = path;
+      renderTabs(); renderEditor(); renderTree();
+      logLine('打开文件 ' + path + '（' + (j.size || 0) + ' 字节）');
+    }).catch(function (e) {
+      delete S.docs[path];
+      S.open = S.open.filter(function (p) { return p !== path; });
+      if (S.active === path) S.active = S.open[S.open.length - 1] || null;
+      renderTabs(); renderEditor();
+      toast('打开失败：' + e.message, false);
+    });
+  }
+  function closeTab(path) {
+    if (S.docs[path] && S.docs[path].content !== S.docs[path].original) {
+      if (!confirm('「' + path + '」有未保存的修改，关闭将丢失，确定关闭？')) return;
+    }
+    S.open = S.open.filter(function (p) { return p !== path; });
+    delete S.docs[path];
+    if (S.active === path) S.active = S.open[S.open.length - 1] || null;
+    renderTabs(); renderEditor(); renderTree(); renderHeader();
+  }
+  function renderTabs() {
+    $('tabs').innerHTML = S.open.map(function (p) {
+      var doc = S.docs[p] || {};
+      var dirty = doc.content !== doc.original;
+      var name = p.split('/').pop();
+      return '<div class="tab' + (p === S.active ? ' active' : '') + '" data-tab="' + esc(p) + '" title="' + esc(p) + '">' +
+        '<span class="ico ' + iconClass(p) + '" style="font-size:10px;font-family:monospace;font-weight:700">' + esc(iconText(p)) + '</span>' +
+        '<span class="tname">' + esc(name) + '</span>' + (dirty ? '<span class="tdot"></span>' : '') +
+        '<span class="tclose" data-close-tab="' + esc(p) + '">×</span></div>';
+    }).join('');
+  }
+  function updateGutter() {
+    var ed = $('editor');
+    var lines = Math.max(1, ed.value.split('\n').length);
+    var out = '';
+    for (var i = 1; i <= lines; i++) out += i + '\n';
+    $('gutter').textContent = out;
+    $('gutter').scrollTop = ed.scrollTop;
+  }
+  function renderEditor() {
+    var path = S.active;
+    var doc = path ? S.docs[path] : null;
+    if (!path || !doc) {
+      $('editor-wrap').style.display = 'none';
+      $('welcome').style.display = '';
+      $('breadcrumb').textContent = '未打开文件';
+      $('btn-save').disabled = true;
+      $('st-file').textContent = '—'; $('st-lang').textContent = '—'; $('st-pos').textContent = '行 1，列 1';
+      return;
+    }
+    $('welcome').style.display = 'none';
+    $('editor-wrap').style.display = '';
+    $('breadcrumb').innerHTML = esc(path).replace(/\//g, ' <span style="color:#6f6f6f">›</span> ');
+    var ed = $('editor');
+    ed.value = doc.content;
+    ed.readOnly = !canEdit();
+    updateGutter();
+    $('st-file').textContent = path;
+    $('st-lang').textContent = langOf(path);
+    $('btn-save').disabled = !canEdit();
+    updatePos();
+    logLine('编辑 ' + path + (canEdit() ? '' : '（只读）'));
+  }
+  function updatePos() {
+    var ed = $('editor');
+    var pos = ed.selectionStart || 0;
+    var before = ed.value.slice(0, pos);
+    var lines = before.split('\n');
+    $('st-pos').textContent = '行 ' + lines.length + '，列 ' + (lines[lines.length - 1].length + 1);
+  }
+  function onEditorInput() {
+    var path = S.active;
+    if (!path) return;
+    var doc = S.docs[path];
+    if (!doc) return;
+    doc.content = $('editor').value;
+    S.dirtyPrompt = true;
+    updateGutter(); updatePos(); renderTabs(); renderHeader();
+  }
+  $('editor').addEventListener('input', onEditorInput);
+  $('editor').addEventListener('scroll', function () { $('gutter').scrollTop = $('editor').scrollTop; });
+  $('editor').addEventListener('keyup', updatePos);
+  $('editor').addEventListener('click', updatePos);
+  $('editor').addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!canEdit()) return;
+      e.preventDefault();
+      var ed = $('editor'), s = ed.selectionStart, en = ed.selectionEnd;
+      ed.setRangeText('    ', s, en, 'end');
+      onEditorInput();
+    }
+  });
+
+  function saveActive() {
+    if (!S.active) { toast('没有打开的文件', false); return Promise.resolve(); }
+    return saveFile(S.active);
+  }
+  function saveFile(path) {
+    var doc = S.docs[path];
+    if (!doc) return Promise.resolve();
+    if (!canEdit()) { toast('当前为只读模式，需要先提交代码维护报备并等待审批', false); return Promise.resolve(); }
+    if (doc.content === doc.original) { return Promise.resolve(); }
+    logLine('保存 ' + path + ' …');
+    return api('/admin/api/code/file', { method: 'POST', body: { path: path, content: doc.content } }).then(function (j) {
+      doc.original = doc.content;
+      logLine('已保存 ' + path + '（' + (j.size || 0) + ' 字节' + (j.created ? '，新建文件' : '') + '）');
+      toast('已保存 ' + path, true);
+      renderTabs(); renderHeader();
+      return loadOverview(true);
+    }).catch(function (e) {
+      logLine('保存失败：' + e.message);
+      toast('保存失败：' + e.message, false);
+      throw e;
+    });
+  }
+  function saveAll() {
+    var dirtyPaths = Object.keys(S.docs).filter(function (p) {
+      return S.docs[p].content !== S.docs[p].original;
+    });
+    if (!dirtyPaths.length) { toast('没有需要保存的文件'); return Promise.resolve(); }
+    var chain = Promise.resolve();
+    dirtyPaths.forEach(function (p) {
+      chain = chain.then(function () { return saveFile(p); });
+    });
+    return chain.catch(function () {});
+  }
+
+  // ---------------- actions ----------------
+  function refreshAfterGit() {
+    return loadOverview(true).then(loadTree).then(function () {
+      // 刷新打开中的非脏文件内容
+      var paths = S.open.slice();
+      var chain = Promise.resolve();
+      paths.forEach(function (p) {
+        var d = S.docs[p];
+        if (!d || d.content !== d.original) return;
+        chain = chain.then(function () {
+          return api('/admin/api/code/file?path=' + encodeURIComponent(p)).then(function (j) {
+            if (S.docs[p]) { S.docs[p].content = j.content || ''; S.docs[p].original = j.content || ''; }
+          }).catch(function () {});
+        });
+      });
+      return chain.then(function () { renderTabs(); renderEditor(); });
+    });
+  }
+  function openCommitModal() {
+    if (!canEdit()) { toast('当前为只读模式，不能提交', false); return; }
+    var changed = (S.ov && S.ov.repo ? S.ov.repo.changed : []) || [];
+    var dirty = Object.keys(S.docs).filter(function (p) { return S.docs[p].content !== S.docs[p].original; });
+    if (dirty.length) { toast('还有 ' + dirty.length + ' 个文件未保存，请先保存', false); return; }
+    if (!changed.length) { toast('工作区没有可提交的更改', false); return; }
+    var list = changed.slice(0, 8).map(function (c) { return esc(c.status + ' ' + c.path); }).join('<br>') + (changed.length > 8 ? '<br>…共 ' + changed.length + ' 个文件' : '');
+    showModal({
+      title: '提交代码更改',
+      desc: '提交只保存在 VPS 代码工作区；可下载补丁同步到 GitHub。',
+      summary: '',
+      body: '<label><span>提交说明（必填，至少 3 个字）</span><textarea id="commit-msg" maxlength="300" placeholder="例如：修复 xxx 页面样式 / 更新快速维护逻辑"></textarea></label>' +
+        '<div style="font-size:11.5px;color:#9d9d9d;line-height:1.7">将提交：<br>' + list + '</div>',
+      okText: '提交',
+      onOk: function () {
+        var msg = ($('commit-msg').value || '').trim();
+        if (msg.length < 3) { modalErr('提交说明至少 3 个字'); return false; }
+        return api('/admin/api/code/commit', { method: 'POST', body: { message: msg } }).then(function (j) {
+          logLine('已提交代码：' + (j.commitShort || '') + ' · ' + msg);
+          toast('已提交 ' + (j.commitShort || ''), true);
+          return refreshAfterGit().then(function () { loadOverview(true); });
+        }).catch(function (e) { modalErr(e.message); return false; });
+      }
+    });
+  }
+  function openDeployModal() {
+    if (!S.ov) return;
+    if (!S.ov.repo.clean) { toast('工作区有未提交更改，请先保存并提交后再发版', false); return; }
+    var head = S.ov.repo.head;
+    var short = S.ov.repo.headShort;
+    if (isSuper()) {
+      showModal({
+        title: '发版到生产环境',
+        desc: 'root 侧固定脚本会构建当前提交、备份线上文件、替换云端程序与静态站点并重启 c2h6o-cloud，健康检查失败会自动回滚。',
+        summary: '分支 ' + S.ov.repo.branch + ' · 提交 ' + short + '（' + head + '）',
+        body: '',
+        okText: '开始构建并部署',
+        onOk: function () {
+          return api('/admin/api/maintenance/execute', { method: 'POST', body: { action: 'code_deploy', target: head, params: {} } }).then(function (j) {
+            logLine('已提交发版任务：' + (j.data && j.data.message ? j.data.message : short));
+            toast('已提交发版任务，正在后台构建…', true);
+            loadOverview(true);
+          }).catch(function (e) { modalErr(e.message); return false; });
+        }
+      });
+    } else {
+      openReportModal('code_deploy', head, '构建并部署代码提交 ' + short, '发版需要单独向超级管理员报备，批准后在有效期内执行一次；执行前会再次检查工作区干净且 HEAD 未变化。');
+    }
+  }
+  function openReportModal(action, target, summary, desc) {
+    showModal({
+      title: action === 'code_maintenance' ? '提交代码维护报备' : '提交发版报备',
+      desc: desc || '普通管理员需要向超级管理员报备并等待审批，批准后在有效期内可用。',
+      summary: summary,
+      body: '<label><span>报备原因（必填，至少 6 个字）</span><textarea id="rep-reason" maxlength="300" placeholder="说明要修改什么、为什么修改、影响范围与预计完成时间"></textarea></label>' +
+        '<label><span>申请有效时长（批准后开始计时）</span><select id="rep-duration">' +
+        '<option value="10">10 分钟</option><option value="30" selected>30 分钟</option><option value="60">60 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select></label>',
+      okText: '提交报备',
+      onOk: function () {
+        var reason = ($('rep-reason').value || '').trim();
+        if (reason.length < 6) { modalErr('报备原因至少 6 个字'); return false; }
+        var duration = parseInt($('rep-duration').value, 10) || 30;
+        return api('/admin/api/maintenance/requests', {
+          method: 'POST',
+          body: { action: action, target: target, params: {}, reason: reason, durationMin: duration }
+        }).then(function (j) {
+          logLine('已提交报备 #' + j.id + '：' + summary);
+          toast('已提交报备 #' + j.id + '，已邮件通知超级管理员', true);
+          setSide('requests');
+          loadOverview(true);
+        }).catch(function (e) { modalErr(e.message); return false; });
+      }
+    });
+  }
+  function openAuthRequest() { openReportModal('code_maintenance', 'repo', '代码维护授权（编辑并提交 VPS 代码工作区）'); }
+
+  function reviewCodeRequest(id, decision) {
+    var row = ((S.ov && S.ov.requests) || []).filter(function (r) { return String(r.id) === String(id); })[0];
+    if (!row) return;
+    if (decision === 'approve') {
+      showModal({
+        title: '批准报备 #' + id,
+        desc: '批准后申请人可在有效期内使用对应权限。',
+        summary: row.summary,
+        body: '<label><span>批准有效时长（分钟，5~180）</span><input id="rev-dur" type="number" min="5" max="180" value="' + (row.durationMin || 30) + '"></label>' +
+          '<label><span>审批备注（可留空）</span><textarea id="rev-note" maxlength="300" placeholder="例如：允许，注意观察线上状态"></textarea></label>',
+        okText: '批准',
+        onOk: function () {
+          var d = parseInt($('rev-dur').value, 10);
+          if (isNaN(d) || d < 5 || d > 180) { modalErr('有效时长需要是 5~180 分钟'); return false; }
+          return api('/admin/api/maintenance/requests/' + id + '/review', {
+            method: 'POST', body: { decision: 'approve', durationMin: d, note: ($('rev-note').value || '').trim() }
+          }).then(function () {
+            logLine('已批准报备 #' + id + '（' + d + ' 分钟）');
+            toast('已批准报备 #' + id, true);
+            loadOverview(true);
+          }).catch(function (e) { modalErr(e.message); return false; });
+        }
+      });
+    } else {
+      showModal({
+        title: '驳回报备 #' + id,
+        desc: '请填写驳回原因（可留空）。',
+        summary: row.summary,
+        body: '<label><span>审批备注</span><textarea id="rev-note" maxlength="300" placeholder="驳回原因"></textarea></label>',
+        okText: '驳回', danger: true,
+        onOk: function () {
+          return api('/admin/api/maintenance/requests/' + id + '/review', {
+            method: 'POST', body: { decision: 'reject', note: ($('rev-note').value || '').trim() }
+          }).then(function () {
+            logLine('已驳回报备 #' + id);
+            toast('已驳回报备 #' + id, true);
+            loadOverview(true);
+          }).catch(function (e) { modalErr(e.message); return false; });
+        }
+      });
+    }
+  }
+  function executeDeployRequest(id) {
+    var row = ((S.ov && S.ov.requests) || []).filter(function (r) { return String(r.id) === String(id); })[0];
+    if (!row) return;
+    showModal({
+      title: '执行发版报备 #' + id,
+      desc: '将触发 root 侧固定脚本构建当前提交、备份、发布并重启服务；执行后该报备立即失效。',
+      summary: row.summary,
+      body: '',
+      okText: isSuper() ? '代执行发版' : '执行发版',
+      onOk: function () {
+        return api('/admin/api/maintenance/execute', { method: 'POST', body: { requestId: row.id } }).then(function (j) {
+          logLine('已提交发版任务（报备 #' + id + '）：' + (j.data && j.data.message ? j.data.message : ''));
+          toast('发版任务已提交，后台构建中…', true);
+          loadOverview(true);
+        }).catch(function (e) { modalErr(e.message); return false; });
+      }
+    });
+  }
+  function cancelRequest(id) {
+    if (!confirm('撤销报备 #' + id + '？撤销后需要重新提交。')) return;
+    api('/admin/api/maintenance/requests/' + id + '/cancel', { method: 'POST' }).then(function () {
+      logLine('已撤销报备 #' + id); toast('已撤销报备 #' + id, true); loadOverview(true);
+    }).catch(function (e) { toast(e.message, false); });
+  }
+  function revokeGrant(id) {
+    if (!confirm('撤销代码维护授权 #' + id + '？对方会立即回到只读模式。')) return;
+    api('/admin/api/code/revoke/' + id, { method: 'POST' }).then(function () {
+      logLine('已撤销代码维护授权 #' + id); toast('已撤销授权 #' + id, true); loadOverview(true);
+    }).catch(function (e) { toast(e.message, false); });
+  }
+
+  function discardPath(path) {
+    if (!canEdit()) { toast('只读模式不能撤销更改', false); return; }
+    if (!confirm('放弃「' + path + '」的未提交更改？此操作不可恢复。')) return;
+    api('/admin/api/code/discard', { method: 'POST', body: { path: path } }).then(function () {
+      delete S.docs[path];
+      S.open = S.open.filter(function (p) { return p !== path; });
+      if (S.active === path) S.active = S.open[S.open.length - 1] || null;
+      logLine('已放弃更改 ' + path);
+      toast('已放弃更改 ' + path, true);
+      renderTabs(); renderEditor(); refreshAfterGit();
+    }).catch(function (e) { toast(e.message, false); });
+  }
+  function pullMain() {
+    if (!canEdit()) { toast('只读模式不能同步远程', false); return; }
+    if (!S.ov || !S.ov.repo.clean) { toast('工作区有未提交更改，请先提交或撤销', false); return; }
+    if (!confirm('从 origin/main 拉取并快进合并？仅在工作区干净时允许。')) return;
+    logLine('正在 fetch origin main …');
+    api('/admin/api/code/pull', { method: 'POST' }).then(function (j) {
+      logLine('已同步 origin/main，HEAD=' + j.headShort);
+      logLine(j.output || '');
+      toast('已同步 origin/main，HEAD ' + j.headShort, true);
+      refreshAfterGit();
+    }).catch(function (e) { logLine('同步失败：' + e.message); toast('同步失败：' + e.message, false); });
+  }
+  function downloadPatch() {
+    if (!S.ov) return;
+    logLine('正在生成补丁…');
+    api('/admin/api/code/patch?commit=HEAD').then(function (j) {
+      var blob = new Blob([j.patch || ''], { type: 'text/plain' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'c2h6o-' + (S.ov.repo.headShort || 'patch') + '.patch';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+      logLine('补丁已生成（' + (j.patch || '').length + ' 字符）');
+      toast('补丁已下载', true);
+    }).catch(function (e) { toast('生成补丁失败：' + e.message, false); });
+  }
+
+  // ---------------- search ----------------
+  function doSearch() {
+    var q = ($('search-input').value || '').trim();
+    if (q.length < 2) { $('search-results').innerHTML = '<div class="empty">请输入至少 2 个字符</div>'; return; }
+    $('search-results').innerHTML = '<div class="empty">搜索中…</div>';
+    api('/admin/api/code/search?q=' + encodeURIComponent(q)).then(function (j) {
+      var ms = j.matches || [];
+      $('search-results').innerHTML = ms.length ? ms.map(function (m) {
+        return '<div class="search-hit" data-search-path="' + esc(m.path) + '"><b>' + esc(m.path) + ':' + m.line + '</b><span>' + esc(m.text) + '</span></div>';
+      }).join('') : '<div class="empty">没有匹配结果</div>';
+    }).catch(function (e) { $('search-results').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  // ---------------- side / bottom panels ----------------
+  var SIDE_TITLE = { explorer: '资源管理器', search: '搜索', scm: '源代码管理', deploy: '发版与部署', requests: '报备与授权' };
+  function setSide(name) {
+    S.side = name;
+    $('side-title').textContent = SIDE_TITLE[name] || name;
+    ['explorer', 'search', 'scm', 'deploy', 'requests'].forEach(function (n) {
+      $('panel-' + n).style.display = n === name ? '' : 'none';
+    });
+    document.querySelectorAll('.activitybar button').forEach(function (b) {
+      b.className = b.dataset.panel === name ? 'active' : '';
+    });
+    if (name === 'explorer') $('side-sub').textContent = S.files.length + ' 文件';
+    else if (name === 'scm') { $('side-sub').textContent = S.ov ? (S.ov.repo.clean ? '干净' : (S.ov.repo.changed || []).length + ' 项更改') : ''; renderScm(); }
+    else if (name === 'deploy') { $('side-sub').textContent = ''; renderDeploy(); }
+    else if (name === 'requests') { $('side-sub').textContent = ''; renderPanels(); }
+    else if (name === 'search') { $('side-sub').textContent = ''; setTimeout(function () { $('search-input').focus(); }, 30); }
+  }
+  function setBp(name) {
+    S.bp = name;
+    document.querySelectorAll('#bp-tabs button[data-bp]').forEach(function (b) {
+      b.className = b.dataset.bp === name ? 'active' : '';
+    });
+    ['output', 'diff', 'deploy', 'requests'].forEach(function (n) {
+      $('bp-' + n).style.display = n === name ? '' : 'none';
+    });
+    if (name === 'diff') loadDiff();
+    if (name === 'deploy') renderDeploy();
+    if (name === 'requests') { $('bp-requests').innerHTML = codeRequestsHtml(true) || '<div class="empty" style="color:#8b8b8b;padding:12px">暂无代码维护报备</div>'; }
+  }
+  function loadDiff() {
+    var el = $('bp-diff');
+    el.textContent = '加载 Git diff…';
+    var q = S.active ? '?path=' + encodeURIComponent(S.active) : '';
+    api('/admin/api/code/diff' + q).then(function (j) {
+      el.textContent = j.diff && j.diff.trim() ? j.diff : '没有未提交的更改' + (S.active ? '（当前文件 ' + S.active + '）' : '');
+    }).catch(function (e) { el.textContent = '读取 diff 失败：' + e.message; });
+  }
+
+  // ---------------- events ----------------
+  document.querySelectorAll('.activitybar button[data-panel]').forEach(function (b) {
+    b.onclick = function () { setSide(b.dataset.panel); };
+  });
+  document.querySelectorAll('#bp-tabs button[data-bp]').forEach(function (b) {
+    b.onclick = function () { setBp(b.dataset.bp); };
+  });
+  $('bp-clear').onclick = function () { $('bp-output').textContent = ''; };
+  $('file-filter').addEventListener('input', function () {
+    S.filter = this.value || ''; renderTree();
+  });
+  $('file-tree').addEventListener('click', function (e) {
+    var folder = e.target.closest('[data-folder]');
+    if (folder) {
+      var f = folder.dataset.folder;
+      S.collapsed[f] = !S.collapsed[f];
+      renderTree();
+      return;
+    }
+    var file = e.target.closest('[data-file]');
+    if (file) openFile(file.dataset.file);
+  });
+  $('tabs').addEventListener('click', function (e) {
+    var close = e.target.closest('[data-close-tab]');
+    if (close) { closeTab(close.dataset.closeTab); return; }
+    var tab = e.target.closest('[data-tab]');
+    if (tab) {
+      S.active = tab.dataset.tab;
+      renderTabs(); renderEditor(); renderTree();
+    }
+  });
+  $('search-go').onclick = doSearch;
+  $('search-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+  $('search-results').addEventListener('click', function (e) {
+    var hit = e.target.closest('[data-search-path]');
+    if (hit) openFile(hit.dataset.searchPath);
+  });
+  $('scm-changes').addEventListener('click', function (e) {
+    var disc = e.target.closest('[data-discard-path]');
+    if (disc) { e.stopPropagation(); discardPath(disc.dataset.discardPath); return; }
+    var item = e.target.closest('[data-scm-path]');
+    if (item) openFile(item.dataset.scmPath);
+  });
+  $('btn-save').onclick = function () { saveActive().catch(function () {}); };
+  $('btn-save-all').onclick = function () { saveAll(); };
+  $('btn-commit').onclick = openCommitModal;
+  $('btn-pull').onclick = pullMain;
+  $('btn-export').onclick = downloadPatch;
+  $('btn-deploy').onclick = openDeployModal;
+  $('btn-auth').onclick = openAuthRequest;
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-code-review],[data-code-exec],[data-code-cancel],[data-code-revoke]');
+    if (!t) return;
+    if (t.dataset.codeReview) { reviewCodeRequest(t.dataset.codeReview, t.dataset.decision); return; }
+    if (t.dataset.codeExec) { executeDeployRequest(t.dataset.codeExec); return; }
+    if (t.dataset.codeCancel) { cancelRequest(t.dataset.codeCancel); return; }
+    if (t.dataset.codeRevoke) { revokeGrant(t.dataset.codeRevoke); return; }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (e.shiftKey) saveAll(); else saveActive().catch(function () {});
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      setSide('explorer');
+      $('file-filter').focus();
+      $('file-filter').select();
+      return;
+    }
+    if (e.key === 'Escape' && $('modal-mask').classList.contains('on')) closeModal();
+  });
+
+  window.addEventListener('beforeunload', function (e) {
+    var dirty = Object.keys(S.docs).some(function (p) { return S.docs[p].content !== S.docs[p].original; });
+    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------------- init ----------------
+  $('welcome-sub').textContent = '正在加载 VPS 代码工作区…';
+  loadOverview().then(function () { return loadTree(); }).then(function () {
+    if (S.ov) {
+      $('welcome-sub').textContent = S.ov.canEdit
+        ? '在左侧选择文件开始编辑；修改后按 Ctrl+S 保存，再提交并视情况发版。'
+        : '当前为只读模式。点击顶部「提交维护报备」，等待超级管理员批准后即可编辑。';
+      logLine('代码维护界面已就绪：' + S.ov.repo.branch + ' @ ' + S.ov.repo.headShort);
+      logLine(S.ov.note || '');
+    }
+  });
+  setInterval(function () {
+    if ($('modal-mask').classList.contains('on')) return;
+    loadOverview(true);
+  }, 4000);
+})();
+</script>
+</body>
+</html>

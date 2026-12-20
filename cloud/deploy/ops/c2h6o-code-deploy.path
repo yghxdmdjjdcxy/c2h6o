@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for C2H6O code deploy request
+
+[Path]
+PathExists=/var/lib/c2h6o/code/deploy-request.json
+Unit=c2h6o-code-deploy.service
+
+[Install]
+WantedBy=paths.target

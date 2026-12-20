@@ -23,14 +23,16 @@ public sealed class QuickMaintenanceApi
     private readonly AdminApi _admin;
     private readonly SecurityScanService _scanner;
     private readonly IMailer _mail;
+    private readonly CodeMaintenanceApi _code;
 
-    public QuickMaintenanceApi(Storage storage, AdminApi admin, SecurityScanService scanner, IMailer mail)
+    public QuickMaintenanceApi(Storage storage, AdminApi admin, SecurityScanService scanner, IMailer mail, CodeMaintenanceApi code)
     {
         _storage = storage;
         _ds = storage.Ds;
         _admin = admin;
         _scanner = scanner;
         _mail = mail;
+        _code = code;
     }
 
     public async Task EnsureSchemaAsync()
@@ -147,6 +149,8 @@ public sealed class QuickMaintenanceApi
         new { id = "ban_sync", name = "刷新 IP 封禁名单", desc = "清理过期封禁并把最新名单写入 nginx map", risk = "中", targetLabel = "nginx" },
         new { id = "housekeeping", name = "清理过期数据", desc = "清理过期管理员会话、用户会话、过期封禁与 180 天前状态探测记录", risk = "中", targetLabel = "系统" },
         new { id = "security_scan", name = "启动安全体检", desc = "被动扫描本站或同学网站页面与响应头，不会发送注入 payload", risk = "低", targetLabel = "扫描目标" },
+        new { id = "code_maintenance", name = "代码维护授权", desc = "在类 VS Code 编程界面中查看、编辑并提交 VPS 代码工作区", risk = "高", targetLabel = "代码仓库" },
+        new { id = "code_deploy", name = "构建并部署代码", desc = "从 VPS 代码工作区构建并发布到线上，工作区必须干净且提交与 HEAD 一致", risk = "高", targetLabel = "代码提交" },
     ];
 
     private static bool TryNormalize(string? actionRaw, string? targetRaw, JsonElement? paramsEl,
@@ -225,6 +229,25 @@ public sealed class QuickMaintenanceApi
                 var map = new Dictionary<string, string>();
                 var label = target == "self" ? "C2H6O 官网（本站）" : "同学网站 · 小游戏合集";
                 norm = new NormalizedAction(action, target, SerializeDict(map), $"启动站点安全体检：{label}", map);
+                return true;
+            }
+            case "code_maintenance":
+            {
+                if (target.Length == 0) target = "repo";
+                if (target != "repo") { error = "代码维护目标只能是 repo"; return false; }
+                var map = new Dictionary<string, string>();
+                norm = new NormalizedAction(action, "repo", SerializeDict(map),
+                    "代码维护授权（编辑并提交 VPS 代码工作区）", map);
+                return true;
+            }
+            case "code_deploy":
+            {
+                var c = (targetRaw ?? "").Trim().ToLowerInvariant();
+                if (c.Length is < 7 or > 40 || !c.All(ch => (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
+                    { error = "代码提交标识不合法"; return false; }
+                var map = new Dictionary<string, string>();
+                norm = new NormalizedAction(action, c, SerializeDict(map),
+                    $"构建并部署代码提交 {c[..Math.Min(8, c.Length)]}", map);
                 return true;
             }
             default:
@@ -324,7 +347,7 @@ public sealed class QuickMaintenanceApi
 
     private static object RequestJson(RequestRow r, AdminRow me)
     {
-        var canExecute = r.Status == "approved" && r.ExpiresAt is not null &&
+        var canExecute = r.Action != "code_maintenance" && r.Status == "approved" && r.ExpiresAt is not null &&
                          new DateTimeOffset(DateTime.SpecifyKind(r.ExpiresAt.Value.ToUniversalTime(), DateTimeKind.Utc)) > DateTimeOffset.UtcNow &&
                          (r.AdminId == me.Id || me.Role == "super");
         var canCancel = (r.Status is "pending" or "approved") && r.AdminId == me.Id;
@@ -483,6 +506,15 @@ public sealed class QuickMaintenanceApi
                     if (!_scanner.Start(targetUrl, out var error))
                         return (false, error, null);
                     data = new { started = true, target = targetUrl, targetId = norm.Target };
+                    break;
+                }
+                case "code_maintenance":
+                    return (false, "代码维护授权无需执行，请直接打开代码维护页面", null);
+                case "code_deploy":
+                {
+                    var (qok, qerr, qdata) = await _code.QueueDeployAsync(norm.Target, me.Username, me.Id, ctx);
+                    if (!qok) return (false, qerr, null);
+                    data = qdata!;
                     break;
                 }
                 default:

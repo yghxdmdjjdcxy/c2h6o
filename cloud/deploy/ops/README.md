@@ -238,3 +238,21 @@ curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify/test \
 - 白名单动作：临时关闭功能开关、恢复功能开关、发布维护公告（info/important/urgent）、同步云病毒库索引、立即镜像样本到 Cloudrive、刷新 IP 封禁名单、清理过期数据（过期 admin/user sessions、过期封禁、180 天前 status_probe）、启动站点安全体检（本站/同学网站）。所有目标与参数服务端校验；普通管理员执行时使用报备时存储的参数，不能篡改。
 - 后台 `admin.html` 新增「快速维护」视图（所有管理员可见）：8 个快捷动作卡片、维护报备与审批表、维护流水；普通管理员点击动作为“提交报备”弹窗；超管审批/代执行；每 5 秒刷新。
 - 部署：VPS 更新 `/opt/c2h6o-cloud/C2H6O.Cloud.dll` 与 `/srv/c2h6o-site/admin.html`，重启 `c2h6o-cloud`。
+
+## 代码维护工作区与受控发版（2026-12-20）
+
+- 后端 `CodeMaintenanceApi.cs`：提供 `/admin/api/code/*` 接口（overview / tree / file 读写 / search / diff / discard / commit / pull / patch / revoke / deploy status）。代码工作区位于 VPS `/opt/c2h6o-code/repo`（由 GitHub `main` 初始化，属主 `c2h6o`），提交只保存在本机工作区；GitHub 未配置推送凭据，可用页面「下载补丁」导出 `.patch` 再同步仓库。
+- 权限：超级管理员可直接编辑、提交与发版；普通管理员默认只读，需要在后台「快速维护」或代码页提交 `code_maintenance` 报备，经超级管理员批准后在有效期（5~180 分钟）内可编辑/提交（每次保存服务端重新校验授权）；发版需要单独提交 `code_deploy` 报备（目标为当前工作区 HEAD 提交），批准后限时一次性执行；超管也可直接执行 `code_deploy` 或代执行报备。保存/丢弃/提交/同步/发版写入 `admin_audit`（`code-*` / `maint-*`）。
+- 前端 `cloud/site/code.html`：`/admin/code` 提供类 VS Code 深色工作界面（活动栏、文件树、搜索、Git 更改、标签页、行号编辑器、输出 / Git Diff / 发版日志 / 报备授权面板），支持 Ctrl+S 保存、Ctrl+P 筛选文件、提交、同步 `origin/main`（要求工作区干净、快进合并）、下载补丁、发版。`admin.html` 导航与「快速维护」页新增代码维护入口。
+- 固定发版链路（root 侧）：页面/接口只写 `/var/lib/c2h6o/code/deploy-request.json`，由 `c2h6o-code-deploy.path` 触发 `c2h6o-code-deploy.service` 执行 `/usr/local/sbin/c2h6o-code-deploy`（仓库 `cloud/deploy/ops/c2h6o-code-deploy`，Python3，无任何外部参数）：校验请求/工作区干净/HEAD 一致 → 以 `c2h6o` 运行 `dotnet publish cloud/C2H6O.Cloud/C2H6O.Cloud.csproj -c Release -o /opt/c2h6o-code/publish` → 备份线上 `/opt/c2h6o-cloud` 与 `/srv/c2h6o-site` 将被覆盖的文件到 `/var/lib/c2h6o/code/backups/<时间>-<id>` → `rsync` 替换（静态站点 `cloud/site/` → `/srv/c2h6o-site`，保留 `*.bak*`，不删除既有备份文件）→ `systemctl restart c2h6o-cloud` → 轮询 `127.0.0.1:5080/healthz` 25 秒 → 失败自动回滚旧文件并重启 → 写 `/var/lib/c2h6o/code/deploy-status.json` 与 `deploy.log`（保留最近 5 份备份）。
+- VPS 首次安装（root）：
+  ```bash
+  install -o root -g root -m 755 cloud/deploy/ops/c2h6o-code-deploy /usr/local/sbin/c2h6o-code-deploy
+  install -m 644 cloud/deploy/ops/c2h6o-code-deploy.path /etc/systemd/system/c2h6o-code-deploy.path
+  install -m 644 cloud/deploy/ops/c2h6o-code-deploy.service /etc/systemd/system/c2h6o-code-deploy.service
+  systemctl daemon-reload && systemctl enable --now c2h6o-code-deploy.path
+  mkdir -p /opt/c2h6o-code/{publish,.nuget,.dotnet} /var/lib/c2h6o/code/backups
+  chown -R c2h6o:c2h6o /opt/c2h6o-code /var/lib/c2h6o/code
+  chown -R c2h6o:c2h6o /opt/c2h6o-code/repo
+  # nginx 在 /etc/nginx/snippets/c2h6o-proxy.conf 加 location = /admin/code（见仓库副本），nginx -t && systemctl reload nginx
+  ```
