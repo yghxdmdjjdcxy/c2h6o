@@ -1152,6 +1152,102 @@ public sealed class AdminApi
             }
         });
 
+        // 单条误报工单详情：给管理员看完整证据链（用户说明 + 静态分析 + 沙箱报告 + 关联样本）
+        app.MapGet("/admin/api/fp/{id:long}", async (long id, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            await using var cmd = self._ds.CreateCommand(
+                """
+                select id, token, sha256, file_name, file_size, source, reason, detail, email, ip,
+                       status, conclusion, block_reason, threat_level, score, sample_status,
+                       sandbox_status, analysis_engine, analysis_note, admin_note, handled_by,
+                       handled_at, analyzed_at, completed_at, created_at, updated_at
+                  from fp_reports where id = $1
+                """);
+            cmd.Parameters.AddWithValue(id);
+            object? report = null;
+            string sha;
+            await using (var rd = await cmd.ExecuteReaderAsync())
+            {
+                if (!await rd.ReadAsync()) return Results.Json(new { error = "找不到这条误报反馈" }, statusCode: 404);
+                sha = rd.GetString(2).Trim();
+                var src = rd.IsDBNull(5) ? "web" : rd.GetString(5);
+                var rs = rd.GetString(6);
+                report = new
+                {
+                    id = rd.GetInt64(0),
+                    token = rd.GetString(1).Trim(),
+                    sha256 = sha,
+                    fileName = rd.GetString(3),
+                    fileSize = rd.GetInt64(4),
+                    source = src,
+                    sourceLabel = src == "app" ? "APP 客户端" : "网页",
+                    reason = rs,
+                    reasonLabel = FalsePositiveApi.ReasonText(rs),
+                    detail = rd.GetString(7),
+                    email = rd.IsDBNull(8) ? "" : rd.GetString(8),
+                    ip = rd.IsDBNull(9) ? "" : rd.GetString(9),
+                    status = rd.GetString(10),
+                    conclusion = rd.IsDBNull(11) ? null : rd.GetString(11),
+                    blockReason = rd.IsDBNull(12) ? null : rd.GetString(12),
+                    threatLevel = rd.IsDBNull(13) ? null : rd.GetString(13),
+                    score = rd.IsDBNull(14) ? (int?)null : rd.GetInt32(14),
+                    sampleStatus = rd.IsDBNull(15) ? null : rd.GetString(15),
+                    sandboxStatus = rd.IsDBNull(16) ? null : rd.GetString(16),
+                    analysisEngine = rd.IsDBNull(17) ? null : rd.GetString(17),
+                    analysisNote = rd.IsDBNull(18) ? null : rd.GetString(18),
+                    adminNote = rd.IsDBNull(19) ? null : rd.GetString(19),
+                    handledBy = rd.IsDBNull(20) ? null : rd.GetString(20),
+                    handledAt = rd.IsDBNull(21) ? (DateTime?)null : rd.GetDateTime(21),
+                    analyzedAt = rd.IsDBNull(22) ? (DateTime?)null : rd.GetDateTime(22),
+                    completedAt = rd.IsDBNull(23) ? (DateTime?)null : rd.GetDateTime(23),
+                    createdAt = rd.GetDateTime(24),
+                    updatedAt = rd.GetDateTime(25),
+                };
+            }
+
+            object? sample = null;
+            await using (var sc = self._ds.CreateCommand(
+                """
+                select name, verdict, tier, score, size, status, sandbox_status, source,
+                       first_seen, last_seen, report::text, sandbox_report::text
+                  from samples where sha256 = $1
+                """))
+            {
+                sc.Parameters.AddWithValue(sha);
+                await using var sr = await sc.ExecuteReaderAsync();
+                if (await sr.ReadAsync())
+                {
+                    sample = new
+                    {
+                        name = sr.IsDBNull(0) ? null : sr.GetString(0),
+                        verdict = sr.IsDBNull(1) ? null : sr.GetString(1),
+                        tier = sr.IsDBNull(2) ? null : sr.GetString(2),
+                        score = sr.IsDBNull(3) ? (int?)null : sr.GetInt32(3),
+                        size = sr.GetInt64(4),
+                        status = sr.IsDBNull(5) ? null : sr.GetString(5),
+                        sandboxStatus = sr.IsDBNull(6) ? null : sr.GetString(6),
+                        source = sr.IsDBNull(7) ? null : sr.GetString(7),
+                        firstSeen = sr.GetDateTime(8).ToString("yyyy-MM-dd HH:mm"),
+                        lastSeen = sr.GetDateTime(9).ToString("yyyy-MM-dd HH:mm"),
+                        report = sr.IsDBNull(10) ? null : sr.GetString(10),
+                        sandboxReport = sr.IsDBNull(11) ? null : sr.GetString(11),
+                    };
+                }
+            }
+
+            bool allowed;
+            await using (var ac = self._ds.CreateCommand("select exists(select 1 from allowlist where sha256 = $1)"))
+            {
+                ac.Parameters.AddWithValue(sha);
+                allowed = (bool)(await ac.ExecuteScalarAsync() ?? false);
+            }
+
+            return Results.Json(new { ok = true, report, sample, allowed });
+        });
+
         app.MapPost("/admin/api/fp/{id:long}", async (long id, FpAdminReq req, HttpContext ctx) =>
         {
             var me = await self.SessionAdminAsync(ctx);

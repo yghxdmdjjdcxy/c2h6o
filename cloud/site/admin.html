@@ -350,6 +350,34 @@
   .fp-acts .mini.ok:hover{background:#dcfce7;border-color:#6ee7a8}
   .fp-acts .mini.no{border-color:#fecdca;color:#b42318}
   .fp-acts .mini.no:hover{background:#fef3f2;border-color:#fca5a5}
+  .drawer.wide{width:720px}
+  .fp-dsec{margin-top:18px}
+  .fp-dsec>h4{font-size:12.5px;color:#344054;margin:0 0 9px;display:flex;align-items:center;gap:7px}
+  .fp-dsec>h4::before{content:"";width:3px;height:12px;background:#2563eb;border-radius:2px}
+  .fp-dsec>h4 em{font-style:normal;font-size:11px;font-weight:400;color:#98a2b3;margin-left:auto}
+  .fp-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .fp-metric{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#f8fafc;min-width:0}
+  .fp-metric>span{display:block;font-size:10.5px;color:var(--mut);margin-bottom:3px}
+  .fp-metric>b{display:block;font-size:12.5px;color:var(--ink);word-break:break-word;line-height:1.65}
+  .fp-metric>b .badge{display:inline-flex;margin-bottom:2px;font-size:11px;padding:1px 8px}
+  .fp-box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.65;color:#344054;background:#fbfcfe;word-break:break-word}
+  .fp-box.warn{background:#fffaeb;border-color:#fde9b0}
+  .fp-box.ok{background:#f0fdf4;border-color:#c6efd4}
+  .fp-box code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:#eef3fb;padding:1px 4px;border-radius:4px}
+  .fp-reasons{margin:0;padding-left:18px;font-size:12px;line-height:1.8;color:#344054}
+  .fp-tags{display:flex;flex-wrap:wrap;gap:5px}
+  .fp-tag{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:2px 6px;border-radius:5px;background:#eef3fb;color:#334e7a;word-break:break-all}
+  .fp-table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .fp-table th,.fp-table td{text-align:left;padding:5px 6px;border-bottom:1px solid #eef1f6;vertical-align:top;word-break:break-word}
+  .fp-table th{color:#7b8798;font-weight:500;white-space:nowrap}
+  .fp-table td.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px}
+  .fp-decision{margin-top:18px;border:1px solid #cfe0fa;background:#f5f9ff;border-radius:11px;padding:12px 14px}
+  .fp-decision textarea{width:100%;min-height:62px;border:1px solid #cfd8e3;border-radius:8px;padding:8px;font:inherit;font-size:12.5px;resize:vertical;box-sizing:border-box;margin:7px 0 9px}
+  .fp-decision .hint{font-size:11px;color:#7b8798;margin-top:7px;line-height:1.6}
+  .fp-muted{color:#98a2b3;font-size:12px}
+  .fp-sub{margin:11px 0 6px;font-size:11.5px;color:#6b7688;font-weight:600}
+  .fp-kvline{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:#667085;margin-bottom:8px}
+  @media(max-width:760px){.drawer.wide{width:100vw;max-width:100vw}.fp-metrics{grid-template-columns:repeat(2,1fr)}}
 
   @media (max-width:1100px){
     .kpis{grid-template-columns:repeat(2,1fr)}
@@ -1014,6 +1042,7 @@
   var PAGE = 50;
   var state = { lv: 'all', q: '', score: 0, hide: true, offset: 0, total: 0 };
   var fpState = { status: 'open', q: '' };
+  var fpDrawerId = null;
   var FP_TIMER = null;
   var ovRange = 7;
 
@@ -1034,24 +1063,38 @@
         .then(loadFeedback).catch(function (err) { alert(err.message); });
       return;
     }
+    var viewF = e.target.closest && e.target.closest('[data-fp-view]');
+    if (viewF) { openFpDetail(viewF.getAttribute('data-fp-view')); return; }
+    var fsv = e.target.closest && e.target.closest('[data-fp-sample]');
+    if (fsv) { openDrawer(fsv.getAttribute('data-fp-sample')); return; }
     var fok = e.target.closest && e.target.closest('[data-fp-ok]');
     if (fok) {
       var oid = fok.getAttribute('data-fp-ok');
-      var onote = prompt('确认误报：会把该 SHA-256 加入白名单并把样本改为干净。\n可以填写给用户看的处理说明（可留空）：', '');
+      var inDrawerOk = !!fok.closest('#drawer');
+      var onote = inDrawerOk
+        ? (($('fp-d-note') && $('fp-d-note').value) || '')
+        : prompt('确认误报：会把该 SHA-256 加入白名单并把样本改为干净。\n可以填写给用户看的处理说明（可留空）：', '');
       if (onote === null) return;
       fok.disabled = true;
       api('/admin/api/fp/' + oid, { method: 'POST', body: { action: 'confirm', note: onote } })
-        .then(loadFp).catch(function (err) { alert(err.message); fok.disabled = false; });
+        .then(function () { return loadFp(); })
+        .then(function () { if (fpDrawerId) openFpDetail(fpDrawerId); })
+        .catch(function (err) { alert(err.message); fok.disabled = false; });
       return;
     }
     var fno = e.target.closest && e.target.closest('[data-fp-no]');
     if (fno) {
       var nid = fno.getAttribute('data-fp-no');
-      var nnote = prompt('驳回这条误报反馈：不改判定，只结束工单。\n可以填写驳回说明（可留空）：', '');
+      var inDrawerNo = !!fno.closest('#drawer');
+      var nnote = inDrawerNo
+        ? (($('fp-d-note') && $('fp-d-note').value) || '')
+        : prompt('驳回这条误报反馈：不改判定，只结束工单。\n可以填写驳回说明（可留空）：', '');
       if (nnote === null) return;
       fno.disabled = true;
       api('/admin/api/fp/' + nid, { method: 'POST', body: { action: 'reject', note: nnote } })
-        .then(loadFp).catch(function (err) { alert(err.message); fno.disabled = false; });
+        .then(function () { return loadFp(); })
+        .then(function () { if (fpDrawerId) openFpDetail(fpDrawerId); })
+        .catch(function (err) { alert(err.message); fno.disabled = false; });
       return;
     }
     var fst = e.target.closest && e.target.closest('[data-fp-st]');
@@ -1289,7 +1332,7 @@
 
   function loadFp(quiet) {
     var q = fpState.q ? ('&q=' + encodeURIComponent(fpState.q)) : '';
-    api('/admin/api/fp?status=' + encodeURIComponent(fpState.status) + q).then(function (j) {
+    return api('/admin/api/fp?status=' + encodeURIComponent(fpState.status) + q).then(function (j) {
       var c = j.counts || {};
       $('fp-k-open').textContent = c.pendingReview == null ? '—' : c.pendingReview;
       $('fp-k-open-t').textContent = (c.open || 0) + ' 条未完成，其中待人工审批 ' + (c.pendingReview || 0) + ' 条';
@@ -1318,14 +1361,17 @@
         if (f.score != null) analysis.push('分数：' + esc(f.score));
         if (f.blockReason) analysis.push('拦截原因：' + esc(f.blockReason));
         var note = f.adminNote || f.analysisNote || '';
+        var viewBtn = '<button class="mini" type="button" data-fp-view="' + f.id + '">查看证据</button>';
         var actions = st === 'done'
-          ? '<span style="font-size:11.5px;color:#6b7688">' + esc(f.handledBy || '系统') + '<br>' + esc(rel(f.handledAt || f.completedAt)) + '</span>'
-          : '<div class="fp-acts"><button class="mini ok" type="button" data-fp-ok="' + f.id + '">确认误报</button>' +
+          ? '<div class="fp-acts">' + viewBtn + '</div>' +
+            '<div style="font-size:11.5px;color:#6b7688;margin-top:5px">' + esc(f.handledBy || '系统') +
+            '<br>' + esc(rel(f.handledAt || f.completedAt)) + '</div>'
+          : '<div class="fp-acts">' + viewBtn + '<button class="mini ok" type="button" data-fp-ok="' + f.id + '">确认误报</button>' +
             '<button class="mini no" type="button" data-fp-no="' + f.id + '">驳回</button></div>';
         return '<tr>' +
           '<td style="white-space:nowrap"><b>#' + f.id + '</b><div style="font-size:11px;color:#94a3b8">' + esc(f.shortId) + '</div>' +
               '<div style="font-size:11px;color:#94a3b8;margin-top:2px">' + esc(rel(f.createdAt)) + '</div></td>' +
-          '<td style="max-width:190px"><div class="fname" title="' + esc(f.fileName) + '">' + esc(f.fileName) + '</div>' +
+          '<td style="max-width:190px"><div class="fname" title="点击查看完整证据" data-fp-view="' + f.id + '" style="cursor:pointer">' + esc(f.fileName) + '</div>' +
               '<div class="fp-sha" title="' + esc(f.sha256) + '">' + esc(f.sha256.slice(0, 12)) + '…' + esc(f.sha256.slice(-8)) + '</div>' +
               '<div style="font-size:11.5px;color:#6b7688">' + (f.email ? esc(f.email) : '未留邮箱') + '</div>' +
               '<div style="font-size:11px;color:#94a3b8">来源：' + esc(f.sourceLabel || '网页') + '</div></td>' +
@@ -1341,6 +1387,223 @@
     }).catch(function (e) {
       if (!quiet) $('tb-fp').innerHTML = '<div class="empty" style="color:#b42318">' + esc(e.message) + '</div>';
     });
+  }
+
+  function fpMetric(label, value) {
+    return '<div class="fp-metric"><span>' + esc(label) + '</span><b>' + value + '</b></div>';
+  }
+  function fpTags(arr, max) {
+    var list = (Array.isArray(arr) ? arr : []).filter(function (x) { return x != null && String(x).trim() !== ''; });
+    if (!list.length) return '';
+    var lim = max || 16;
+    var h = list.slice(0, lim).map(function (x) { return '<span class="fp-tag">' + esc(x) + '</span>'; }).join('');
+    if (list.length > lim) h += '<span class="fp-muted">+' + (list.length - lim) + ' 条</span>';
+    return '<div class="fp-tags">' + h + '</div>';
+  }
+  function fpVerdictText(v) {
+    var k = String(v || '').toLowerCase();
+    return k === 'clean' ? '干净' : k === 'suspicious' ? '可疑' : k === 'malicious' ? '恶意' : k === 'unknown' ? '未知' : (v || '—');
+  }
+  function fpSandboxText(st) {
+    return st === 'done' ? '已完成' : st === 'running' ? '运行中'
+      : st === 'queued' ? '排队中' : st === 'skip' ? '无需运行（非可执行类型）'
+      : st === 'timeout' ? '分析超时' : st === 'error' || st === 'fail' ? '执行失败'
+      : st === 'n/a' ? '良好缓存' : (st || '等待中');
+  }
+  function fpEvidenceItem(label, value) {
+    return '<div style="margin-bottom:7px"><div class="fp-sub" style="margin:0 0 4px">' + esc(label) + '</div>' + value + '</div>';
+  }
+  function openFpDetail(id) {
+    fpDrawerId = id;
+    $('scrim').className = 'scrim on';
+    $('drawer').className = 'drawer on wide';
+    $('d-title').textContent = '误报工单 #' + id + ' · 加载中…';
+    $('d-body').innerHTML = '<div class="skeleton"></div>';
+    api('/admin/api/fp/' + id).then(function (j) {
+      renderFpDetail(j);
+    }).catch(function (e) {
+      $('d-body').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function renderFpDetail(j) {
+    var f = j.report || {}, s = j.sample || null;
+    var rep = null, srep = null;
+    try { if (s && s.report) rep = JSON.parse(s.report); } catch (e) {}
+    try { if (s && s.sandboxReport) srep = JSON.parse(s.sandboxReport); } catch (e) {}
+    $('d-title').textContent = '误报工单 #' + f.id + ' · ' + (f.fileName || '样本') + ' · ' + (f.reasonLabel || '');
+    var html = '';
+
+    // ---- 工单与用户反馈 ----
+    html += '<div class="fp-dsec"><h4>工单与用户反馈<em>#' + esc(f.id) + '</em></h4>';
+    html += '<div class="fp-metrics">' +
+      fpMetric('文件大小', esc(bytes(f.fileSize))) +
+      fpMetric('提交来源', esc(f.sourceLabel || '网页') + ' · ' + esc(f.createdAt ? new Date(f.createdAt).toLocaleString('zh-CN', { hour12: false }) : '—')) +
+      fpMetric('白名单', j.allowed ? '<span class="badge clean">已在良好缓存</span>' : '<span class="fp-muted">尚未加入</span>') +
+      '</div>';
+    html += '<div class="kv">' +
+      '<div class="k">文件名</div><div class="v">' + esc(f.fileName || '—') + '</div>' +
+      '<div class="k">SHA-256</div><div class="v mono" style="font-family:ui-monospace,Consolas,monospace;font-size:11px">' + esc(f.sha256) + '</div>' +
+      '<div class="k">联系邮箱</div><div class="v">' + (f.email ? esc(f.email) : '<span class="fp-muted">未留邮箱</span>') + '</div>' +
+      '<div class="k">反馈类型</div><div class="v">' + esc(f.reasonLabel || f.reason || '—') + '</div>' +
+      '<div class="k">提交时间</div><div class="v">' + esc(f.createdAt ? new Date(f.createdAt).toLocaleString('zh-CN', { hour12: false }) : '—') + '</div>' +
+      '<div class="k">公开报告</div><div class="v"><a href="/fp?t=' + encodeURIComponent(f.token || '') + '" target="_blank" rel="noopener">打开用户报告页 ↗</a></div>' +
+      '</div>';
+    html += '<div class="fp-box"><b>用户说明：</b>' +
+      (f.detail ? esc(f.detail) : '<span class="fp-muted">用户未填写详细说明</span>') + '</div></div>';
+
+    // ---- 判定摘要 ----
+    var sv = s && s.verdict ? String(s.verdict).toLowerCase() : '';
+    var bv = srep && srep.verdict ? String(srep.verdict).toLowerCase() : '';
+    html += '<div class="fp-dsec"><h4>云端判定摘要</h4>';
+    html += '<div class="fp-metrics">' +
+      fpMetric('静态分析', s ? badge(s.verdict) + ' · 分数 ' + (s.score == null ? '—' : s.score) : '<span class="fp-muted">样本库无记录</span>') +
+      fpMetric('沙箱实跑', srep ? badge(srep.verdict) + ' · 行为分 ' + (srep.score == null ? '—' : srep.score) : '<span class="fp-muted">' + esc(fpSandboxText(f.sandboxStatus)) + '</span>') +
+      fpMetric('工单威胁判定', esc(f.threatLevel || '未知') + ' · 分数 ' + (f.score == null ? '—' : f.score)) +
+      '</div>';
+    var conflict = '';
+    if (s && srep && sv && bv && sv !== 'clean' && bv === 'clean') {
+      conflict = '静态分析判为' + fpVerdictText(sv) + '（分数 ' + (s.score == null ? '—' : s.score) + '），但沙箱实际运行为干净（行为分 ' + (srep.score == null ? '—' : srep.score) + '）。两边结论不一致，请结合下面静态特征与沙箱证据判断是否为误报。';
+    } else if (s && srep && sv && bv && (bv === 'malicious' || bv === 'suspicious')) {
+      conflict = '沙箱实际运行出现' + fpVerdictText(bv) + '行为（行为分 ' + (srep.score == null ? '—' : srep.score) + '），请重点核对沙箱命中的行为规则与截图。';
+    } else if (s && sretClean(sv) && bv === 'clean') {
+      conflict = '静态分析与沙箱实际运行均判定为干净（或未发现恶意行为）。';
+    }
+    html += '<div class="fp-kvline"><span>拦截原因：<b>' + esc(f.blockReason || '—') + '</b></span>' +
+      '<span>分析引擎：' + esc(f.analysisEngine || (s && s.sandboxStatus) || '—') + '</span>' +
+      '<span>样本状态：' + esc(s ? (s.status + '/' + (s.sandboxStatus || '—')) : '样本记录缺失') + '</span></div>';
+    if (conflict) html += '<div class="fp-box ' + (sv !== 'clean' && bv === 'clean' ? 'warn' : '') + '">' + esc(conflict) + '</div>';
+    if (f.analysisNote) html += '<div class="fp-box" style="margin-top:7px"><b>云端分析说明：</b>' + esc(f.analysisNote) + '</div>';
+    html += '</div>';
+    function sretClean(v) { return v === 'clean'; }
+
+    // ---- 静态分析证据 ----
+    html += '<div class="fp-dsec"><h4>静态分析证据' + (rep && rep.engine ? '<em>' + esc(rep.engine) + '</em>' : '') + '</h4>';
+    if (!rep) {
+      html += '<div class="fp-box"><span class="fp-muted">尚未生成静态分析报告，或静态分析尚未完成。</span></div>';
+    } else {
+      var facts = [];
+      if (rep.fileType) facts.push('类型：' + rep.fileType);
+      if (rep.fileEntropy != null) facts.push('熵值：' + Number(rep.fileEntropy).toFixed(2));
+      if (rep.pe) facts.push('数字签名：' + (rep.pe.signed ? '已签名' : '无 Authenticode 签名'));
+      if (rep.pe && rep.pe.dotnet) facts.push('.NET 程序');
+      if (rep.unpack) {
+        facts.push('加壳：' + (rep.unpack.packed ? (rep.unpack.packer || '疑似加壳') : '未发现'));
+        if (Array.isArray(rep.unpack.sectionNames) && rep.unpack.sectionNames.length)
+          facts.push('节区：' + rep.unpack.sectionNames.join(' '));
+      }
+      if (facts.length) html += '<div class="fp-kvline">' + facts.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
+      var reasons = rep.reasons || [];
+      if (reasons.length) {
+        html += fpEvidenceItem('静态判定原因（共 ' + reasons.length + ' 条）',
+          '<ul class="fp-reasons">' + reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>');
+      }
+      var yara = Array.isArray(rep.yara) ? rep.yara : [];
+      if (yara.length) {
+        html += fpEvidenceItem('YARA 命中（' + yara.length + ' 条）', fpTags(yara.map(function (y) {
+          return typeof y === 'string' ? y : (y.rule || y.name || JSON.stringify(y));
+        })));
+      } else {
+        html += fpEvidenceItem('YARA 规则', '<span class="fp-muted">未命中 YARA 规则</span>');
+      }
+      var st = rep.strings || {};
+      var stParts = [];
+      if (Array.isArray(st.urls) && st.urls.length) stParts.push(fpEvidenceItem('内嵌 URL（' + st.urls.length + '）', fpTags(st.urls, 12)));
+      if (Array.isArray(st.ips) && st.ips.length) stParts.push(fpEvidenceItem('内嵌 IP（' + st.ips.length + '）', fpTags(st.ips, 12)));
+      if (st.base64) stParts.push(fpEvidenceItem('Base64 迹象', '<span class="fp-tag">' + esc(st.base64) + ' 段</span>'));
+      if (Array.isArray(st.commands) && st.commands.length) stParts.push(fpEvidenceItem('命令特征', fpTags(st.commands, 10)));
+      if (Array.isArray(st.registry) && st.registry.length) stParts.push(fpEvidenceItem('注册表特征', fpTags(st.registry, 10)));
+      if (Array.isArray(st.cryptoWallets) && st.cryptoWallets.length) stParts.push(fpEvidenceItem('钱包地址', fpTags(st.cryptoWallets, 10)));
+      if (stParts.length) html += '<div class="fp-sub">静态特征</div>' + stParts.join('');
+      if (Array.isArray(rep.behavior) && rep.behavior.length) html += fpEvidenceItem('静态行为线索', fpTags(rep.behavior, 12));
+      html += '<details style="margin-top:8px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">展开原始静态报告（JSON）</summary>' +
+        '<pre>' + esc(JSON.stringify(rep, null, 2)) + '</pre></details>';
+    }
+    html += '</div>';
+
+    // ---- 沙箱实际运行 ----
+    html += '<div class="fp-dsec"><h4>沙箱实际运行证据' + (srep && srep.engine ? '<em>' + esc(srep.engine) + '</em>' : '') + '</h4>';
+    if (!srep) {
+      html += '<div class="fp-box">' + (f.sandboxStatus === 'skip'
+        ? '该样本属于非沙箱可执行类型，未进入沙箱运行；结论由静态分析给出。'
+        : '<span class="fp-muted">暂无沙箱报告（当前状态：' + esc(fpSandboxText(f.sandboxStatus)) + '）。</span>') + '</div>';
+    } else {
+      var counts = srep.counts || {};
+      var vm = srep.vm || {};
+      html += '<div class="fp-metrics">' +
+        fpMetric('沙箱判定', badge(srep.verdict) + ' · 行为分 ' + (srep.score == null ? '—' : srep.score)) +
+        fpMetric('运行耗时', (srep.elapsed != null ? srep.elapsed + ' 秒' : '—') + (vm.observation != null ? ' · 观察 ' + vm.observation + ' 秒' : '')) +
+        fpMetric('环境', esc(srep.engine || 'WINVM') + (vm.image ? ' · ' + esc(vm.image) : '')) +
+        '</div>';
+      html += '<div class="fp-kvline">' +
+        '<span>行为事件：' + esc(srep.records != null ? srep.records : (counts.process || 0) + (counts.file || 0) + (counts.registry || 0)) + ' 条</span>' +
+        '<span>进程：' + esc(counts.process != null ? counts.process : ((srep.processes || []).length)) + '</span>' +
+        '<span>文件：' + esc(counts.file != null ? counts.file : ((srep.files || []).length)) + '</span>' +
+        '<span>网络/DNS：' + esc((counts.dns || 0) + ((srep.network || []).length)) + '</span>' +
+        '<span>注册表：' + esc(counts.registry != null ? counts.registry : ((srep.registry || []).length)) + '</span>' +
+        '</div>';
+      var signals = Array.isArray(srep.signals) ? srep.signals : [];
+      var inds = Array.isArray(srep.indicators) ? srep.indicators : [];
+      if (signals.length) html += fpEvidenceItem('行为信号', '<ul class="fp-reasons">' + signals.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>');
+      if (inds.length) {
+        html += fpEvidenceItem('命中的行为规则（' + inds.length + ' 条）',
+          '<table class="fp-table"><thead><tr><th>规则</th><th>权重</th><th>次数</th><th>证据</th></tr></thead><tbody>' +
+          inds.map(function (x) {
+            return '<tr><td>' + esc(x.name || x.desc || x.id || '—') + '</td>' +
+              '<td>' + esc(x.weight == null ? '—' : x.weight) + '</td>' +
+              '<td>' + esc(x.count == null ? '—' : x.count) + '</td>' +
+              '<td class="mono">' + esc(x.detail || '—') + '</td></tr>';
+          }).join('') + '</tbody></table>');
+      } else {
+        html += fpEvidenceItem('命中的行为规则', '<span class="fp-muted">未命中行为评分规则</span>');
+      }
+      html += chainBlock(srep, { sha256: f.sha256, sandbox: (f.analysisEngine || srep.engine || '沙箱') });
+      var d = chainData(srep);
+      var detailHtml = '';
+      if (d.procs.length) {
+        detailHtml += '<div class="fp-sub">关键进程（' + d.procs.length + '）</div><table class="fp-table"><thead><tr><th>进程</th><th>PID / 用户</th><th>命令行</th></tr></thead><tbody>' +
+          d.procs.slice(0, 12).map(function (p) {
+            return '<tr><td class="mono">' + esc(baseName(p.image) || '—') + '</td><td>' + esc((p.pid || '—') + ' / ' + (p.user || '—')) + '</td>' +
+              '<td class="mono">' + esc(short(p.cmd || p.image || '', 110)) + '</td></tr>';
+          }).join('') + '</tbody></table>' + (d.procs.length > 12 ? '<div class="fp-muted" style="margin-top:4px">…还有 ' + (d.procs.length - 12) + ' 个进程</div>' : '');
+      }
+      var dnsList = [], dseen = {};
+      d.dns.forEach(function (x) { var q = cleanDns(x.query); if (q && !dseen[q]) { dseen[q] = 1; dnsList.push(q); } });
+      d.nets.forEach(function (x) {
+        var dst = x.dst || x.ip || x.remote || '';
+        if (dst && dst !== '0.0.0.0') dnsList.push('TCP ' + dst + (x.port ? ':' + x.port : ''));
+      });
+      if (dnsList.length) detailHtml += '<div class="fp-sub">外连与 DNS（' + dnsList.length + '）</div>' + fpTags(dnsList, 16);
+      var fList = d.files.map(function (x) { return short(x.path || '', 90); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      if (fList.length) detailHtml += '<div class="fp-sub">写入文件（' + fList.length + '）</div>' + fpTags(fList, 10);
+      if (d.regs.length) detailHtml += '<div class="fp-sub">注册表改动</div><span class="fp-muted">共 ' + d.regs.length + ' 次（详情见下方原始报告）</span>';
+      if (detailHtml) html += '<details style="margin-top:10px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">展开进程、文件与网络明细</summary><div style="margin-top:9px">' + detailHtml + '</div></details>';
+      html += '<div id="d-shots" style="margin-top:10px"></div>';
+      html += '<details style="margin-top:10px"><summary style="font-size:11.5px;color:#6b7688;cursor:pointer">展开原始沙箱报告（JSON）</summary>' +
+        '<pre>' + esc(JSON.stringify(srep, null, 2)) + '</pre></details>';
+    }
+    html += '</div>';
+
+    // ---- 管理员复核 ----
+    if (f.status === 'done') {
+      var doneLabel = f.conclusion === 'confirmed_fp' ? '已确认误报（已加入良好缓存）' : '已驳回（维持原判定）';
+      html += '<div class="fp-decision"><b>处理结果：' + esc(doneLabel) + '</b>' +
+        '<div style="font-size:12px;color:#475569;margin-top:6px">处理人：' + esc(f.handledBy || '系统') +
+        ' · ' + esc(f.handledAt ? new Date(f.handledAt).toLocaleString('zh-CN', { hour12: false }) : '—') + '</div>' +
+        (f.adminNote ? '<div class="fp-box" style="margin-top:8px">处理说明：' + esc(f.adminNote) + '</div>' : '') +
+        '</div>';
+    } else {
+      html += '<div class="fp-decision"><b>管理员复核</b>' +
+        '<textarea id="fp-d-note" maxlength="500" placeholder="处理说明（可选，会展示在用户报告页；驳回建议写明依据）"></textarea>' +
+        '<div class="fp-acts"><button class="mini ok" type="button" data-fp-ok="' + f.id + '">确认误报</button>' +
+        '<button class="mini no" type="button" data-fp-no="' + f.id + '">驳回</button>' +
+        '<button class="mini" type="button" data-fp-sample="' + esc(f.sha256) + '">打开样本库档案</button></div>' +
+        '<div class="hint">确认误报会把 SHA-256 加入白名单并把样本改为干净；驳回只结束工单，不改判定。</div></div>';
+    }
+
+    $('d-body').innerHTML = html;
+    if (srep) loadDrawerShots(f.sha256, srep);
+    $('d-body').scrollTop = 0;
   }
 
   function loadAllow() {
@@ -2145,6 +2408,7 @@
 
   /* ---------------- 抽屉 ---------------- */
   function openDrawer(sha) {
+    fpDrawerId = null;
     $('scrim').className = 'scrim on';
     $('drawer').className = 'drawer on';
     $('d-title').textContent = '加载中…';
@@ -2199,7 +2463,7 @@
     });
     box.innerHTML = h + '</div>';
   }
-  function closeDrawer() { $('scrim').className = 'scrim'; $('drawer').className = 'drawer'; }
+  function closeDrawer() { fpDrawerId = null; $('scrim').className = 'scrim'; $('drawer').className = 'drawer'; }
   document.addEventListener('click', function (e) {
     var im = e.target.closest('[data-shot]');
     if (im) { window.open(im.dataset.shot, '_blank'); return; }
