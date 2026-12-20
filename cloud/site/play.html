@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人机验证游乐场 · C2H6O</title>
+<meta name="description" content="C2H6O 人机验证游乐场：官网甄别、隔离区扫描、进程对表、域名甄别、行为链复现，不用下载也能玩。">
+<link rel="stylesheet" href="/assets/site.css?v=20261213h">
+<style>
+  .play-hero{position:relative;overflow:hidden;padding:38px 0 64px;background:
+    radial-gradient(52% 55% at 18% 0%,rgba(31,111,235,.13),transparent 70%),
+    radial-gradient(40% 44% at 88% 12%,rgba(120,180,255,.18),transparent 70%),
+    linear-gradient(180deg,#f7faff 0%,#ffffff 82%)}
+  .play-hero:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:
+    linear-gradient(rgba(15,23,41,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(15,23,41,.045) 1px,transparent 1px);
+    background-size:56px 56px;mask-image:linear-gradient(#000 0%,transparent 68%);
+    -webkit-mask-image:linear-gradient(#000 0%,transparent 68%)}
+  .play-hero .wrap{position:relative}
+  .play-hero h1{font-size:clamp(32px,4vw,48px);margin:14px 0 14px;letter-spacing:-.03em}
+  .play-hero h1 em{font-style:normal;color:var(--accent)}
+  .play-hero .lede{color:var(--muted);font-size:16px;max-width:680px;line-height:1.8}
+  .mode-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .mode-chips span{font-size:12px;color:#2a4d8f;background:#eef4ff;border:1px solid #cfe0ff;border-radius:999px;padding:4px 12px;font-weight:600}
+  .play-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);gap:26px;align-items:start;margin-top:28px}
+
+  /* 左边：游戏舞台 */
+  .stage-card{position:relative;background:#0b1220;border:1px solid #1f2f4a;border-radius:22px;overflow:hidden;
+    box-shadow:0 30px 70px rgba(12,25,52,.26),0 2px 6px rgba(12,25,52,.12)}
+  .stage-top{display:flex;align-items:center;gap:9px;padding:13px 16px;border-bottom:1px solid #1b2941;
+    background:linear-gradient(180deg,#111d32,#0c1627);color:#c9d7ea;font-size:12px}
+  .stage-dots{display:flex;gap:5px;flex:none}
+  .stage-dots i{width:8px;height:8px;border-radius:50%;background:#2b3e5e;display:block}
+  .stage-dots i:nth-child(1){background:#ff5f57}.stage-dots i:nth-child(2){background:#febc2e}.stage-dots i:nth-child(3){background:#28c840}
+  .stage-title{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#8ea3c0;font-size:11.5px;letter-spacing:.03em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stage-badge{display:inline-flex;align-items:center;gap:6px;border:1px solid #2b456d;background:#12233c;color:#8fc5ff;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+  .stage-badge:before{content:"";width:6px;height:6px;border-radius:50%;background:#36c98b;box-shadow:0 0 8px #36c98b}
+  .stage-round{font-family:ui-monospace,Consolas,monospace;color:#7d90ad;font-size:11px;white-space:nowrap}
+  .stage-body{position:relative;min-height:440px;padding:26px 22px 28px;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(560px 320px at 50% 0%,rgba(31,111,235,.22),transparent 72%),#0b1220;
+    transition:box-shadow .25s ease}
+  .stage-body.passed{box-shadow:inset 0 0 0 2px rgba(40,199,111,.38),inset 0 0 70px rgba(40,199,111,.08)}
+  .cap-mount{width:100%;display:flex;justify-content:center;align-items:center}
+  .cap-mount:empty::before{content:"正在接入题库…";color:#6b7d99;font-size:13px;letter-spacing:.04em;
+    padding:80px 0;animation:capWait 1.4s ease-in-out infinite}
+  @keyframes capWait{0%,100%{opacity:.45}50%{opacity:.95}}
+  .stage-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:11px 17px;border-top:1px solid #1b2941;background:#0b1424;color:#7286a3;font-size:11.5px}
+  .stage-foot #stage-status{color:#a9bdd8;font-weight:500}
+  .stage-foot .saved{color:#647894}
+
+  /* 右边：战绩与说明 */
+  .side-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .score-card{background:#0d1626;border:1px solid #22314a;border-radius:18px;padding:18px 18px 15px;color:#dfe8f6;
+    box-shadow:0 18px 44px rgba(16,24,40,.14)}
+  .score-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#8ea3c0;letter-spacing:.04em}
+  .score-head button{border:1px solid #2a3d5c;background:#12213a;color:#a9bdd8;border-radius:7px;font:inherit;font-size:11px;padding:4px 9px;cursor:pointer}
+  .score-head button:hover{border-color:#3f6397;color:#fff}
+  .score-main{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px}
+  .score-big{background:#111d31;border:1px solid #1f304b;border-radius:12px;padding:12px 13px 10px}
+  .score-big b{display:block;font-size:34px;line-height:1.05;color:#7dd3fc;font-family:ui-monospace,Consolas,monospace;letter-spacing:-.03em}
+  .score-big:nth-child(2) b{color:#f6c453}
+  .score-big small{display:block;color:#7f93b1;font-size:11.5px;margin-top:4px}
+  .score-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:1px solid #1b2941;padding-top:10px}
+  .score-sub div{min-width:0}
+  .score-sub span{display:block;color:#7286a3;font-size:10.5px}
+  .score-sub b{display:block;color:#cfe0f7;font-size:13px;font-family:ui-monospace,Consolas,monospace;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .score-note{margin-top:11px;padding:8px 10px;border-radius:9px;background:#0a1424;border:1px dashed #233754;color:#91a7c6;font-size:11.5px;line-height:1.6;min-height:36px}
+  .side-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:17px 18px;box-shadow:0 1px 2px rgba(16,24,40,.03)}
+  .side-card h3{font-size:14.5px;margin-bottom:10px}
+  .mode-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .mode-list li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px;color:var(--muted);transition:.16s;border:1px solid transparent}
+  .mode-list li b{color:var(--text);font-size:12.5px;flex:none}
+  .mode-list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--dim)}
+  .mode-list li em{font-style:normal;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim);background:var(--panel-2);border-radius:6px;padding:1px 6px;min-width:22px;text-align:center}
+  .mode-list li.on{background:var(--accent-soft);border-color:var(--accent-line)}
+  .mode-list li.on em{background:#fff;color:var(--accent)}
+  .how ol{margin:0 0 12px;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.85}
+  .how ol b{color:var(--text)}
+  .cta-row{display:flex;gap:9px;flex-wrap:wrap}
+  .cta-row .btn{padding:8px 13px;font-size:12.5px;border-radius:9px}
+  .how .fine{margin-top:11px;color:var(--dim);font-size:11.5px;line-height:1.65}
+
+  @media(max-width:920px){
+    .play-grid{grid-template-columns:1fr}
+    .stage-body{min-height:390px;padding:20px 14px 22px}
+    .score-big b{font-size:30px}
+  }
+  @media(max-width:560px){
+    .play-hero{padding:26px 0 44px}
+    .play-hero h1{font-size:30px}
+    .stage-top{flex-wrap:wrap}
+    .stage-title{flex-basis:100%;order:5}
+    .stage-body{padding:16px 10px 18px;min-height:360px}
+    .score-main{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<header class="site-head"><div class="wrap nav">
+  <a class="logo" href="/"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></a>
+  <nav class="nav-links"><a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a><a href="/docs">文档</a><a href="/open">开放平台</a><a href="/naming">命名</a><a href="/future">未来</a><a href="/changelog">更新</a></nav>
+  <div class="nav-cta"><a class="btn ghost" href="/docs">接入云查</a><a class="btn primary" href="/download">下载</a></div>
+</div></header>
+
+<div class="statusline" id="svc-status" data-state="ok">
+  <div class="wrap">
+    <span class="dot"></span>
+    <b class="svc-t">服务状态检测中</b>
+    <span class="svc-d">正在核对云端接口…</span>
+    <span class="svc-time hide" id="svc-time"></span>
+  </div>
+</div>
+
+<section class="play-hero"><div class="wrap">
+  <div class="eyebrow">CAPTCHA ARCADE · 独立加映</div>
+  <h1>人机验证<em>游乐场</em></h1>
+  <p class="lede">下载前顺手玩的那几道题，现在单独开了一个场子。不下载、不登录，坐下就能玩；看看你能连对多少题。</p>
+  <div class="mode-chips">
+    <span>官网甄别</span><span>隔离区扫描</span><span>进程对表</span><span>域名甄别</span><span>行为链复现</span>
+  </div>
+
+  <div class="play-grid">
+    <div class="stage-card">
+      <div class="stage-top">
+        <div class="stage-dots"><i></i><i></i><i></i></div>
+        <div class="stage-title">C2H6O · 验证训练场</div>
+        <span class="stage-badge" id="mode-badge">准备中</span>
+        <span class="stage-round" id="round-label">第 1 题</span>
+      </div>
+      <div class="stage-body" id="stage-body">
+        <div class="cap-mount" id="cap-mount" aria-live="polite"></div>
+      </div>
+      <div class="stage-foot">
+        <span id="stage-status">正在加载题库…</span>
+        <span class="saved">成绩仅保存在本机浏览器</span>
+      </div>
+    </div>
+
+    <aside class="side-col">
+      <div class="score-card">
+        <div class="score-head">
+          <span>本局战绩</span>
+          <button id="btn-reset" type="button">↻ 重开一局</button>
+        </div>
+        <div class="score-main">
+          <div class="score-big"><b id="st-streak">0</b><small>当前连对</small></div>
+          <div class="score-big"><b id="st-best">0</b><small>最高连对</small></div>
+        </div>
+        <div class="score-sub">
+          <div><span>已通过</span><b id="st-total">0</b></div>
+          <div><span>平均用时</span><b id="st-avg">—</b></div>
+          <div><span>最快一题</span><b id="st-fast">—</b></div>
+        </div>
+        <div class="score-note" id="score-note">先来一道热热身。</div>
+      </div>
+
+      <div class="side-card">
+        <h3>题型图鉴</h3>
+        <ul class="mode-list" id="mode-list">
+          <li data-mode="search"><b>官网甄别</b><span>从山寨下载站里点出真官网</span><em>0</em></li>
+          <li data-mode="files"><b>隔离区扫描</b><span>点掉伪装成文档的可执行文件</span><em>0</em></li>
+          <li data-mode="procs"><b>进程对表</b><span>找出和基准拼写对不上的进程</span><em>0</em></li>
+          <li data-mode="domains"><b>域名甄别</b><span>六个地址里找出真正的官网</span><em>0</em></li>
+          <li data-mode="seq"><b>行为链复现</b><span>看一遍点击顺序，再按顺序点回来</span><em>0</em></li>
+        </ul>
+      </div>
+
+      <div class="side-card how">
+        <h3>怎么玩</h3>
+        <ol>
+          <li><b>自动出题：</b>答完一题自动接下一题，答错会提示并换题。</li>
+          <li><b>连对计分：</b>当前连对、最高连对、平均用时和最快一题都会记下来。</li>
+          <li><b>练习模式：</b>不消耗下载验证次数，也不会触发风控，放心玩。</li>
+        </ol>
+        <div class="cta-row">
+          <a class="btn primary" href="/download">去下载正式版 →</a>
+          <a class="btn ghost" href="/">回首页</a>
+        </div>
+        <p class="fine">正式下载仍会过一次真实人机验证；这里只是练习场，成绩保存在本机浏览器里。</p>
+      </div>
+    </aside>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div>
+      <div class="logo" style="margin-bottom:12px"><span class="mark">C</span><span>C2H6O<small>ENDPOINT SECURITY</small></span></div>
+      <p style="color:var(--muted);max-width:320px">执行门禁 + 反病毒。先问清楚，再放行。</p>
+    </div>
+    <div><h4>产品</h4><a href="/features">能力</a><a href="/console">界面</a><a href="/changelog">更新日志</a></div>
+    <div><h4>开发</h4><a href="/docs">云查 API</a><a href="/open">开放平台</a><a href="/docs#client">客户端接入</a><a href="https://github.com/yghxdmdjjdcxy/c2h6o">源码仓库</a></div>
+    <div><h4>服务</h4><a href="/play">验证游乐场</a><a href="/special">专题与纪念</a><a href="/things">服务状态</a><a href="/uptime">实时拨测</a><a href="/older/">旧版归档</a><a href="/thanks">鸣谢</a><a href="/terms">用户协议</a></div>
+  </div>
+  <div class="foot-note"><span>© 2026 C2H6O Project</span><a href="mailto:feedback-c2h6o@v.cd">来信 feedback-c2h6o@v.cd</a><span class="mono">rules 2026.12.06.1 · cloud online</span></div>
+</div></footer>
+<script src="/assets/status.js" defer></script>
+<script src="/assets/captcha.js?v=11"></script>
+<script>
+(function () {
+  var mount = document.getElementById('cap-mount');
+  var stage = document.getElementById('stage-body');
+  var badge = document.getElementById('mode-badge');
+  var statusEl = document.getElementById('stage-status');
+  var roundLabel = document.getElementById('round-label');
+  var modeList = document.getElementById('mode-list');
+  var state = {
+    streak: 0, best: 0, total: 0, sumMs: 0, minMs: 0,
+    times: 0, counts: {}, round: 0, mode: null, startedAt: 0
+  };
+
+  try {
+    state.best = parseInt(localStorage.getItem('c2h6o_play_best') || '0', 10) || 0;
+  } catch (e) {}
+
+  function fmtMs(ms) {
+    if (!ms) return '—';
+    if (ms < 1000) return Math.round(ms) + ' ms';
+    return (ms / 1000).toFixed(1) + ' s';
+  }
+  function noteFor(streak, total) {
+    if (!total) return '先来一道热热身。';
+    if (streak >= 20) return '连对 20 题 · 这已经是肌肉记忆了。';
+    if (streak >= 12) return '连对 12 题 · 题库管理员表示压力很大。';
+    if (streak >= 8) return '连对 8 题 · 山寨站看到你要绕路。';
+    if (streak >= 5) return '连对 5 题 · 验证达人。';
+    if (streak >= 3) return '连对 3 题 · 手感来了。';
+    if (streak >= 2) return '连对 2 题 · 稳住，继续。';
+    return '刚通过一题，下一题更顺手。';
+  }
+  function updateUI() {
+    document.getElementById('st-streak').textContent = state.streak;
+    document.getElementById('st-best').textContent = state.best;
+    document.getElementById('st-total').textContent = state.total;
+    document.getElementById('st-avg').textContent = state.total ? fmtMs(state.sumMs / state.total) : '—';
+    document.getElementById('st-fast').textContent = state.minMs ? fmtMs(state.minMs) : '—';
+    document.getElementById('score-note').textContent = noteFor(state.streak, state.total);
+    Array.prototype.forEach.call(modeList.querySelectorAll('li'), function (li) {
+      var m = li.getAttribute('data-mode');
+      li.classList.toggle('on', m === state.mode);
+      var em = li.querySelector('em');
+      if (em) em.textContent = state.counts[m] || 0;
+    });
+  }
+  function startRound() {
+    if (!(window.C2H6O && window.C2H6O.captcha)) {
+      statusEl.textContent = '题库加载失败，请刷新页面重试';
+      return;
+    }
+    state.round++;
+    roundLabel.textContent = '第 ' + state.round + ' 题';
+    stage.classList.remove('passed');
+    if (window.C2H6O && C2H6O.captcha) {
+      C2H6O.captcha({
+        inline: true,
+        container: mount,
+        play: true,
+        onChallenge: function (mode, title) {
+          state.mode = mode;
+          state.startedAt = (window.performance && performance.now) ? performance.now() : Date.now();
+          badge.textContent = title || '安全检测';
+          statusEl.textContent = '点击作答 · 答错会换题';
+          updateUI();
+        }
+      }).then(function () {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        var ms = state.startedAt ? Math.max(1, now - state.startedAt) : 0;
+        state.streak++;
+        state.total++;
+        state.sumMs += ms;
+        if (!state.minMs || ms < state.minMs) state.minMs = ms;
+        if (state.mode) state.counts[state.mode] = (state.counts[state.mode] || 0) + 1;
+        if (state.streak > state.best) {
+          state.best = state.streak;
+          try { localStorage.setItem('c2h6o_play_best', String(state.best)); } catch (e) {}
+        }
+        state.startedAt = 0;
+        stage.classList.add('passed');
+        statusEl.textContent = '检测通过 · 连对 ' + state.streak + ' 题';
+        updateUI();
+        setTimeout(startRound, 950);
+      }).catch(function (err) {
+        if (err && err.message === 'cancelled') return;
+        statusEl.textContent = '出错了：' + ((err && err.message) || '请刷新重试');
+      });
+    }
+  }
+
+  document.getElementById('btn-reset').onclick = function () {
+    if (state.total > 0 && !confirm('重开本局？当前连对成绩会清零，最高纪录保留。')) return;
+    location.reload();
+  };
+
+  updateUI();
+  startRound();
+})();
+</script>
+<script src="/assets/notice.js?v=6" defer></script>
+</body>
+</html>

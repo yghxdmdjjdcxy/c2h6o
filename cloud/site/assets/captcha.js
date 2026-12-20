@@ -120,6 +120,26 @@
 .cap-hit.bad{background:#fff5f5;border-color:#f0bcbc;animation:capNo .3s}
 .cap-hit.pick{background:#eef4ff;border-color:#a9c6f5}
 .cap-grid.playing{opacity:.55;pointer-events:none}
+/* 嵌入式（游乐场）布局：不遮罩、不弹窗，直接占据容器 */
+.cap-mask.cap-inline{position:static;inset:auto;display:block;padding:0;background:transparent;
+  -webkit-backdrop-filter:none;backdrop-filter:none;animation:none}
+.cap-mask.cap-inline .cap-box{width:100%;max-width:520px;max-height:none;overflow:visible;margin:0 auto;
+  padding:22px 22px 17px;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.45),0 0 0 1px rgba(90,140,220,.08);
+  animation:capIn .22s ease-out}
+@keyframes capIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.cap-mask.cap-inline .cap-head{margin-bottom:10px}
+.cap-mask.cap-inline .cap-title{font-size:16px}
+.cap-mask.cap-inline .cap-sub{font-size:12.6px}
+.cap-mask.cap-inline .cap-grid{gap:8px}
+.cap-mask.cap-inline .cap-cell{aspect-ratio:auto;min-height:99px;padding:10px 6px}
+.cap-mask.cap-inline .cap-grid.two .cap-cell{min-height:70px}
+.cap-mask.cap-inline .cap-ico{font-size:22px}
+.cap-mask.cap-inline .cap-name{font-size:10.5px}
+.cap-mask.cap-inline .cap-cell.tall{min-height:72px}
+.cap-mask.cap-inline .cap-cell.tall .cap-name{font-size:13px}
+.cap-mask.cap-inline .cap-num{font-size:22px}
+.cap-mask.cap-inline .cap-imgbox{width:100%;max-width:100%}
+.cap-mask.cap-inline .cap-done{padding:46px 10px;font-size:15px}
 `;
 
   function injectCss() {
@@ -144,13 +164,20 @@
 
   function run(opts) {
     opts = opts || {};
+    var practice = opts.play === true || opts.practice === true;
+    var inline = !!opts.inline;
+    var mount = null;
+    if (inline) {
+      mount = typeof opts.container === 'string' ? document.querySelector(opts.container) : opts.container;
+      if (!mount) inline = false;
+    }
     injectCss();
 
     return new Promise(function (resolve, reject) {
-      var mask = el('div', 'cap-mask');
+      var mask = el('div', 'cap-mask' + (inline ? ' cap-inline' : ''));
       var box = el('div', 'cap-box');
       box.setAttribute('role', 'dialog');
-      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-modal', inline ? 'false' : 'true');
 
       var head = el('div', 'cap-head');
       head.appendChild(el('span', 'cap-dot'));
@@ -158,6 +185,7 @@
       head.appendChild(titleEl);
       var close = el('button', 'cap-close', '✕');
       close.type = 'button';
+      if (inline) close.style.display = 'none';
       head.appendChild(close);
       box.appendChild(head);
 
@@ -180,14 +208,17 @@
       var status = el('span', 'cap-status', '正在接入…');
       var replay = el('button', 'cap-replay', '↻ 再看一遍');
       replay.type = 'button';
+      var retry = el('button', 'cap-replay', '↻ 重试');
+      retry.type = 'button';
       var count = el('span', 'cap-count', '0 / 2');
       foot.appendChild(status);
       foot.appendChild(replay);
+      foot.appendChild(retry);
       foot.appendChild(count);
       box.appendChild(foot);
 
       mask.appendChild(box);
-      document.body.appendChild(mask);
+      (inline ? mount : document.body).appendChild(mask);
 
       var cur = null, need = 2, picked = [], busy = false, dead = false;
       var playing = false, seqCells = [];
@@ -198,10 +229,14 @@
         document.removeEventListener('keydown', onKey);
       }
       function onKey(e) {
-        if (e.key === 'Escape') { teardown(); reject(new Error('cancelled')); }
+        if (e.key === 'Escape') {
+          if (inline) return;
+          teardown(); reject(new Error('cancelled'));
+        }
       }
       document.addEventListener('keydown', onKey);
       close.onclick = function () { teardown(); reject(new Error('cancelled')); };
+      retry.onclick = function () { if (!busy && !dead) load(); };
 
       function ghosts(n) {
         grid.innerHTML = '';
@@ -215,6 +250,7 @@
         playing = false;
         seqCells = [];
         replay.classList.remove('on');
+        retry.classList.remove('on');
         count.textContent = '';
         status.textContent = '正在接入…';
         titleEl.textContent = '安全检测';
@@ -233,7 +269,7 @@
         fetch('/captcha/new', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: '{}'
+          body: JSON.stringify(practice ? { play: true } : {})
         }).then(function (r) {
           return r.json();
         }).then(function (j) {
@@ -247,6 +283,7 @@
           if (dead) return;
           bar.style.display = 'none';
           status.textContent = (e && e.message) || '拿不到题目，稍后再试';
+          retry.classList.add('on');
           busy = false;
         });
       }
@@ -256,6 +293,9 @@
         var copy = COPY[j.mode] || COPY.files;
         titleEl.textContent = copy.title;
         if (j.mode !== 'procs') sub.textContent = copy.hint;
+        if (typeof opts.onChallenge === 'function') {
+          try { opts.onChallenge(j.mode, copy.title); } catch (e) {}
+        }
 
         if (j.baseline) {
           baseline.style.display = 'flex';
@@ -613,7 +653,7 @@
         fetch('/captcha/answer', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: cur.id, picks: picked, proof: pow.proof })
+          body: JSON.stringify({ id: cur.id, picks: picked, proof: pow.proof, play: practice })
         }).then(function (r) {
           return r.json().then(function (j) { return { ok: r.ok, body: j }; });
         }).then(function (res) {

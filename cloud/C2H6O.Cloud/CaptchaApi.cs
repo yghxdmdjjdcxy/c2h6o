@@ -2,7 +2,8 @@ using System.Text;
 
 namespace C2H6O.Cloud;
 
-public sealed record CaptchaAnswerReq(string? Id, int[]? Picks, string? Proof);
+public sealed record CaptchaNewReq(bool? Play);
+public sealed record CaptchaAnswerReq(string? Id, int[]? Picks, string? Proof, bool? Play);
 
 /// <summary>
 /// 验证码端点 + 受控下载。
@@ -50,25 +51,39 @@ public static class CaptchaApi
     public static void MapCaptchaApi(this WebApplication app)
     {
         // ---- 领题 ----
-        app.MapPost("/captcha/new", (Captcha cap, HttpContext ctx) =>
+        // play=true 是游乐场练习模式：独立限流、不计入反自动化风控、不发下载通行证
+        app.MapPost("/captcha/new", (CaptchaNewReq? req, Captcha cap, HttpContext ctx) =>
         {
             var ip = ClientIp(ctx);
+            var play = req?.Play == true;
             if (cap.IsBlocked(ip))
                 return Results.Json(new { error = "这个网络环境暂时不能验证，换网络或过几小时再试" }, statusCode: 429);
-            if (!RateLimit("cap:" + ip, 40, TimeSpan.FromMinutes(10)))
+            if (play)
+            {
+                if (!RateLimit("capplay:" + ip, 240, TimeSpan.FromMinutes(10)))
+                    return Results.Json(new { error = "玩得太快了，歇一会儿再来" }, statusCode: 429);
+            }
+            else if (!RateLimit("cap:" + ip, 40, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "验证码取太多次了，等一分钟再试" }, statusCode: 429);
-            return Results.Ok(cap.New(ip));
+            return Results.Ok(cap.New(ip, play));
         });
 
-        // ---- 交卷：对了给一张通行证 ----
+        // ---- 交卷：对了给一张通行证（练习模式只返回通过，不发通行证） ----
         app.MapPost("/captcha/answer", (CaptchaAnswerReq req, Captcha cap, HttpContext ctx) =>
         {
-            if (!RateLimit("capans:" + ClientIp(ctx), 30, TimeSpan.FromMinutes(10)))
+            var ip = ClientIp(ctx);
+            var play = req.Play == true;
+            if (play)
+            {
+                if (!RateLimit("capplayans:" + ip, 240, TimeSpan.FromMinutes(10)))
+                    return Results.Json(new { error = "这局玩得太快，歇一会儿再来" }, statusCode: 429);
+            }
+            else if (!RateLimit("capans:" + ip, 30, TimeSpan.FromMinutes(10)))
                 return Results.Json(new { error = "试太多次了，歇两分钟" }, statusCode: 429);
 
-            var v = cap.Answer(req.Id, req.Picks, ClientIp(ctx), req.Proof);
+            var v = cap.Answer(req.Id, req.Picks, ip, req.Proof, play);
             return v.Ok
-                ? Results.Ok(new { ok = true, ticket = v.Ticket })
+                ? Results.Ok(new { ok = true, ticket = v.Ticket, play })
                 : Results.Json(new { error = v.Error }, statusCode: v.Blocked ? 429 : 400);
         });
 

@@ -71,13 +71,14 @@ public sealed class Captcha
 
     public Captcha(ILogger<Captcha> log) => _log = log;
 
-    public ChallengeDto New(string? ip = null)
+    public ChallengeDto New(string? ip = null, bool practice = false)
     {
         Sweep();
 
         // 可疑度攒够了就不再出趣味题，直接上传统数字验证
+        // 游乐场（practice）只出趣味题，不消耗可疑度，也不触发传统数字验证
         var key = ip?.Trim();
-        if (key is not null && _ipStats.TryGetValue(key, out var sus) && sus.Suspicion >= SuspectAt)
+        if (!practice && key is not null && _ipStats.TryGetValue(key, out var sus) && sus.Suspicion >= SuspectAt)
         {
             lock (sus) sus.Suspicion -= SuspectAt;
             _log.LogInformation("IP {Ip} 可疑度触发传统验证", key);
@@ -99,7 +100,7 @@ public sealed class Captcha
         !string.IsNullOrWhiteSpace(ip) &&
         _ipStats.TryGetValue(ip.Trim(), out var s) && s.BlockedUntil > DateTime.UtcNow;
 
-    public Verdict Answer(string? id, int[]? picks, string? ip = null, string? proof = null)
+    public Verdict Answer(string? id, int[]? picks, string? ip = null, string? proof = null, bool practice = false)
     {
         var key = string.IsNullOrWhiteSpace(ip) ? null : ip.Trim();
         if (IsBlocked(key))
@@ -111,7 +112,8 @@ public sealed class Captcha
             return new Verdict(false, null, "题目过期了，重新来一次");
 
         var elapsed = (long)(DateTime.UtcNow - ch.IssuedAt).TotalMilliseconds;
-        var stat = key is null ? null : _ipStats.GetOrAdd(key, _ => new IpStat());
+        // 游乐场模式不计入反自动化风控统计，避免玩得快/连续通关被误封
+        var stat = (key is null || practice) ? null : _ipStats.GetOrAdd(key, _ => new IpStat());
         if (stat is not null)
             lock (stat)
             {
@@ -123,7 +125,8 @@ public sealed class Captcha
             }
 
         // 200ms 就交卷的只能是脚本：人类还没看完题目
-        if (elapsed < MinAnswerMs)
+        // 游乐场（practice）只是图一乐，答得飞快也不拦截，避免一题秒过却被判“太快”
+        if (!practice && elapsed < MinAnswerMs)
         {
             _log.LogInformation("提交过快 {Ms}ms（{Mode}）判失败 ip={Ip}", elapsed, ch.Mode, key ?? "?");
             Suspect(stat, 2);
@@ -159,6 +162,8 @@ public sealed class Captcha
             Suspect(stat, 2);
             return new Verdict(false, null, "浏览器校验没通过，重新来一次");
         }
+
+        if (practice) return new Verdict(true, null, null);
 
         if (stat is not null) NotePass(stat, key!);
 
