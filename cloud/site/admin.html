@@ -120,6 +120,37 @@
   .rs-sv .other{color:#8a5a12;background:#fff8e6;border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:600}
   .rs-warn{background:#fff8e6;border:1px solid #f5e2b0;color:#8a5a12;border-radius:10px;padding:12px 14px;
     font-size:12.5px;line-height:1.8;margin-top:12px}
+  /* ---------- 快速维护 ---------- */
+  .mt-banner{display:flex;gap:10px;align-items:flex-start;padding:13px 16px;border-radius:12px;font-size:12.5px;line-height:1.75;margin-bottom:14px;border:1px solid}
+  .mt-banner.super{background:#eff6ff;border-color:#bfdbfe;color:#1e40af}
+  .mt-banner.admin{background:#fffbeb;border-color:#fde68a;color:#92400e}
+  .mt-banner b{font-weight:700}
+  .mt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  @media(max-width:900px){.mt-grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)!important}}
+  .mt-act{border:1px solid #e4e9f2;border-radius:12px;padding:12px 14px;background:#fbfcfe;display:flex;flex-direction:column;gap:8px;min-width:0}
+  .mt-act h3{margin:0;font-size:13.5px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .mt-act p{margin:0;font-size:12px;color:#6b7688;line-height:1.65}
+  .mt-act .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+  .mt-act .row input,.mt-act .row select{flex:1 1 150px;min-width:0;padding:7px 10px;font-size:12.5px}
+  .mt-risk{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+  .mt-risk.low{background:#ecfdf3;color:#067647;border:1px solid #abefc6}
+  .mt-risk.mid{background:#fffaeb;color:#b54708;border:1px solid #fedf89}
+  .mt-btn{white-space:nowrap;padding:7px 13px;font-size:12.5px;border-radius:8px}
+  .mt-btn.blue{background:var(--blue);color:#fff;border:1px solid var(--blue)}
+  .mt-btn.blue:hover{background:var(--blue-d)}
+  .mt-btn.red{background:#fff;color:#b91c1c;border:1px solid #f3b4ae}
+  .mt-btn.red:hover{background:#fef2f2}
+  .mt-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .mt-pill.pending{background:#fffaeb;color:#b54708;border:1px solid #fedf89}
+  .mt-pill.approved{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+  .mt-pill.rejected{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+  .mt-pill.cancelled,.mt-pill.expired{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}
+  .mt-pill.used,.mt-pill.executing{background:#ecfdf3;color:#067647;border:1px solid #abefc6}
+  .mt-req-sub{font-size:11.5px;color:#6b7688;line-height:1.6;margin-top:3px;white-space:normal}
+  .dlg textarea,.dlg select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:13.5px/1.5 inherit;color:var(--ink);background:#fff}
+  .dlg textarea:focus,.dlg select:focus{outline:none;border-color:#9db9ee;box-shadow:0 0 0 3px var(--blue-soft)}
+  .dlg .sum{background:#f8fafc;border:1px solid #e4e9f2;border-radius:8px;padding:9px 11px;font-size:12.5px;color:#334155;margin-bottom:12px;line-height:1.65}
+
   /* ---------- KPI ---------- */
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 16px 10px;box-shadow:var(--shadow);position:relative;overflow:hidden}
@@ -381,6 +412,7 @@
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
       <a href="#security" data-view="security">安全扫描</a>
+      <a href="#maintenance" data-view="maintenance">快速维护</a>
       <a href="#server" data-view="server" id="nav-server" style="display:none">服务器管理</a>
       <a href="/admin-workshop">协作审核 ↗</a>
     </nav>
@@ -637,6 +669,105 @@
         <div id="tb-sec-pages"><div class="empty">—</div></div>
       </div>
     </section>
+    <section id="v-maintenance" style="display:none">
+      <div id="mt-role-banner" class="mt-banner super">正在加载维护权限…</div>
+      <div class="kpis">
+        <div class="kpi"><div class="label" id="mt-k-pending-l">待审批报备</div><div class="value" id="mt-k-pending">—</div><div class="trend" id="mt-k-pending-t">—</div></div>
+        <div class="kpi"><div class="label">有效授权</div><div class="value" id="mt-k-approved">—</div><div class="trend">已批准且未过期的报备</div></div>
+        <div class="kpi"><div class="label">已关闭功能</div><div class="value" id="mt-k-closed">—</div><div class="trend">关闭中或已关闭的功能开关</div></div>
+        <div class="kpi"><div class="label">今日维护执行</div><div class="value" id="mt-k-today">—</div><div class="trend">全部管理员执行次数</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>快捷维护</h2>
+          <span class="badge" id="mt-mode-badge" style="background:var(--amber-bg);color:var(--amber)">加载中</span>
+          <button class="ghost" id="mt-refresh" type="button">刷新</button>
+        </div>
+        <div style="padding:14px 16px 16px">
+          <div id="mt-msg" style="font-size:12.5px;line-height:1.7;min-height:20px;margin-bottom:10px;color:#6b7688"></div>
+          <div class="mt-grid" id="mt-actions">
+            <div class="mt-act">
+              <h3>临时关闭功能开关 <span class="mt-risk mid">中风险</span></h3>
+              <p>进入 30 秒倒计时后关闭指定功能，正在使用的用户会实时看到关闭提醒和进度。</p>
+              <div class="row">
+                <select id="mt-fc-feature" aria-label="要关闭的功能"></select>
+                <input id="mt-fc-reason" type="text" maxlength="200" placeholder="关闭原因（展示给用户，可留空）">
+              </div>
+              <div class="row"><button class="ghost mt-btn red" id="mt-fc-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>恢复功能开关 <span class="mt-risk low">低风险</span></h3>
+              <p>立即重新开放被临时关闭的功能，访问该功能的用户马上恢复使用。</p>
+              <div class="row">
+                <select id="mt-fo-feature" aria-label="要恢复的功能"></select>
+              </div>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-fo-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>发布维护公告 <span class="mt-risk mid">中风险</span></h3>
+              <p>发一条站内横幅公告，发布后每个访客下次打开网站都会看到。</p>
+              <div class="row">
+                <select id="mt-nt-level" aria-label="公告等级" style="flex:0 0 110px">
+                  <option value="info">提示</option>
+                  <option value="important" selected>重要</option>
+                  <option value="urgent">紧急</option>
+                </select>
+                <input id="mt-nt-content" type="text" maxlength="500" placeholder="例如：系统维护升级，预计 30 分钟后恢复">
+              </div>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-nt-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>同步云病毒库索引 <span class="mt-risk low">低风险</span></h3>
+              <p>重新生成 malicious / suspicious / clean 三个等级的符号链接视图，幂等可重复执行。</p>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-vault-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>立即镜像样本到云盘 <span class="mt-risk low">低风险</span></h3>
+              <p>催一次 Clouddrive 镜像队列（最多 8 个），不用等后台 90 秒一轮的轮询。</p>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-cr-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>刷新 IP 封禁名单 <span class="mt-risk mid">中风险</span></h3>
+              <p>清理已过期的封禁条目，并把最新名单写入 nginx map 触发重载。</p>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-ban-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>清理过期数据 <span class="mt-risk mid">中风险</span></h3>
+              <p>清理过期管理员会话、用户会话、过期封禁，以及 180 天前的状态探测记录。</p>
+              <div class="row"><button class="ghost mt-btn blue" id="mt-house-run" type="button">提交报备</button></div>
+            </div>
+            <div class="mt-act">
+              <h3>启动安全体检 <span class="mt-risk low">低风险</span></h3>
+              <p>被动扫描页面与响应头，支持本站和同学网站；不会发送注入或爆破 payload。</p>
+              <div class="row">
+                <select id="mt-scan-target" aria-label="扫描目标">
+                  <option value="self">C2H6O 官网（本站）</option>
+                  <option value="friend">同学网站 · 小游戏合集</option>
+                </select>
+                <button class="ghost mt-btn blue" id="mt-scan-run" type="button">提交报备</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2 id="mt-req-title">维护报备与审批</h2>
+          <span id="mt-req-count" style="font-size:12px;color:#6b7688"></span>
+        </div>
+        <div id="mt-requests" style="overflow-x:auto"><div class="empty">正在加载…</div></div>
+      </div>
+
+      <div class="card">
+        <div class="hd">
+          <h2>最近维护流水</h2>
+          <span style="font-size:12px;color:#6b7688">记录报备、审批与执行动作，完整审计在数据库 admin_audit</span>
+        </div>
+        <div id="mt-logs" style="overflow-x:auto"><div class="empty">正在加载…</div></div>
+      </div>
+    </section>
     <section id="v-server" style="display:none">
       <div class="card" style="margin-bottom:14px">
         <div class="hd">
@@ -783,6 +914,27 @@
     <div class="acts">
       <button class="ghost" id="pw-cancel" type="button">取消</button>
       <button class="pri" id="pw-save" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="dlg-mask" id="mt-mask">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mt-dlg-title">
+    <h3 id="mt-dlg-title">提交维护报备</h3>
+    <div class="tip">普通管理员不能直接执行维护操作。提交后会邮件通知超级管理员，批准后在有效期内可执行一次。</div>
+    <div class="sum" id="mt-dlg-summary">—</div>
+    <label><span>报备原因（必填，至少 6 个字）</span><textarea id="mt-reason" rows="3" maxlength="300" placeholder="说明为什么要做这次维护、影响范围与预计恢复时间"></textarea></label>
+    <label><span>申请有效时长（批准后开始计时）</span><select id="mt-duration">
+      <option value="10">10 分钟</option>
+      <option value="30" selected>30 分钟</option>
+      <option value="60">60 分钟</option>
+      <option value="120">120 分钟</option>
+      <option value="180">180 分钟</option>
+    </select></label>
+    <div class="err" id="mt-dlg-err"></div>
+    <div class="acts">
+      <button class="ghost" id="mt-dlg-cancel" type="button">取消</button>
+      <button class="pri" id="mt-dlg-submit" type="button">提交报备</button>
     </div>
   </div>
 </div>
@@ -941,7 +1093,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'server'].forEach(function (v) {
+    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'security', 'maintenance', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -956,6 +1108,7 @@
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
       feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
       security: ['安全扫描', '被动体检本站页面与响应头，导出报告给同学修'],
+      maintenance: ['快速维护', '常用维护动作集中处理；超级管理员直接执行，普通管理员需报备并由超级管理员审批'],
       server: ['服务器管理', '功能开关（临时关闭 30 秒倒计时）与服务器重启台']
     }[view];
     $('view-title').textContent = T[0];
@@ -972,6 +1125,7 @@
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
     if (view === 'security') loadSecurity();
+    if (view === 'maintenance') loadMaintenance();
     if (view === 'server') {
       loadRestart(); if (!RS_TIMER) RS_TIMER = setInterval(loadRestart, 5000);
       loadFeatures(); if (!FT_TIMER) FT_TIMER = setInterval(loadFeatures, 1500);
@@ -981,6 +1135,9 @@
       if (FT_TIMER) { clearInterval(FT_TIMER); FT_TIMER = null; }
       if (FT_TICK) { clearInterval(FT_TICK); FT_TICK = null; }
     }
+    if (view === 'maintenance') {
+      if (!MT_TIMER) MT_TIMER = setInterval(loadMaintenance, 5000);
+    } else if (MT_TIMER) { clearInterval(MT_TIMER); MT_TIMER = null; }
     CUR_VIEW = view;
   }
 
@@ -2582,6 +2739,312 @@
     }
     $('rs-msg').textContent = '本机已有一份缓存副本 · ' + new Date(rec.ts).toLocaleString() + '（' + bytes(rec.bytes || 0) + '），可直接打开。';
   }).catch(function () {});
+
+  // ---------------- 快速维护 ----------------
+  var MT = null, MT_TIMER = null, MT_PENDING = null, MT_BUSY = false;
+  var MT_ACTIONS = {
+    feature_close: '临时关闭功能',
+    feature_open: '恢复功能',
+    notice_publish: '发布维护公告',
+    vault_sync: '同步云病毒库索引',
+    cloudrive_sync: '立即镜像样本到云盘',
+    ban_sync: '刷新 IP 封禁名单',
+    housekeeping: '清理过期数据',
+    security_scan: '启动安全体检'
+  };
+  var MT_STATUS = {
+    pending: '待审批', approved: '已批准', rejected: '已驳回',
+    cancelled: '已撤销', used: '已执行', expired: '已过期', executing: '执行中'
+  };
+  var MT_LOG = {
+    'maint-request': '提交报备', 'maint-approve': '批准报备',
+    'maint-reject': '驳回报备', 'maint-cancel': '撤销报备', 'maint-exec': '执行维护'
+  };
+
+  function mtMsg(text, ok) {
+    var el = $('mt-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = text ? (ok === false ? 'var(--red)' : (ok === true ? 'var(--green)' : '#42526b')) : '#6b7688';
+  }
+  function mtTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return ts;
+    return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  function mtStatus(st) {
+    var label = MT_STATUS[st] || st || '—';
+    return '<span class="mt-pill ' + esc(st || '') + '">' + esc(label) + '</span>';
+  }
+  function mtFillFeatureSelect(sel, preferClosed) {
+    if (!sel || !MT) return;
+    var cur = sel.value;
+    var list = (MT.features || []).slice();
+    if (preferClosed) {
+      list.sort(function (a, b) {
+        var pa = (a.state === 'closed' || a.state === 'closing') ? 0 : 1;
+        var pb = (b.state === 'closed' || b.state === 'closing') ? 0 : 1;
+        return pa - pb;
+      });
+    } else {
+      list.sort(function (a, b) {
+        var pa = (a.state === 'open') ? 0 : 1;
+        var pb = (b.state === 'open') ? 0 : 1;
+        return pa - pb;
+      });
+    }
+    var sig = list.map(function (f) { return f.id + ':' + f.name + ':' + f.state; }).join('|');
+    if (sel.dataset.sig !== sig) {
+      sel.innerHTML = list.map(function (f) {
+        var st = f.state === 'open' ? '开放中' : f.state === 'closing' ? '关闭中' : '已关闭';
+        return '<option value="' + esc(f.id) + '">' + esc(f.name) + '（' + st + '）</option>';
+      }).join('') || '<option value="">暂无功能</option>';
+      sel.dataset.sig = sig;
+      if (cur && list.some(function (f) { return f.id === cur; })) sel.value = cur;
+    }
+  }
+  function mtIsSuper() { return !!(MT && MT.me && MT.me.role === 'super'); }
+  function mtSetRunLabels() {
+    var label = mtIsSuper() ? '立即执行' : '提交报备';
+    ['mt-fc-run', 'mt-fo-run', 'mt-nt-run', 'mt-vault-run', 'mt-cr-run', 'mt-ban-run', 'mt-house-run', 'mt-scan-run'].forEach(function (id) {
+      var b = $(id); if (!b) return;
+      b.textContent = label;
+    });
+  }
+  function renderMaintenance() {
+    if (!MT) return;
+    var sup = mtIsSuper();
+    var me = MT.me || {};
+    var banner = $('mt-role-banner');
+    banner.className = 'mt-banner ' + (sup ? 'super' : 'admin');
+    banner.innerHTML = sup
+      ? '<b>超级管理员：</b>你可以直接执行所有快速维护动作，无需报备；普通管理员提交的维护报备也会显示在下方，由你审批或代执行。所有操作都会写入审计日志并发送邮件通知。'
+      : '<b>普通管理员（' + esc(me.username || '') + '）：</b>不能直接执行维护操作。请选择下方动作并点击“提交报备”，填写原因与申请时长；系统会邮件通知超级管理员，批准后你可以在有效期内到本页点击“执行”（一次有效，过期作废）。';
+    $('mt-mode-badge').textContent = sup ? '超级管理员 · 直接执行' : '普通管理员 · 需报备审批';
+    $('mt-mode-badge').style.background = sup ? 'var(--blue-soft)' : 'var(--amber-bg)';
+    $('mt-mode-badge').style.color = sup ? 'var(--blue)' : 'var(--amber)';
+
+    var st = MT.stats || {};
+    $('mt-k-pending-l').textContent = sup ? '待审批报备' : '我的待审报备';
+    $('mt-k-pending').textContent = st.pending == null ? '—' : st.pending;
+    $('mt-k-pending-t').textContent = sup ? '需要你处理的普通管理员报备' : '等待超级管理员审批';
+    $('mt-k-approved').textContent = st.activeApproved == null ? '—' : st.activeApproved;
+    $('mt-k-closed').textContent = st.closedFeatures == null ? '—' : st.closedFeatures;
+    $('mt-k-today').textContent = st.todayOps == null ? '—' : st.todayOps;
+
+    mtFillFeatureSelect($('mt-fc-feature'), false);
+    mtFillFeatureSelect($('mt-fo-feature'), true);
+    mtSetRunLabels();
+
+    var reqs = MT.requests || [];
+    $('mt-req-title').textContent = sup ? '维护报备与审批' : '我的维护报备';
+    $('mt-req-count').textContent = sup
+      ? ('共 ' + reqs.length + ' 条 · 待审批 ' + (st.pending || 0) + ' 条')
+      : ('共 ' + reqs.length + ' 条 · 有效授权 ' + (st.activeApproved || 0) + ' 条');
+    var rh = '<table><thead><tr><th>编号</th>' + (sup ? '<th>申请人</th>' : '') +
+      '<th>维护内容</th><th>状态</th><th>时间 / 有效期</th>' + (sup || reqs.some(function (r) { return r.canExecute || r.canCancel; }) ? '<th>操作</th>' : '') +
+      '</tr></thead><tbody>';
+    if (!reqs.length) {
+      rh += '<tr><td colspan="' + (sup ? 6 : 5) + '" style="text-align:center;color:#6b7688;padding:26px">' +
+        (sup ? '还没有普通管理员提交维护报备' : '你还没有提交过维护报备；选择上方动作并点击“提交报备”即可') + '</td></tr>';
+    }
+    reqs.forEach(function (r) {
+      var actions = [];
+      if (r.canReview) {
+        actions.push('<button class="ghost" style="padding:4px 9px;font-size:12px;color:#067647;border-color:#abefc6" data-mt-review="' + r.id + '" data-decision="approve">批准</button>');
+        actions.push('<button class="ghost" style="padding:4px 9px;font-size:12px;color:#b91c1c;border-color:#fecaca" data-mt-review="' + r.id + '" data-decision="reject">驳回</button>');
+      }
+      if (r.canExecute) {
+        actions.push('<button class="ghost" style="padding:4px 9px;font-size:12px;color:#1d4ed8;border-color:#bfdbfe" data-mt-exec="' + r.id + '">' + (sup ? '代执行' : '执行') + '</button>');
+      }
+      if (r.canCancel) {
+        actions.push('<button class="ghost" style="padding:4px 9px;font-size:12px;color:#64748b" data-mt-cancel="' + r.id + '">撤销</button>');
+      }
+      var time = '提交 ' + mtTime(r.createdAt);
+      if (r.reviewedAt) time += '<div class="mt-req-sub">审批 ' + mtTime(r.reviewedAt) + (r.reviewedBy ? ' · ' + esc(r.reviewedBy) : '') + '</div>';
+      if (r.status === 'approved' && r.expiresAt) {
+        var remain = Math.max(0, Math.round((new Date(r.expiresAt).getTime() - Date.now()) / 60000));
+        time += '<div class="mt-req-sub" style="color:#b54708">有效至 ' + mtTime(r.expiresAt) + '（约剩 ' + remain + ' 分钟）</div>';
+      } else if (r.status === 'used' && r.executedAt) {
+        time += '<div class="mt-req-sub" style="color:#067647">执行 ' + mtTime(r.executedAt) + (r.executedBy ? ' · ' + esc(r.executedBy) : '') + '</div>';
+      }
+      var content = '<b style="font-size:12.5px;color:#0f1729">' + esc(r.summary || (MT_ACTIONS[r.action] || r.action)) + '</b>' +
+        '<div class="mt-req-sub">原因：' + esc(r.reason || '—') + ' · 申请 ' + (r.durationMin || 30) + ' 分钟</div>' +
+        (r.reviewNote ? '<div class="mt-req-sub">审批备注：' + esc(r.reviewNote) + '</div>' : '');
+      rh += '<tr' + (r.status === 'pending' ? ' style="background:#fffdf7"' : '') + '>' +
+        '<td style="white-space:nowrap;color:#6b7688">#' + r.id + '</td>' +
+        (sup ? '<td style="white-space:nowrap"><b>' + esc(r.adminUsername || '—') + '</b><div class="mt-req-sub">' + esc(r.adminEmail || '') + '</div></td>' : '') +
+        '<td style="max-width:520px">' + content + '</td>' +
+        '<td style="white-space:nowrap">' + mtStatus(r.status) + '</td>' +
+        '<td style="white-space:nowrap;font-size:12px;color:#6b7688">' + time + '</td>' +
+        (sup || reqs.some(function (x) { return x.canExecute || x.canCancel; }) ? '<td style="white-space:nowrap"><div style="display:flex;gap:5px;flex-wrap:wrap">' + actions.join('') + '</div></td>' : '') +
+        '</tr>';
+    });
+    rh += '</tbody></table>';
+    $('mt-requests').innerHTML = rh;
+
+    var logs = MT.logs || [];
+    var lh = '<table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>详情</th></tr></thead><tbody>';
+    if (!logs.length) lh += '<tr><td colspan="4" style="text-align:center;color:#6b7688;padding:26px">还没有维护记录</td></tr>';
+    logs.forEach(function (l) {
+      lh += '<tr>' +
+        '<td style="white-space:nowrap;font-size:12px;color:#6b7688">' + mtTime(l.at) + '</td>' +
+        '<td style="white-space:nowrap">' + esc(l.admin || '—') + '</td>' +
+        '<td style="white-space:nowrap">' + esc(MT_LOG[l.action] || l.action) + '</td>' +
+        '<td style="max-width:620px;font-size:12px;color:#42526b;white-space:normal;word-break:break-all">' + esc(l.detail || '') + '</td>' +
+        '</tr>';
+    });
+    lh += '</tbody></table>';
+    $('mt-logs').innerHTML = lh;
+  }
+  function loadMaintenance() {
+    if (!$('v-maintenance') || $('v-maintenance').style.display === 'none') return;
+    api('/admin/api/maintenance/overview').then(function (j) {
+      MT = j;
+      renderMaintenance();
+    }).catch(function (e) {
+      guard(e);
+      if ($('mt-msg')) mtMsg(e.message || '加载快速维护失败', false);
+    });
+  }
+  function mtExecPayload(body, label) {
+    if (MT_BUSY) return;
+    MT_BUSY = true;
+    api('/admin/api/maintenance/execute', { method: 'POST', body: body }).then(function (j) {
+      var extra = j.data ? (' · ' + JSON.stringify(j.data).slice(0, 180)) : '';
+      mtMsg('执行成功：' + label + extra, true);
+      loadMaintenance();
+    }).catch(function (e) {
+      guard(e);
+      mtMsg('执行失败：' + (e.message || '未知错误'), false);
+    }).then(function () { MT_BUSY = false; });
+  }
+  function mtRun(action, target, params, summary) {
+    if (mtIsSuper()) {
+      if (!confirm('立即执行维护操作？\n\n' + summary + '\n\n此操作会写入审计日志。')) return;
+      mtExecPayload({ action: action, target: target, params: params }, summary);
+    } else {
+      MT_PENDING = { action: action, target: target, params: params || {}, summary: summary };
+      $('mt-dlg-summary').textContent = summary;
+      $('mt-reason').value = '';
+      $('mt-duration').value = '30';
+      $('mt-dlg-err').textContent = '';
+      $('mt-mask').classList.add('on');
+      setTimeout(function () { $('mt-reason').focus(); }, 30);
+    }
+  }
+  function mtCloseDlg() { $('mt-mask').classList.remove('on'); MT_PENDING = null; }
+
+  $('mt-refresh').onclick = function () { loadMaintenance(); };
+  $('mt-fc-run').onclick = function () {
+    var fid = $('mt-fc-feature').value;
+    if (!fid) { mtMsg('请选择要关闭的功能', false); return; }
+    var f = (MT.features || []).filter(function (x) { return x.id === fid; })[0] || { name: fid };
+    var reason = $('mt-fc-reason').value.trim();
+    mtRun('feature_close', fid, { reason: reason },
+      '临时关闭功能「' + f.name + '」（30 秒倒计时）' + (reason ? '，原因：' + reason : ''));
+  };
+  $('mt-fo-run').onclick = function () {
+    var fid = $('mt-fo-feature').value;
+    if (!fid) { mtMsg('请选择要恢复的功能', false); return; }
+    var f = (MT.features || []).filter(function (x) { return x.id === fid; })[0] || { name: fid };
+    mtRun('feature_open', fid, {}, '恢复功能「' + f.name + '」');
+  };
+  $('mt-nt-run').onclick = function () {
+    var content = $('mt-nt-content').value.trim();
+    if (!content) { mtMsg('请填写公告内容', false); return; }
+    var lv = $('mt-nt-level').value;
+    var ln = { info: '提示', important: '重要', urgent: '紧急' }[lv] || lv;
+    mtRun('notice_publish', 'site', { level: lv, content: content },
+      '发布站内公告 [' + ln + ']：' + content.slice(0, 60));
+  };
+  $('mt-vault-run').onclick = function () {
+    mtRun('vault_sync', 'vault', {}, '同步云病毒库索引（malicious / suspicious / clean）');
+  };
+  $('mt-cr-run').onclick = function () {
+    mtRun('cloudrive_sync', 'cloudrive', {}, '立即镜像样本到 Cloudrive 云盘');
+  };
+  $('mt-ban-run').onclick = function () {
+    mtRun('ban_sync', 'bans', {}, '刷新 IP 封禁名单并清理过期条目');
+  };
+  $('mt-house-run').onclick = function () {
+    mtRun('housekeeping', 'system', {}, '清理过期管理员会话、用户会话、过期封禁与旧状态探测记录');
+  };
+  $('mt-scan-run').onclick = function () {
+    var t = $('mt-scan-target').value;
+    var label = t === 'friend' ? '同学网站 · 小游戏合集' : 'C2H6O 官网（本站）';
+    mtRun('security_scan', t, {}, '启动站点安全体检：' + label);
+  };
+
+  $('mt-dlg-cancel').onclick = mtCloseDlg;
+  $('mt-mask').addEventListener('click', function (e) { if (e.target === $('mt-mask')) mtCloseDlg(); });
+  $('mt-dlg-submit').onclick = function () {
+    if (!MT_PENDING || MT_BUSY) return;
+    var reason = $('mt-reason').value.trim();
+    var err = $('mt-dlg-err');
+    if (reason.length < 6) { err.textContent = '报备原因至少 6 个字'; return; }
+    var duration = parseInt($('mt-duration').value, 10) || 30;
+    var btn = $('mt-dlg-submit');
+    MT_BUSY = true; btn.disabled = true; btn.textContent = '提交中…';
+    api('/admin/api/maintenance/requests', {
+      method: 'POST',
+      body: { action: MT_PENDING.action, target: MT_PENDING.target, params: MT_PENDING.params, reason: reason, durationMin: duration }
+    }).then(function (j) {
+      var summary = MT_PENDING ? MT_PENDING.summary : '';
+      mtCloseDlg();
+      mtMsg('已提交维护报备 #' + j.id + '：' + summary + '。已邮件通知超级管理员，批准后在有效期内可执行。', true);
+      loadMaintenance();
+    }).catch(function (e) {
+      guard(e);
+      err.textContent = e.message || '提交失败';
+    }).then(function () {
+      MT_BUSY = false; btn.disabled = false; btn.textContent = '提交报备';
+    });
+  };
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-mt-review],[data-mt-exec],[data-mt-cancel]');
+    if (!t) return;
+    var row = ((MT && MT.requests) || []).filter(function (r) { return String(r.id) === String(t.dataset.mtReview || t.dataset.mtExec || t.dataset.mtCancel); })[0];
+
+    if (t.dataset.mtReview) {
+      var id = t.dataset.mtReview;
+      var decision = t.dataset.decision;
+      if (decision === 'approve') {
+        var d = prompt('批准这条维护报备？\n\n' + (row ? row.summary : '') + '\n\n批准后有效时长（分钟，5~180）：', row ? String(row.durationMin || 30) : '30');
+        if (d === null) return;
+        var duration = parseInt(d, 10);
+        if (isNaN(duration) || duration < 5 || duration > 180) { mtMsg('有效时长需要是 5~180 分钟', false); return; }
+        var note = prompt('审批备注（可留空）：', '');
+        if (note === null) return;
+        api('/admin/api/maintenance/requests/' + id + '/review', { method: 'POST', body: { decision: decision, note: note, durationMin: duration } })
+          .then(function () { mtMsg('已批准报备 #' + id + '，有效期 ' + duration + ' 分钟，已邮件通知申请人', true); loadMaintenance(); })
+          .catch(function (err) { guard(err); mtMsg(err.message || '审批失败', false); });
+      } else {
+        var note2 = prompt('驳回这条维护报备？请填写驳回原因（可留空）：', '');
+        if (note2 === null) return;
+        api('/admin/api/maintenance/requests/' + id + '/review', { method: 'POST', body: { decision: 'reject', note: note2 } })
+          .then(function () { mtMsg('已驳回报备 #' + id + '，已邮件通知申请人', true); loadMaintenance(); })
+          .catch(function (err) { guard(err); mtMsg(err.message || '审批失败', false); });
+      }
+      return;
+    }
+    if (t.dataset.mtExec) {
+      var eid = t.dataset.mtExec;
+      if (!row) return;
+      if (!confirm('执行这条已批准的维护操作？\n\n' + row.summary + '\n\n批准有效期：至 ' + mtTime(row.expiresAt) + '；执行后报备即失效。')) return;
+      mtExecPayload({ requestId: row.id }, row.summary);
+      return;
+    }
+    if (t.dataset.mtCancel) {
+      var cid = t.dataset.mtCancel;
+      if (!confirm('撤销报备 #' + cid + '？撤销后不可恢复，需要重新提交。')) return;
+      api('/admin/api/maintenance/requests/' + cid + '/cancel', { method: 'POST' })
+        .then(function () { mtMsg('已撤销报备 #' + cid, true); loadMaintenance(); })
+        .catch(function (err) { guard(err); mtMsg(err.message || '撤销失败', false); });
+    }
+  });
 
   function guard(e) { if (/未登录/.test(e.message)) logout(); }
 

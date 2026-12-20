@@ -23,6 +23,7 @@ builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
 builder.Services.AddSingleton<NoticeApi>();
 builder.Services.AddSingleton<FeatureApi>();
+builder.Services.AddSingleton<QuickMaintenanceApi>();
 builder.Services.AddSingleton<WorkshopApi>();
 builder.Services.AddHostedService<WorkshopNotifier>();
 builder.Services.AddSingleton<UiStudioApi>();
@@ -72,6 +73,9 @@ await noticeApi.EnsureSchemaAsync();
 
 var featureApi = app.Services.GetRequiredService<FeatureApi>();
 await featureApi.EnsureSchemaAsync();
+
+var quickMaintenanceApi = app.Services.GetRequiredService<QuickMaintenanceApi>();
+await quickMaintenanceApi.EnsureSchemaAsync();
 
 var workshopApi = app.Services.GetRequiredService<WorkshopApi>();
 await workshopApi.EnsureSchemaAsync();
@@ -189,6 +193,7 @@ PayApi.MapPayApi(app);
 AdminApi.MapAdminApi(app);
 NoticeApi.MapNoticeApi(app);
 FeatureApi.MapFeatureApi(app);
+QuickMaintenanceApi.MapQuickMaintenanceApi(app);
 WorkshopApi.MapWorkshopApi(app);
 StatusApi.MapStatusApi(app);
 uiStudio.MapUiStudioApi(app);

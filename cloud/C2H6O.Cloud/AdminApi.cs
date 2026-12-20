@@ -61,7 +61,7 @@ public sealed class AdminApi
     }
 
     /// <summary>把一个等级的样本同步成 symlink 视图，返回链接总数。</summary>
-    private async Task<int> SyncVaultAsync(string level)
+    internal async Task<int> SyncVaultAsync(string level)
     {
         var dir = Path.Combine(VaultRoot, level);
         Directory.CreateDirectory(dir);
@@ -253,7 +253,7 @@ public sealed class AdminApi
     public const string BanMapPath = "/etc/nginx/c2h6o-ban.map";
 
     /// <summary>把库里的名单落到 nginx map 文件并 reload，返回生效条数。</summary>
-    private async Task<int> SyncBanMapAsync()
+    internal async Task<int> SyncBanMapAsync()
     {
         var ips = new List<string>();
         await using (var cmd = _ds.CreateCommand(

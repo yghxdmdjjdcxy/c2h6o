@@ -230,3 +230,11 @@ curl -sS -X POST https://c2h6o-antivirus.ccwu.cc/account/billing/notify/test \
 - 前端：`cloud/site/assets/notice.js`，已注入全部公开页面（含 `events/*`，不含 admin/studio/系统页/older 归档）。每次页面加载都拉一次 `/notice/active`：`urgent` 在文档流最顶部显示红色通栏（会把页头推下去，不遮挡导航），`important` 右下角常驻卡片，`info` 右下角卡片 25 秒自动收起；关闭仅在本次页面生效，下次访问再出现。
 - 后台：`admin.html` 新增「站内通知」视图：选等级 → 写一句话 → 立即发布；列表支持上线/下线、编辑内容、删除。
 - 资源带 `?v=` 缓存参数（当前 v=2），改 notice.js 后要同步把 23 个页面的版本号加一，否则 nginx 的 7 天 `/assets/` 缓存会继续发旧文件。
+
+## 快速维护页与维护报备审批（2026-12-20）
+
+- 后端新增 `QuickMaintenanceApi.cs`（表 `maintenance_requests`）：后台 `/admin/api/maintenance/overview` 返回身份、KPI、功能列表、报备列表与最近维护流水；`POST /admin/api/maintenance/requests` 提交报备；`POST /admin/api/maintenance/requests/{id}/review` 仅超级管理员审批；`POST /admin/api/maintenance/requests/{id}/cancel` 撤销自己的报备；`POST /admin/api/maintenance/execute` 执行。
+- 权限：超级管理员可直接执行任意白名单维护动作；普通管理员不能直接执行，必须先提交维护报备（原因至少 6 字、申请有效期 5~180 分钟），提交后邮件通知全部在任超级管理员；超级管理员批准后，报备变为限时一次性授权，申请人（或超管代执行）在有效期内执行一次后即置为 `used`，过期自动置为 `expired`。所有提交、审批、撤销、执行写入 `admin_audit`（`maint-*`）。
+- 白名单动作：临时关闭功能开关、恢复功能开关、发布维护公告（info/important/urgent）、同步云病毒库索引、立即镜像样本到 Cloudrive、刷新 IP 封禁名单、清理过期数据（过期 admin/user sessions、过期封禁、180 天前 status_probe）、启动站点安全体检（本站/同学网站）。所有目标与参数服务端校验；普通管理员执行时使用报备时存储的参数，不能篡改。
+- 后台 `admin.html` 新增「快速维护」视图（所有管理员可见）：8 个快捷动作卡片、维护报备与审批表、维护流水；普通管理员点击动作为“提交报备”弹窗；超管审批/代执行；每 5 秒刷新。
+- 部署：VPS 更新 `/opt/c2h6o-cloud/C2H6O.Cloud.dll` 与 `/srv/c2h6o-site/admin.html`，重启 `c2h6o-cloud`。
