@@ -51,6 +51,15 @@ public sealed class SecurityScanService
     public SecurityScanService(CloudConfig cfg) => _cfg = cfg;
 
     public string DefaultTarget => _cfg.PublicUrl.TrimEnd('/');
+    public string FriendTarget => string.IsNullOrWhiteSpace(_cfg.FriendSiteUrl)
+        ? "https://game.justpassingby.us.ci"
+        : _cfg.FriendSiteUrl.TrimEnd('/');
+
+    public object[] Targets =>
+    [
+        new { id = "self", label = "C2H6O 官网（本站）", baseUrl = DefaultTarget },
+        new { id = "friend", label = "同学网站 · 小游戏合集", baseUrl = FriendTarget },
+    ];
 
     /// <summary>同一时间只允许一个扫描，避免管理员连点把站点打出流量峰值。</summary>
     public bool TryEnter() => Gate.Wait(0);
@@ -186,19 +195,22 @@ public sealed class SecurityScanService
             queue.Enqueue((clean, depth));
         }
 
-        // 首页 + 已知页面一起入队，避免导航里没链到的页面被漏掉。
+        // 首页一起入队；已知页面只对本站预热，外部站点按首页实际链接爬取，避免把本站路由当成死链误报。
         Enqueue(baseUri, 0);
-        foreach (var page in new[]
-                 {
-                     // 站点对外是无后缀 URL（见 cloud/deploy/ops/nginx-proxy.conf），
-                     // 这里按真实对外地址入队；带 .html 的旧地址由 nginx 301 到这些路径。
-                     "features", "download", "changelog",
-                     "docs", "open", "console", "admin",
-                     "thanks", "things", "workshop", "admin-workshop",
-                     "memorial", "banned", "blocked",
-                 })
+        if (IsDefaultTarget(baseUri))
         {
-            Enqueue(new Uri(baseUri, page), 0);
+            foreach (var page in new[]
+                     {
+                         // 站点对外是无后缀 URL（见 cloud/deploy/ops/nginx-proxy.conf），
+                         // 这里按真实对外地址入队；带 .html 的旧地址由 nginx 301 到这些路径。
+                         "features", "download", "changelog",
+                         "docs", "open", "console", "admin",
+                         "thanks", "things", "workshop", "admin-workshop",
+                         "memorial", "banned", "blocked",
+                     })
+            {
+                Enqueue(new Uri(baseUri, page), 0);
+            }
         }
 
         while (queue.Count > 0 && report.PagesScanned < 70 && !ct.IsCancellationRequested)
@@ -395,15 +407,18 @@ public sealed class SecurityScanService
 
     private string NormalizeTarget(string? requested)
     {
-        var fallback = DefaultTarget;
-        if (string.IsNullOrWhiteSpace(requested)) return fallback;
+        if (string.IsNullOrWhiteSpace(requested)) return DefaultTarget;
         if (!Uri.TryCreate(requested.Trim(), UriKind.Absolute, out var uri))
             throw new ArgumentException("目标地址不合法");
-        var allowed = new Uri(fallback).Host;
-        if (!uri.Host.Equals(allowed, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("只允许扫描本站：" + allowed);
-        return "https://" + allowed;
+        var allowedHosts = new[] { new Uri(DefaultTarget).Host, new Uri(FriendTarget).Host };
+        var host = allowedHosts.FirstOrDefault(h => h.Equals(uri.Host, StringComparison.OrdinalIgnoreCase));
+        if (host is null)
+            throw new ArgumentException("只允许扫描本站或同学网站：" + string.Join("、", allowedHosts));
+        return "https://" + host;
     }
+
+    private bool IsDefaultTarget(Uri uri) =>
+        uri.Host.Equals(new Uri(DefaultTarget).Host, StringComparison.OrdinalIgnoreCase);
 
     private static bool SameHost(Uri a, Uri b) =>
         a.Host.Equals(b.Host, StringComparison.OrdinalIgnoreCase) &&
@@ -624,6 +639,8 @@ public sealed class SecurityScanService
                 using var resp = await http.SendAsync(req, ct);
                 count();
                 if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) continue;
+                // 外部站点没有这些后台接口时通常是 404/405，不等于“未登录可访问”
+                if (!resp.IsSuccessStatusCode) continue;
                 var body = await ReadTextAsync(resp, 400, ct);
                 findings.Add("critical", "访问控制", $"{label}未登录可访问",
                     new Uri(baseUri, path).AbsoluteUri,

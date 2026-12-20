@@ -516,7 +516,7 @@ public sealed class AdminApi
         {
             var me = await self.SessionAdminAsync(ctx);
             if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
-            return Results.Json(new { ok = true, baseUrl = scanner.DefaultTarget, note = "只扫描本站" });
+            return Results.Json(new { ok = true, baseUrl = scanner.DefaultTarget, targets = scanner.Targets, note = "支持本站与同学网站" });
         });
 
         app.MapPost("/admin/api/security/scan", async (SecurityScanReq req, HttpContext ctx) =>

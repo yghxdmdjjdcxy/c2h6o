@@ -607,7 +607,14 @@
           <button class="ghost" id="sec-json" type="button" disabled>导出 JSON</button>
         </div>
         <div style="padding:14px 16px 16px">
-          <div id="sec-status" style="font-size:12.5px;color:#6b7688;line-height:1.7">点「开始扫描」，会爬取本站所有公开页面，检查响应头、表单、混合内容、常见泄露文件与 TLS 证书。只做被动体检，不发攻击 payload。</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+            <label for="sec-target-select" style="font-size:12.5px;color:#6b7688;white-space:nowrap">扫描目标</label>
+            <select id="sec-target-select" style="min-width:260px;max-width:100%">
+              <option value="">加载中…</option>
+            </select>
+            <span style="font-size:12px;color:#98a2b3">可选本站或同学网站，只做被动体检</span>
+          </div>
+          <div id="sec-status" style="font-size:12.5px;color:#6b7688;line-height:1.7">选择「本站」或「同学网站」后点「开始扫描」，会爬取目标站点公开页面，检查响应头、表单、混合内容、常见泄露文件与 TLS 证书。只做被动体检，不发攻击 payload。</div>
           <div class="kpis" id="sec-kpis" style="grid-template-columns:repeat(6,1fr);margin:14px 0 0"></div>
         </div>
       </div>
@@ -2065,7 +2072,7 @@
   }
 
   /* ---------------- 安全扫描 ---------------- */
-  var SEC = { report: null, filter: 'all', poll: null, target: '' };
+  var SEC = { report: null, filter: 'all', poll: null, target: '', targets: [] };
   var SEV = {
     critical: ['严重', '#b91c1c', '#fee2e2'],
     high: ['高危', '#b45309', '#ffedd5'],
@@ -2083,15 +2090,36 @@
   function secTargetText() {
     $('sec-target').textContent = SEC.target || '—';
   }
+  function secSyncSelect() {
+    var sel = $('sec-target-select');
+    if (!sel || !SEC.target) return;
+    if (!SEC.targets.some(function (t) { return t.baseUrl === SEC.target; })) return;
+    sel.value = SEC.target;
+  }
 
   function loadSecurity() {
     api('/admin/api/security/target').then(function (j) {
-      SEC.target = j.baseUrl || '';
+      SEC.targets = j.targets || [];
+      var sel = $('sec-target-select');
+      if (sel) {
+        sel.innerHTML = SEC.targets.map(function (t) {
+          return '<option value="' + esc(t.baseUrl) + '">' + esc(t.label) + '</option>';
+        }).join('');
+        if (!SEC.target) SEC.target = j.baseUrl || '';
+        secSyncSelect();
+        if (!sel.value && j.baseUrl) sel.value = j.baseUrl;
+      } else {
+        if (!SEC.target) SEC.target = j.baseUrl || '';
+      }
       secTargetText();
     }).catch(function () {});
     api('/admin/api/security/status').then(function (j) {
       if (j.running) {
+        SEC.target = j.target || SEC.target;
+        secSyncSelect();
+        secTargetText();
         $('sec-run').disabled = true;
+        if ($('sec-target-select')) $('sec-target-select').disabled = true;
         $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
           ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
         clearTimeout(SEC.poll);
@@ -2108,12 +2136,16 @@
   function secPoll() {
     api('/admin/api/security/status').then(function (j) {
       if (j.running) {
+        SEC.target = j.target || SEC.target;
+        secSyncSelect();
+        secTargetText();
         $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 已用时 ' +
           ((j.elapsedMs || 0) / 1000).toFixed(0) + ' 秒，扫完会自动刷新。';
         SEC.poll = setTimeout(secPoll, 1500);
         return;
       }
       $('sec-run').disabled = false;
+      if ($('sec-target-select')) $('sec-target-select').disabled = false;
       if (j.error) {
         $('sec-status').innerHTML = '<span style="color:#b42318">扫描失败：' + esc(j.error) + '</span>';
         return;
@@ -2121,6 +2153,7 @@
       if (j.report) secSetReport(j.report);
     }).catch(function (e) {
       $('sec-run').disabled = false;
+      if ($('sec-target-select')) $('sec-target-select').disabled = false;
       $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
     });
   }
@@ -2129,6 +2162,7 @@
     SEC.report = r;
     SEC.filter = 'all';
     SEC.target = r.baseUrl || SEC.target;
+    secSyncSelect();
     secTargetText();
     $('sec-html').disabled = false;
     $('sec-json').disabled = false;
@@ -2212,16 +2246,29 @@
     };
   });
 
+  if ($('sec-target-select')) {
+    $('sec-target-select').onchange = function () {
+      SEC.target = this.value || SEC.target;
+      secTargetText();
+    };
+  }
+
   if ($('sec-run')) $('sec-run').onclick = function () {
     var b = $('sec-run');
+    var sel = $('sec-target-select');
+    var target = sel ? sel.value : '';
+    SEC.target = target || SEC.target;
+    secTargetText();
     b.disabled = true;
-    $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 正在抓取页面，通常 5–20 秒。';
+    if (sel) sel.disabled = true;
+    $('sec-status').innerHTML = '<b style="color:#2563eb">正在扫描…</b> 正在抓取 ' + esc(SEC.target || '目标站点') + '，通常 5–20 秒。';
     $('sec-kpis').innerHTML = '';
-    api('/admin/api/security/scan', { method: 'POST', body: {} }).then(function () {
+    api('/admin/api/security/scan', { method: 'POST', body: { baseUrl: target } }).then(function () {
       clearTimeout(SEC.poll);
       SEC.poll = setTimeout(secPoll, 1200);
     }).catch(function (e) {
       b.disabled = false;
+      if (sel) sel.disabled = false;
       $('sec-status').innerHTML = '<span style="color:#b42318">' + esc(e.message) + '</span>';
     });
   };

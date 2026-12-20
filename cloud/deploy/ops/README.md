@@ -78,6 +78,10 @@ journalctl -u c2h6o-cloud -n 30 | grep -E '异常请求告警|邮件已发往'
 
 环境变量：`C2H6O_ALERT_EMAIL`（收件人列表，可选）、`C2H6O_NGINX_LOG`（默认 `/var/log/nginx/access.log`）。
 
+## 网站安全扫描
+
+后台「安全扫描」界面可选择扫描目标：`C2H6O 官网（本站）`（取 `C2H6O_PUBLIC_URL`）或 `同学网站 · 小游戏合集`（`C2H6O_FRIEND_SITE_URL`，默认 `https://game.justpassingby.us.ci`）。后端只允许这两个域名，避免把扫描接口变成任意地址 SSRF；外部站点只按首页实际链接爬取，不会把本站专有路径当成死链探测。
+
 ## 重启台的权限链路
 
 后台「服务器重启」不是应用自己重启机器。`c2h6o-cloud` 以 `c2h6o` 运行且 `NoNewPrivileges=yes`，它只做一件事：把请求写进 `/var/lib/c2h6o/restart/request.json`。root 侧的 `c2h6o-restart-trigger.path` 监视这个文件，1 秒内拉起 `c2h6o-restart-request.service` 校验参数，再用 `systemd-run` 跑 `c2h6o-restart`：停服 → `sync` → `reboot`。开机后 `c2h6o-restart-resume.service` 检查 `state.json` 的 `phase` 是否为 `rebooting`，是才拉起 10 个单元并校验 `http://127.0.0.1:5080/healthz`。
