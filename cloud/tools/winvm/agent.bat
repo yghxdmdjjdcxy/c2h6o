@@ -83,6 +83,8 @@ rem launch as SYSTEM through a scheduled task: no UAC prompt, full token
 > "%RUN%\run.bat" echo @echo off
 >> "%RUN%\run.bat" echo cd /d "%RUN%"
 rem tell the host the exact moment the sample is launched (screenshot clock)
+rem installer assist: guest helper runs in the same elevated interactive task
+if /i "!EXT!"=="exe"  >> "%RUN%\run.bat" echo start "" /min powershell.exe -Sta -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%RUN%\autoinstall.ps1" -Sha !SHA!
 if /i "!EXT!"=="exe"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.exe" !ARGS!
 if /i "!EXT!"=="scr"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.scr" !ARGS!
 if /i "!EXT!"=="com"  >> "%RUN%\run.bat" echo start "" "%RUN%\sample.com" !ARGS!

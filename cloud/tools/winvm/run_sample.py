@@ -38,6 +38,9 @@ MON_SOCK = os.path.join(BASE, "vm", "mon.sock")
 
 # 采样时刻（相对样本开始执行）。6 张覆盖 65 秒观察窗口的关键节点。
 SHOT_AT = (2, 5, 10, 16, 24, 34)   # 相对「样本被拉起」的那一刻
+AUTO_INSTALL_EXT = {"exe"}
+AUTO_INSTALL_LIMIT = 40.0  # 覆盖安装向导各页面；留出 25 秒观察安装后行为
+_MON_LOCK = threading.Lock()
 
 RUN_TIMEOUT = 130.0     # guest observes for 65s, then exports and uploads
 BOOT_TIMEOUT = 200.0    # cold boot + logon + agent check-in
@@ -125,18 +128,95 @@ def run(sha: str, src_path: str, ext: str, args: str = "") -> dict:
 
 def _screendump(dst_ppm: str) -> None:
     """直接问 QEMU monitor 要一帧，不经过 guest，样本卡死也拍得到。"""
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(4)
-    try:
-        s.connect(MON_SOCK)
+    with _MON_LOCK:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(4)
         try:
-            s.recv(65536)
-        except socket.timeout:
-            pass
-        s.sendall(("screendump %s\n" % dst_ppm).encode())
-        time.sleep(0.9)
-    finally:
-        s.close()
+            s.connect(MON_SOCK)
+            try:
+                s.recv(65536)
+            except socket.timeout:
+                pass
+            s.sendall(("screendump %s\n" % dst_ppm).encode())
+            time.sleep(0.9)
+        finally:
+            s.close()
+
+
+def _send_key(key: str) -> bool:
+    """通过 QEMU monitor 给客户机注入一次按键（不依赖客户机权限）。"""
+    # QEMU HMP 的键名表用 ret 表示主回车键（enter 不是合法键名）
+    qemu_key = {"enter": "ret", "space": "spc"}.get(key, key)
+    try:
+        with _MON_LOCK:
+            out = vmctl.mon("sendkey " + qemu_key, timeout=5)
+        low = (out or "").lower()
+        if "unknown key" in low or "invalid" in low or "error" in low:
+            return False
+        return True
+    except Exception:      # noqa: BLE001
+        return False
+
+
+def _autopilot_loop(sha: str, stop: threading.Event, ext: str, result: dict) -> None:
+    """安装器模拟安装：优先由客户机助手自动操作向导，失败时宿主键盘兜底。
+
+    很多安装器（Inno/NSIS/MSI 等）启动后停在语言、许可、目录页面，不点按钮就不会释放
+    或安装真正的载荷。客户机助手在提升权限的交互桌面上识别窗口并用真实键盘推进向导；
+    旧镜像没有助手时，这里用 QEMU sendkey 定时发送 Enter / Alt+A 兜底。
+    """
+    if ext.lower() not in AUTO_INSTALL_EXT:
+        return
+    result["enabled"] = True
+    result["mode"] = "qemu-sendkey"
+    t0 = 0.0
+    deadline = time.time() + 80.0
+    while time.time() < deadline and not stop.is_set():
+        try:
+            t0 = health().get("job", {}).get("started_at") or 0.0
+        except Exception:      # noqa: BLE001
+            t0 = 0.0
+        if t0:
+            break
+        time.sleep(0.4)
+    if not t0 or stop.is_set():
+        return
+    if t0 > time.time():
+        time.sleep(min(t0 - time.time() + 0.8, 6.0))
+    else:
+        time.sleep(1.0)
+    start = time.time()
+    result["started_at"] = round(t0, 3)
+    # 优先走客户机里的模拟安装助手（在同一交互桌面上按窗口标题推进向导）；
+    # 如果镜像里助手没上线（例如旧镜像），6 秒后退回宿主键盘兜底。
+    helper_deadline = time.time() + 6.0
+    while time.time() < helper_deadline and not stop.is_set():
+        try:
+            h = health().get("auto") or {}
+        except Exception:      # noqa: BLE001
+            h = {}
+        if h.get("helper"):
+            result["mode"] = "guest-helper"
+            result["helper"] = True
+            return
+        time.sleep(0.3)
+    result["mode"] = "qemu-sendkey"
+    step = 0
+    while not stop.is_set():
+        elapsed = time.time() - start
+        if elapsed >= AUTO_INSTALL_LIMIT:
+            break
+        # 第一下先让语言/欢迎页的默认按钮确认；之后 Alt+A 接受许可，Enter 推进
+        key = "enter" if step == 0 else ("alt-a" if step % 3 == 1 else "enter")
+        if _send_key(key):
+            step += 1
+            result["keys_sent"] = step
+            result["last_key_at"] = round(time.time() - t0, 1)
+        result["duration_s"] = round(time.time() - start, 1)
+        interval = 1.8 if elapsed < 16 else 2.4
+        end = time.time() + interval
+        while time.time() < end and not stop.is_set():
+            time.sleep(0.1)
 
 
 def _shoot_loop(sha: str, stop: threading.Event, out: list) -> None:
@@ -214,16 +294,41 @@ def _run_locked(sha, src_path, ext, args, started) -> dict:
     _http("/queue?sha=%s&ext=%s&args=%s" % (sha, ext, args or ""), "POST", b"")
     shots: list = []
     stop = threading.Event()
+    auto = {"enabled": ext.lower() in AUTO_INSTALL_EXT, "keys_sent": 0,
+            "duration_s": 0.0}
     shooter = threading.Thread(target=_shoot_loop, args=(sha, stop, shots), daemon=True)
     shooter.start()
+    pilot = None
+    if auto["enabled"]:
+        pilot = threading.Thread(target=_autopilot_loop,
+                                 args=(sha, stop, ext, auto), daemon=True)
+        pilot.start()
     completed = wait_done(sha, RUN_TIMEOUT)
     stop.set()
     shooter.join(10)
+    if pilot:
+        pilot.join(5)
+
+    # 客户机助手回报的实际 UI 操作记录
+    try:
+        hauto = health().get("auto") or {}
+    except Exception:      # noqa: BLE001
+        hauto = {}
+    if hauto.get("helper"):
+        auto["mode"] = "guest-helper"
+        auto["helper"] = True
+        auto["keys_sent"] = 0
+        auto["actions"] = int(hauto.get("actions") or 0)
+        auto["events"] = (hauto.get("events") or [])[-40:]
+        auto["diag"] = (hauto.get("diag") or [])[-20:]
+        if hauto.get("at") and auto.get("started_at"):
+            auto["duration_s"] = round(max(0.0, hauto["at"] - auto["started_at"]), 1)
 
     # 4. collect whatever the guest produced
     report = evtx_parse.parse(stale) if os.path.exists(stale) else \
         evtx_parse.parse("")
     report["shots"] = shots
+    report["auto_install"] = auto
     report["vm"] = {
         "image": "Windows Server 2022 (KVM, cold boot)",
         "observation": 65,

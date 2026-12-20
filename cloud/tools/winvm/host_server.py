@@ -39,12 +39,16 @@ _job = {
 }
 _hello = {"at": 0.0, "name": "", "ready": False}
 _stats = {"hello": 0, "downloads": 0, "uploads": 0, "done": 0, "queued": 0}
+_auto = {"sha": "", "helper": False, "actions": 0, "events": [], "diag": [],
+         "last": "", "at": 0.0}
 
 
 def queue_job(sha: str, ext: str, args: str = "") -> None:
     with _lock:
         _job.update(sha=sha, ext=ext, args=args, state="queued",
                     queued_at=time.time(), started_at=0.0, done_at=0.0)
+        _auto.update(sha=sha, helper=False, actions=0, events=[], diag=[],
+                     last="", at=0.0)
 
 
 def job_state() -> dict:
@@ -94,8 +98,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
 
         if path == "/health":
+            job = job_state()
+            with _lock:
+                auto = dict(_auto)
+                auto["events"] = list(_auto["events"])
+                auto["diag"] = list(_auto["diag"])
             return self._send(200, json.dumps({
-                "job": job_state(), "hello": _hello, "stats": _stats,
+                "job": job, "hello": _hello, "stats": _stats,
+                "auto": auto,
             }).encode(), "application/json")
 
         if path == "/job.txt":
@@ -120,10 +130,6 @@ class Handler(BaseHTTPRequestHandler):
             sha = path[4:].split(".")[0]
             if len(sha) != 64 or not all(c in "0123456789abcdef" for c in sha):
                 return self._send(400, b"bad sha")
-            # guest 拉完样本后大约 2 秒就会执行，用这个时刻作为截图计时起点
-            with _lock:
-                if _job["sha"] == sha and not _job["started_at"]:
-                    _job["started_at"] = time.time() + 2.0
             fp = os.path.join(IN_DIR, sha)
             if not os.path.exists(fp):
                 return self._send(404, b"missing")
@@ -184,11 +190,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"ok")
 
         if path.startswith("/started/"):
-            # guest 在拉起样本前一刻打过来，截图线程按这个时刻对齐
+            # guest 在拉起样本前一刻打过来，截图与模拟安装都以这个时刻为准；
+            # 大文件下载可能花十几秒，不能用 /in 下载开始时刻充数。
             sha = path[9:]
             with _lock:
-                if _job["sha"] == sha and not _job["started_at"]:
+                if _job["sha"] == sha:
                     _job["started_at"] = time.time()
+            return self._send(200, b"ok")
+
+        if path.startswith("/auto/"):
+            # 客户机里的模拟安装助手回报一次 UI 操作（helper:start 表示已就绪）
+            sha = path[6:]
+            msg = body.decode("utf-8", errors="replace").strip()[:200]
+            with _lock:
+                if _job["sha"] == sha:
+                    if msg.startswith("helper:"):
+                        _auto["helper"] = True
+                        _auto["mode"] = "guest-helper"
+                    elif msg.startswith("diag:"):
+                        _auto["diag"].append(msg)
+                        if len(_auto["diag"]) > 30:
+                            _auto["diag"] = _auto["diag"][-30:]
+                    elif msg:
+                        _auto["actions"] += 1
+                        _auto["events"].append(msg)
+                        if len(_auto["events"]) > 60:
+                            _auto["events"] = _auto["events"][-60:]
+                    _auto["last"] = msg
+                    _auto["at"] = time.time()
             return self._send(200, b"ok")
 
         if path.startswith("/done/"):

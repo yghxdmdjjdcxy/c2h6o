@@ -1542,6 +1542,19 @@
         '<span>网络/DNS：' + esc((counts.dns || 0) + ((srep.network || []).length)) + '</span>' +
         '<span>注册表：' + esc(counts.registry != null ? counts.registry : ((srep.registry || []).length)) + '</span>' +
         '</div>';
+      var ai = srep.auto_install || null;
+      if (ai && ai.enabled) {
+        var aiLine = '已启用，未收到样本启动信号';
+        if (ai.helper) {
+          var evs = Array.isArray(ai.events) ? ai.events : [];
+          aiLine = '客户机模拟安装助手已启动，已执行 <b>' + esc(ai.actions || 0) + '</b> 步' +
+            (ai.duration_s ? '（持续 ' + esc(ai.duration_s) + ' 秒）' : '');
+          if (evs.length) aiLine += '<br><span class="mono">' + evs.map(esc).join(' → ') + '</span>';
+        } else if (ai.keys_sent) {
+          aiLine = '已模拟发送 <b>' + esc(ai.keys_sent) + '</b> 次按键（宿主兜底模式，覆盖 ' + esc(ai.duration_s || 0) + ' 秒）';
+        }
+        html += '<div class="fp-kvline"><span>自动安装引导：' + aiLine + '</span></div>';
+      }
       var signals = Array.isArray(srep.signals) ? srep.signals : [];
       var inds = Array.isArray(srep.indicators) ? srep.indicators : [];
       if (signals.length) html += fpEvidenceItem('行为信号', '<ul class="fp-reasons">' + signals.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>');
