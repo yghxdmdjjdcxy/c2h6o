@@ -140,7 +140,7 @@
             <Border BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="0,0,0,1" Padding="0,11">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="86"/><ColumnDefinition Width="58"/>
+                        <ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="86"/><ColumnDefinition Width="150"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding FileName}" FontSize="12.5" FontWeight="SemiBold"/>
@@ -148,9 +148,14 @@
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding ShaShort}" Style="{StaticResource MonoText}" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="2" Text="{Binding CreatedText}" Style="{StaticResource MonoText}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-                    <Button Grid.Column="3" Content="恢复" Style="{StaticResource GhostButton}" Padding="9,3" FontSize="11.5"
-                            VerticalAlignment="Center" HorizontalAlignment="Right" CommandParameter="{Binding Id}"
-                            Click="Restore_Click" ToolTip="判定为误报：放回原位置，并把哈希加入允许清单"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="误报上报" Style="{StaticResource GhostButton}" Padding="9,3" FontSize="11.5" Margin="0,0,6,0"
+                                VerticalAlignment="Center" CommandParameter="{Binding Id}"
+                                Click="ReportFp_Click" ToolTip="上传隔离样本到云端沙箱实际运行复核，确认误报后加入良好缓存"/>
+                        <Button Content="恢复" Style="{StaticResource GhostButton}" Padding="9,3" FontSize="11.5"
+                                VerticalAlignment="Center" CommandParameter="{Binding Id}"
+                                Click="Restore_Click" ToolTip="判定为误报：放回原位置，并把哈希加入允许清单"/>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>

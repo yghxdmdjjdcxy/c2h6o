@@ -374,6 +374,15 @@ public partial class MainWindow : Window
         notice.Show();
     }
 
+    /// <summary>隔离区 / 告警里的「误报上报」：把样本原文件上传到云端沙箱实际运行复核。</summary>
+    private void ReportFp_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.CommandParameter is not string id) return;
+        var item = _lastState?.Quarantine.FirstOrDefault(x => x.Id == id);
+        if (item is null) return;
+        new FalsePositiveWindow(item) { Owner = this }.ShowDialog();
+    }
+
     /// <summary>用户判定误报后把隔离文件放回去。成功给通知，失败必须说清楚卡在哪一步。</summary>
     private async void Restore_Click(object sender, RoutedEventArgs e)
     {

@@ -13,6 +13,7 @@ namespace C2H6O.UI;
 public partial class ThreatAlertWindow : Window
 {
     private readonly PendingDto _item;
+    private readonly QuarantineDto? _quarantine;
     private readonly bool _rebootRequired;
     private bool _expanded;
 
@@ -21,8 +22,15 @@ public partial class ThreatAlertWindow : Window
     {
         InitializeComponent();
         _item = item;
+        _quarantine = quarantine;
         _rebootRequired = rebootRequired;
         _expanded = expandDetails;
+        if (quarantine is not null && !string.IsNullOrWhiteSpace(quarantine.QuarantinePath) &&
+            System.IO.File.Exists(quarantine.QuarantinePath))
+        {
+            FpButton.Visibility = Visibility.Visible;
+            FpButton.ToolTip = "把隔离样本上传到云端沙箱实际运行复核误报";
+        }
 
         var threat = ThreatName(item, out string detectorSource);
         bool ownNaming = !string.IsNullOrWhiteSpace(item.ThreatName) &&
@@ -230,6 +238,12 @@ public partial class ThreatAlertWindow : Window
         {
             // 剪贴板被别的进程占用时静默失败，不弹第二个框打断用户。
         }
+    }
+
+    private void Fp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_quarantine is null) return;
+        new FalsePositiveWindow(_quarantine) { Owner = this }.ShowDialog();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

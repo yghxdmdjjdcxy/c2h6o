@@ -111,6 +111,22 @@
   .recent a:first-of-type{border-top:0}
   .recent a:hover{color:var(--blue)}
   .recent a span:last-child{color:var(--dim);font-size:11.5px;white-space:nowrap}
+  .dropzone{border:1.5px dashed #c9d7ec;border-radius:14px;background:#fbfdff;padding:22px 18px;cursor:pointer;transition:.16s;outline:none}
+  .dropzone:hover,.dropzone:focus-visible,.dropzone.drag{border-color:#7ea6ef;background:var(--blue-soft);box-shadow:0 0 0 4px rgba(31,111,235,.08)}
+  .dz-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+  .dz-empty b{font-size:13.5px;color:#263246}
+  .dz-empty small{font-size:11.5px;color:var(--dim);line-height:1.6}
+  .dz-ico{width:38px;height:38px;border-radius:12px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-size:19px;font-weight:800;margin-bottom:2px}
+  .dz-picked{display:flex;align-items:center;gap:12px}
+  .dz-file-ico{width:42px;height:42px;border-radius:11px;background:#e8f1ff;color:#1758c4;display:grid;place-items:center;font-size:10px;font-weight:800;letter-spacing:.06em;flex:none}
+  .dz-meta{min-width:0;flex:1}
+  .dz-meta b{display:block;font-size:13.5px;word-break:break-all}
+  .dz-meta small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .dz-clear{flex:none;padding:7px 12px;font-size:12px}
+  .upload-progress{display:flex;align-items:center;gap:12px;margin-top:16px}
+  .upload-progress .bar{height:8px;flex:1;border-radius:999px;background:#e9eef7;overflow:hidden}
+  .upload-progress .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f7cf0,#0f9d58);border-radius:999px;transition:width .16s}
+  .upload-progress span{font-size:12px;color:var(--muted);min-width:86px;text-align:right}
   .missing{text-align:center;padding:44px 24px}
   .missing h2{margin:0 0 8px;font-size:18px}
   .missing p{margin:0 0 18px;color:var(--muted);font-size:13px}
@@ -168,17 +184,29 @@
       <div class="banner">
         <div class="banner-ico plain">!</div>
         <div>
-          <h2>被误判了？把文件信息告诉我们</h2>
-          <p>提交后会生成一份专属报告，云端自动核对样本库，必要时转人工复核；确认误报后将加入良好缓存。</p>
+          <h2>被误判了？把样本文件传上来</h2>
+          <p>上传后自动计算 SHA-256，样本进入云端静态分析与沙箱实际运行复核；确认误报后将加入良好缓存。</p>
         </div>
       </div>
       <div class="card">
-        <h3>误报反馈</h3>
+        <h3>上传误报样本</h3>
         <form id="fp-form" novalidate>
           <div class="form-grid">
-            <label class="field"><span>文件名称 <em>*</em></span>
-              <input id="f-name" type="text" maxlength="200" autocomplete="off" placeholder="例如 GTWall.exe">
-            </label>
+            <div class="field span2"><span>样本文件 <em>*</em></span>
+              <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择被误拦的样本文件">
+                <input id="f-file" type="file" hidden>
+                <div class="dz-empty" id="dz-empty">
+                  <div class="dz-ico">↑</div>
+                  <b>点击选择文件，或把被误拦的样本拖到这里</b>
+                  <small>支持 EXE / DLL / 脚本 / 文档等，单个文件不超过 64 MB；SHA-256 由云端对上传文件计算</small>
+                </div>
+                <div class="dz-picked" id="dz-picked" hidden>
+                  <div class="dz-file-ico">FILE</div>
+                  <div class="dz-meta"><b id="f-name">—</b><small id="f-size">—</small></div>
+                  <button type="button" class="btn ghost dz-clear" id="f-clear">更换文件</button>
+                </div>
+              </div>
+            </div>
             <label class="field"><span>拦截原因 <em>*</em></span>
               <select id="f-reason">
                 <option value="static">静态特征拦截</option>
@@ -188,23 +216,24 @@
                 <option value="other">其它拦截</option>
               </select>
             </label>
-            <label class="field span2"><span>SHA-256 <em>*</em></span>
-              <input id="f-sha" class="mono" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="64 位十六进制，可在隔离区或客户端日志中查看">
+            <label class="field"><span>联系邮箱（可选）</span>
+              <input id="f-email" type="email" maxlength="200" autocomplete="email" placeholder="需要补充材料时联系你，不会公开">
             </label>
             <label class="field span2"><span>详细说明</span>
               <textarea id="f-detail" maxlength="2000" placeholder="什么时候被拦截的？是哪个软件、哪个版本？是否影响正常使用？"></textarea>
               <small id="detail-count">0 / 2000</small>
             </label>
-            <label class="field span2"><span>联系邮箱（可选）</span>
-              <input id="f-email" type="email" maxlength="200" autocomplete="email" placeholder="需要补充材料时联系你，不会公开">
-            </label>
+          </div>
+          <div class="upload-progress" id="upload-progress" hidden>
+            <div class="bar"><i id="upload-bar"></i></div>
+            <span id="upload-status">上传中…</span>
           </div>
           <div class="form-err" id="form-err"></div>
           <div class="form-actions">
-            <button class="btn primary" id="f-submit" type="submit">提交误报反馈</button>
+            <button class="btn primary" id="f-submit" type="submit">上传样本并提交误报</button>
             <a class="btn ghost" href="/download">下载客户端</a>
           </div>
-          <p class="form-tip">提交后会生成专属报告页面，地址里带有查看凭证，请勿随意分享；同一文件重复提交会自动复用最近的报告。</p>
+          <p class="form-tip">提交后会生成专属报告页面，地址里带有查看凭证，请勿随意分享；同一文件重复提交会自动复用最近的报告。客户端隔离区里也可以直接「误报上报」。</p>
         </form>
       </div>
       <div class="recent" id="recent-box" style="display:none">
@@ -242,6 +271,8 @@
           <div class="kv wide"><span>SHA256</span><b id="d-sha" class="mono sha">—</b></div>
           <div class="kv"><span>威胁等级</span><b id="d-threat">未知</b></div>
           <div class="kv"><span>分数</span><b id="d-score">—</b></div>
+          <div class="kv"><span>文件大小</span><b id="d-size">—</b></div>
+          <div class="kv"><span>沙箱分析</span><b id="d-sandbox">等待中</b></div>
           <div class="kv wide" id="d-note-wrap" style="display:none"><span>处理说明</span><b id="d-note">—</b></div>
           <div class="kv wide" id="d-detail-wrap" style="display:none"><span>补充说明</span><b id="d-detail">—</b></div>
         </div>
@@ -286,6 +317,12 @@
     function p(n) { return n < 10 ? '0' + n : '' + n; }
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
+  function fmtSize(n) {
+    if (!n && n !== 0) return '—';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(2) + ' MB';
+  }
   function showOnly(id) {
     ['form-view', 'report-view', 'missing-view'].forEach(function (x) { $(x).style.display = x === id ? '' : 'none'; });
     $('auto-line').style.display = id === 'report-view' ? '' : 'none';
@@ -314,16 +351,15 @@
   function initForm() {
     showOnly('form-view');
     $('page-title').textContent = '误报分析';
-    $('page-sub').textContent = '提交被误拦的文件，云端复核后给出结论';
+    $('page-sub').textContent = '上传被误拦的样本，云端沙箱复核后给出结论';
     $('state-pill').className = 'state-pill neutral';
-    $('state-pill').textContent = '在线提交';
+    $('state-pill').textContent = '上传样本';
     renderRecent();
 
-    var shaInput = $('f-sha');
-    shaInput.addEventListener('input', function () {
-      var v = shaInput.value.replace(/\s+/g, '').toLowerCase();
-      if (v !== shaInput.value) shaInput.value = v;
-    });
+    var MAX_BYTES = 64 * 1024 * 1024;
+    var chosen = null;
+    var fileInput = $('f-file');
+    var dropzone = $('dropzone');
     var detail = $('f-detail');
     detail.addEventListener('input', function () {
       $('detail-count').textContent = detail.value.length + ' / 2000';
@@ -335,36 +371,104 @@
       if (!msg) { box.className = 'form-err'; box.textContent = ''; return; }
       box.className = 'form-err on'; box.textContent = msg;
     }
+    function resetFile() {
+      chosen = null;
+      fileInput.value = '';
+      $('dz-picked').hidden = true;
+      $('dz-empty').hidden = false;
+      $('f-name').textContent = '—';
+      $('f-size').textContent = '—';
+    }
+    function pickFile(file) {
+      if (!file) return;
+      err('');
+      if (!file.size) { err('这个文件是空的，无法分析'); return; }
+      if (file.size > MAX_BYTES) { err('样本文件不能超过 64 MB，请选择被拦截的原文件'); return; }
+      chosen = file;
+      $('f-name').textContent = file.name || 'sample.bin';
+      $('f-size').textContent = fmtSize(file.size) + ' · 上传后由云端计算 SHA-256';
+      $('dz-empty').hidden = true;
+      $('dz-picked').hidden = false;
+    }
+    dropzone.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#f-clear')) return;
+      if (!btn.disabled) fileInput.click();
+    });
+    dropzone.addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && !btn.disabled) { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener('change', function () { if (fileInput.files && fileInput.files[0]) pickFile(fileInput.files[0]); });
+    $('f-clear').addEventListener('click', function (e) { e.stopPropagation(); if (!btn.disabled) { resetFile(); fileInput.click(); } });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      dropzone.addEventListener(ev, function (e) { e.preventDefault(); if (!btn.disabled) dropzone.classList.add('drag'); });
+    });
+    ['dragleave', 'dragend'].forEach(function (ev) {
+      dropzone.addEventListener(ev, function (e) { e.preventDefault(); dropzone.classList.remove('drag'); });
+    });
+    dropzone.addEventListener('drop', function (e) {
+      e.preventDefault(); dropzone.classList.remove('drag');
+      if (btn.disabled) return;
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) pickFile(f);
+    });
+
     $('fp-form').addEventListener('submit', function (e) {
       e.preventDefault();
       err('');
-      var name = $('f-name').value.trim();
-      var sha = $('f-sha').value.trim().toLowerCase();
       var reason = $('f-reason').value;
-      var text = $('f-detail').value.trim();
+      var text = detail.value.trim();
       var email = $('f-email').value.trim();
-      if (!name) { err('请填写被拦截的文件名称'); $('f-name').focus(); return; }
-      if (!REAL_RE.test(sha)) { err('SHA-256 应为 64 位十六进制字符串'); $('f-sha').focus(); return; }
+      if (!chosen) { err('请先选择被误报的样本文件'); return; }
+      if (chosen.size > MAX_BYTES) { err('样本文件不能超过 64 MB'); return; }
       if (email && (email.length < 5 || email.indexOf('@') < 1 || /\s/.test(email))) { err('邮箱格式不对'); $('f-email').focus(); return; }
 
-      btn.disabled = true; btn.textContent = '提交中…';
-      fetch('/fp/api/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: name, sha256: sha, reason: reason, detail: text, email: email })
-      }).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (j) {
-          if (!r.ok) throw new Error(j.error || ('提交失败（HTTP ' + r.status + '）'));
-          return j;
-        });
-      }).then(function (j) {
-        if (!j.t) throw new Error('提交失败，请稍后再试');
-        saveRecent({ t: j.t, name: name, time: Date.now() });
-        location.href = '/fp?t=' + encodeURIComponent(j.t);
-      }).catch(function (e2) {
-        err(e2.message || '网络异常，请稍后再试');
-        btn.disabled = false; btn.textContent = '提交误报反馈';
-      });
+      var qs = new URLSearchParams();
+      qs.set('fileName', chosen.name || 'sample.bin');
+      qs.set('reason', reason);
+      qs.set('detail', text);
+      qs.set('email', email);
+      qs.set('source', 'web');
+
+      btn.disabled = true; btn.textContent = '上传中…';
+      $('upload-progress').hidden = false;
+      $('upload-bar').style.width = '0%';
+      $('upload-status').textContent = '上传中 0%';
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/fp/api/submit-file?' + qs.toString(), true);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.timeout = 300000;
+      xhr.upload.onprogress = function (ev) {
+        if (!ev.lengthComputable) return;
+        var pct = Math.min(99, Math.round(ev.loaded / ev.total * 100));
+        $('upload-bar').style.width = pct + '%';
+        $('upload-status').textContent = '上传中 ' + pct + '%';
+        btn.textContent = '上传中 ' + pct + '%';
+      };
+      xhr.onload = function () {
+        var j = {};
+        try { j = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300 && j.t) {
+          $('upload-bar').style.width = '100%';
+          $('upload-status').textContent = '上传完成，进入分析';
+          saveRecent({ t: j.t, name: j.fileName || chosen.name || '未命名文件', time: Date.now() });
+          location.href = '/fp?t=' + encodeURIComponent(j.t);
+          return;
+        }
+        err(j.error || ('提交失败（HTTP ' + xhr.status + '）'));
+        $('upload-progress').hidden = true;
+        btn.disabled = false; btn.textContent = '上传样本并提交误报';
+      };
+      xhr.onerror = function () {
+        err('网络异常，上传失败，请稍后再试');
+        $('upload-progress').hidden = true;
+        btn.disabled = false; btn.textContent = '上传样本并提交误报';
+      };
+      xhr.ontimeout = function () {
+        err('上传超时，请检查网络后重试');
+        $('upload-progress').hidden = true;
+        btn.disabled = false; btn.textContent = '上传样本并提交误报';
+      };
+      xhr.send(chosen);
     });
   }
 
@@ -380,10 +484,16 @@
       tone: 'plain', spin: true, pill: '已提交', pillCls: '',
       title: '已提交', desc: '报告已进入队列，稍后开始云端分析，页面会自动更新状态。'
     };
-    if (r.status === 'analyzing') return {
-      tone: 'plain', spin: true, pill: '分析中', pillCls: '',
-      title: '分析中', desc: '云端正在分析样本，页面会自动更新结论。'
-    };
+    if (r.status === 'analyzing') {
+      var desc = '云端正在分析样本（静态分析 → 沙箱实际运行），页面会自动更新结论。';
+      if (r.sandboxStatus === 'running') desc = '云端沙箱正在实际运行样本，等待行为识别结论，页面会自动更新。';
+      else if (r.sandboxStatus === 'queued') desc = '样本已进入云端沙箱队列，等待实际运行，页面会自动更新。';
+      else if (r.sampleStatus && r.sampleStatus.indexOf('done') === 0) desc = '静态分析完成，等待云端沙箱给出行为结论，页面会自动更新。';
+      return {
+        tone: 'plain', spin: true, pill: '分析中', pillCls: '',
+        title: '分析中', desc: desc
+      };
+    }
     if (r.status === 'pending_review') return {
       tone: 'plain', spin: true, pill: '待人工审批', pillCls: '',
       title: '待人工审批', desc: '云端分析已完成，正在等待人工复核，页面会自动更新结论。'
@@ -418,7 +528,8 @@
 
     var idx = STEP_INDEX[r.status] == null ? 0 : STEP_INDEX[r.status];
     var steps = $('steps').children;
-    var labels = ['已提交', '云端分析', '待人工审批', '已完成'];
+    var autoDone = r.status === 'done' && !r.handledBy;
+    var labels = ['已提交', '云端分析', autoDone ? '自动判定' : '待人工审批', '已完成'];
     for (var i = 0; i < steps.length; i++) {
       var cls = 'step';
       if (r.status === 'done') cls += (i < 3 ? ' done' : ' done final');
@@ -440,6 +551,16 @@
     $('d-reason').textContent = r.blockReason || r.reasonLabel || '—';
     $('d-file').textContent = r.fileName || '—';
     $('d-sha').textContent = r.sha256 || '—';
+    $('d-size').textContent = fmtSize(r.fileSize);
+    var sbt = '等待中';
+    if (r.sandboxStatus === 'running') sbt = '沙箱运行中';
+    else if (r.sandboxStatus === 'queued') sbt = '排队中';
+    else if (r.sandboxStatus === 'done') sbt = (r.analysisEngine ? r.analysisEngine + ' · 已完成' : '已完成');
+    else if (r.sandboxStatus === 'skip') sbt = '无需运行（非可执行样本）';
+    else if (r.sandboxStatus === 'timeout') sbt = '分析等待超时（已转人工复核）';
+    else if (r.sandboxStatus === 'error' || r.sandboxStatus === 'fail') sbt = '执行失败';
+    else if (r.sandboxStatus === 'n/a') sbt = '良好缓存';
+    $('d-sandbox').textContent = sbt;
     $('d-threat').textContent = r.threatLevel || '未知';
     $('d-score').textContent = (r.score === null || r.score === undefined) ? '—' : String(r.score);
 

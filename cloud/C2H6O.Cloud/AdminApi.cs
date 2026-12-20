@@ -1086,7 +1086,8 @@ public sealed class AdminApi
                 var sql = new StringBuilder("""
                     select id, token, sha256, file_name, reason, detail, email, status, conclusion,
                            block_reason, threat_level, score, sample_status, analysis_note, admin_note,
-                           handled_by, handled_at, analyzed_at, completed_at, created_at, updated_at
+                           handled_by, handled_at, analyzed_at, completed_at, created_at, updated_at,
+                           file_size, source, sandbox_status, analysis_engine
                       from fp_reports
                     """);
                 if (st == "open") where.Add("status <> 'done'");
@@ -1140,6 +1141,11 @@ public sealed class AdminApi
                         completedAt = lr.IsDBNull(18) ? (DateTime?)null : lr.GetDateTime(18),
                         createdAt = lr.GetDateTime(19),
                         updatedAt = lr.GetDateTime(20),
+                        fileSize = lr.IsDBNull(21) ? 0L : lr.GetInt64(21),
+                        source = lr.IsDBNull(22) ? "web" : lr.GetString(22),
+                        sourceLabel = (lr.IsDBNull(22) ? "web" : lr.GetString(22)) == "app" ? "APP 客户端" : "网页",
+                        sandboxStatus = lr.IsDBNull(23) ? null : lr.GetString(23),
+                        analysisEngine = lr.IsDBNull(24) ? null : lr.GetString(24),
                     });
                 }
                 return Results.Json(new { ok = true, counts, items });

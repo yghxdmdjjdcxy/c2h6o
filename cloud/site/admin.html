@@ -1306,6 +1306,14 @@
           : st === 'analyzing' ? '<span class="mt-pill approved">云端分析中</span>'
           : '<span class="mt-pill expired">已提交</span>';
         var analysis = [];
+        if (f.sandboxStatus) {
+          var sbt = f.sandboxStatus === 'done' ? '已完成' : f.sandboxStatus === 'running' ? '运行中'
+            : f.sandboxStatus === 'queued' ? '排队中' : f.sandboxStatus === 'skip' ? '无需运行'
+            : f.sandboxStatus === 'timeout' ? '分析超时' : f.sandboxStatus === 'error' || f.sandboxStatus === 'fail' ? '执行失败' : f.sandboxStatus === 'n/a' ? '良好缓存' : f.sandboxStatus;
+          if (f.analysisEngine && f.analysisEngine !== 'none') sbt += ' · ' + f.analysisEngine;
+          analysis.push('沙箱：' + esc(sbt));
+        }
+        if (f.fileSize) analysis.push('大小：' + esc(bytes(f.fileSize)));
         if (f.threatLevel) analysis.push('威胁：' + esc(f.threatLevel));
         if (f.score != null) analysis.push('分数：' + esc(f.score));
         if (f.blockReason) analysis.push('拦截原因：' + esc(f.blockReason));
@@ -1319,7 +1327,8 @@
               '<div style="font-size:11px;color:#94a3b8;margin-top:2px">' + esc(rel(f.createdAt)) + '</div></td>' +
           '<td style="max-width:190px"><div class="fname" title="' + esc(f.fileName) + '">' + esc(f.fileName) + '</div>' +
               '<div class="fp-sha" title="' + esc(f.sha256) + '">' + esc(f.sha256.slice(0, 12)) + '…' + esc(f.sha256.slice(-8)) + '</div>' +
-              '<div style="font-size:11.5px;color:#6b7688">' + (f.email ? esc(f.email) : '未留邮箱') + '</div></td>' +
+              '<div style="font-size:11.5px;color:#6b7688">' + (f.email ? esc(f.email) : '未留邮箱') + '</div>' +
+              '<div style="font-size:11px;color:#94a3b8">来源：' + esc(f.sourceLabel || '网页') + '</div></td>' +
           '<td><div><span class="badge clean" style="font-size:11px;padding:1px 8px">' + esc(f.reasonLabel) + '</span></div>' +
               '<div class="fp-detail">' + (f.detail ? esc(f.detail) : '<span style="color:#b3bdcc">未填写详细说明</span>') + '</div></td>' +
           '<td><div style="font-size:12px;color:#344054;line-height:1.6">' + (analysis.length ? analysis.join('<br>') : '<span style="color:#b3bdcc">等待云端分析…</span>') + '</div>' +
