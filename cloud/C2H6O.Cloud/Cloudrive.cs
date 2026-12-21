@@ -184,6 +184,9 @@ public static class Cloudrive
         }
         if (string.IsNullOrWhiteSpace(signed)) return null;
 
+        // Cloudreve 生成的签名地址带的是站点公网地址；后端直连要走内网 BaseUrl（127.0.0.1:8443）
+        signed = LocalSignedUrl(signed);
+
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, signed);
@@ -512,6 +515,7 @@ public static class Cloudrive
                 : first.TryGetProperty("url", out var u) ? u.GetString() : null;
         }
         if (string.IsNullOrWhiteSpace(signed)) return (null, "云端未返回下载地址");
+        signed = LocalSignedUrl(signed);
 
         try
         {
@@ -717,6 +721,27 @@ public static class Cloudrive
     }
 
     // ---- 小工具 ---------------------------------------------------------
+
+    /// <summary>把 Cloudreve 签名下载地址的 host 换成后端直连的 BaseUrl。</summary>
+    private static string LocalSignedUrl(string signed)
+    {
+        try
+        {
+            var su = new Uri(signed);
+            var bu = new Uri(BaseUrl);
+            var b = new UriBuilder(su)
+            {
+                Scheme = bu.Scheme,
+                Host = bu.Host,
+                Port = bu.Port == -1 ? (bu.Scheme == Uri.UriSchemeHttps ? 443 : 80) : bu.Port,
+            };
+            return b.Uri.ToString();
+        }
+        catch (Exception)
+        {
+            return signed;
+        }
+    }
 
     private static async Task<JsonDocument?> PostJsonAsync(string path, object body,
         string? sessionId = null, HttpMethod? method = null, string? bearer = null)
