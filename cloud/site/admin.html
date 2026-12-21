@@ -686,6 +686,7 @@
       <div class="card">
         <div class="hd">
           <h2>Cloudreve 云盘</h2>
+          <button class="ghost" id="cloud-raw" type="button" title="在新标签页打开 Cloudreve 原生界面">进入云盘原始界面 ↗</button>
           <button class="ghost" id="cloud-up" type="button">上传文件</button>
           <input type="file" id="cloud-file" multiple style="display:none">
           <button class="ghost" id="cloud-mkdir" type="button">新建文件夹</button>
@@ -2780,7 +2781,7 @@
   var cloudPath = '';
   function cloudSay(text, cls) {
     var el = $('cloud-msg');
-    el.textContent = text || '仅超级管理员可访问。直接管理 Cloudreve 云盘中的文件。';
+    el.textContent = text || '仅超级管理员可访问。可直接在上方管理，也可点击「进入云盘原始界面 ↗」使用 Cloudreve 原生界面修改。';
     el.className = 'cloud-msg' + (cls ? ' ' + cls : '');
   }
   function cloudTime(ts) {
@@ -2938,6 +2939,10 @@
   }
 
   $('cloud-refresh').onclick = function () { loadCloud(); };
+  $('cloud-raw').onclick = function () {
+    var url = location.protocol + '//' + location.hostname + ':8443/';
+    window.open(url, '_blank', 'noopener');
+  };
   $('cloud-mkdir').onclick = function () {
     var name = prompt('新建文件夹名称：', '');
     if (name === null) return;

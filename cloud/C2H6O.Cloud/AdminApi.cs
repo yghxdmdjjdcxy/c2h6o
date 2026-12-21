@@ -1036,6 +1036,15 @@ public sealed class AdminApi
 
         // ================= 云端快速管理（Cloudreve 文件管理，只有超级管理员能访问） =================
 
+        // 供 nginx auth_request 使用：只有超级管理员会话返回 200
+        app.MapGet("/admin/api/cloud/authcheck", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.StatusCode(401);
+            if (me.Role != "super") return Results.StatusCode(403);
+            return Results.Json(new { ok = true });
+        });
+
         // 列目录 + 容量
         app.MapGet("/admin/api/cloud/list", async (string? path, HttpContext ctx) =>
         {
