@@ -193,6 +193,97 @@ public static class Cloudrive
         }
     }
 
+    /// <summary>删除云盘上的一个镜像文件。不存在也按成功处理（可重复调用）。</summary>
+    public static async Task<string> DeleteFileAsync(string drivePath)
+    {
+        if (!Enabled) return "disabled";
+        var token = await TokenAsync();
+        if (token is null) return "auth-failed";
+
+        var uri = "cloudreve://my/" + drivePath.Trim('/');
+        var r = await PostJsonAsync("/api/v4/file",
+            new { uris = new[] { uri }, skip_soft_delete = true },
+            null, HttpMethod.Delete, token);
+        if (r is null) return "error";
+        var code = Num(r.RootElement, "code");
+        if (code == 0) return "ok";
+        if (code is 40081 or 404) return "missing";   // 目标已不存在
+        return "err-" + (code?.ToString() ?? "?") + ":" + (Str(r.RootElement, "msg") ?? "");
+    }
+
+    /// <summary>移除一条镜像索引记录（不删除云端或本地文件）。</summary>
+    public static async Task<int> ForgetAsync(NpgsqlDataSource ds, string sha)
+    {
+        await using var cmd = ds.CreateCommand("delete from vault_mirror where sha256 = $1");
+        cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    public sealed record PruneResult(int Removed, int Failed, int Missing, long Bytes, List<string> Errors);
+
+    /// <summary>
+    /// 清理已经不在样本库里的孤儿镜像：先删云端文件，再删 vault_mirror 记录和本地样本库视图链接。
+    /// 云端删除失败的行会保留，下次还能重试。
+    /// </summary>
+    public static async Task<PruneResult> PruneOrphansAsync(NpgsqlDataSource ds, string vaultRoot)
+    {
+        await using (var cmd = ds.CreateCommand(MirrorSchema))
+            await cmd.ExecuteNonQueryAsync();
+
+        var rows = new List<(string Sha, string Level, long Bytes)>();
+        await using (var cmd = ds.CreateCommand(
+            """
+            select m.sha256, m.level, m.bytes
+              from vault_mirror m
+             where not exists (select 1 from samples s where s.sha256 = m.sha256)
+             order by m.at
+            """))
+        await using (var rd = await cmd.ExecuteReaderAsync())
+        {
+            while (await rd.ReadAsync())
+                rows.Add((rd.GetString(0), rd.GetString(1), rd.GetInt64(2)));
+        }
+
+        int removed = 0, failed = 0, missing = 0;
+        long bytes = 0;
+        var errors = new List<string>();
+        foreach (var (sha, level, size) in rows)
+        {
+            if (size > 0)
+            {
+                if (!Enabled)
+                {
+                    failed++;
+                    errors.Add($"{sha[..Math.Min(12, sha.Length)]}: 云盘未配置");
+                    continue;
+                }
+                var r = await DeleteFileAsync(PathOf(level, sha));
+                if (r is not ("ok" or "missing"))
+                {
+                    failed++;
+                    errors.Add($"{sha[..Math.Min(12, sha.Length)]}: {r}");
+                    continue;
+                }
+                if (r == "missing") missing++;
+            }
+
+            await ForgetAsync(ds, sha);
+            foreach (var lv in new[] { "malicious", "suspicious", "clean" })
+            {
+                try
+                {
+                    var link = Path.Combine(vaultRoot, lv, sha + ".bin");
+                    if (File.Exists(link) || new FileInfo(link).LinkTarget is not null)
+                        File.Delete(link);
+                }
+                catch (Exception) { }
+            }
+            removed++;
+            bytes += size;
+        }
+        return new PruneResult(removed, failed, missing, bytes, errors);
+    }
+
     /// <summary>样本在云盘里的规范路径。</summary>
     public static string PathOf(string level, string sha) => $"vault/{level}/{sha}.bin";
 
@@ -310,12 +401,27 @@ public static class Cloudrive
         await using (var cmd = ds.CreateCommand(MirrorSchema))
             await cmd.ExecuteNonQueryAsync();
 
-        long mirrored = 0, total = 0, bytes = 0;
+        long mirrored = 0, total = 0, bytes = 0, retained = 0, retainedBytes = 0;
         await using (var cmd = ds.CreateCommand(
             """
-            select (select count(*) from vault_mirror where bytes > 0),
-                   (select count(*) from samples where status='done' and verdict in ('malicious','suspicious','clean')),
-                   (select coalesce(sum(bytes),0) from vault_mirror)
+            select
+              (select count(*) from vault_mirror m
+                 join samples s on s.sha256 = m.sha256
+                where m.bytes > 0 and s.status = 'done'
+                  and s.verdict in ('malicious','suspicious','clean')),
+              (select count(*) from samples
+                where status = 'done'
+                  and verdict in ('malicious','suspicious','clean')),
+              (select coalesce(sum(m.bytes),0) from vault_mirror m
+                 join samples s on s.sha256 = m.sha256
+                where m.bytes > 0 and s.status = 'done'
+                  and s.verdict in ('malicious','suspicious','clean')),
+              (select count(*) from vault_mirror m
+                where m.bytes > 0
+                  and not exists (select 1 from samples s where s.sha256 = m.sha256)),
+              (select coalesce(sum(m.bytes),0) from vault_mirror m
+                where m.bytes > 0
+                  and not exists (select 1 from samples s where s.sha256 = m.sha256))
             """))
         await using (var rd = await cmd.ExecuteReaderAsync())
         {
@@ -324,12 +430,21 @@ public static class Cloudrive
                 mirrored = rd.GetInt64(0);
                 total = rd.GetInt64(1);
                 bytes = rd.GetInt64(2);
+                retained = rd.GetInt64(3);
+                retainedBytes = rd.GetInt64(4);
             }
         }
 
         var levelCounts = new Dictionary<string, long>();
         await using (var cmd = ds.CreateCommand(
-            "select level, count(*) from vault_mirror where bytes > 0 group by level"))
+            """
+            select m.level, count(*)
+              from vault_mirror m
+              join samples s on s.sha256 = m.sha256
+             where m.bytes > 0 and s.status = 'done'
+               and s.verdict in ('malicious','suspicious','clean')
+             group by m.level
+            """))
         await using (var rd = await cmd.ExecuteReaderAsync())
         {
             while (await rd.ReadAsync()) levelCounts[rd.GetString(0)] = rd.GetInt64(1);
@@ -343,6 +458,8 @@ public static class Cloudrive
             total,
             pending = Math.Max(0, total - mirrored),
             bytes,
+            retained,
+            retainedBytes,
             levels = levelCounts,
         };
     }

@@ -78,6 +78,35 @@
   .dlg .err{min-height:16px;font-size:12px;color:var(--red);margin:2px 0 4px}
   .dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
   .dlg .acts .pri{width:auto;padding:8px 16px;font-size:13px;border-radius:8px}
+  .dlg .acts .danger{width:auto;padding:8px 16px;font-size:13px;border-radius:8px;background:var(--red-line);color:#fff}
+  .del-card{width:480px}
+  .del-file{margin:10px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe}
+  .del-file b{display:block;font-size:13px;word-break:break-all}
+  .del-file span{display:block;margin-top:2px;font-size:11.5px;color:var(--mut);font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  .del-opt{display:flex;flex-direction:column;gap:8px;margin:12px 0 4px}
+  .del-opt button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:11px 13px;border:1px solid var(--line);
+                  border-radius:10px;text-align:left;background:#fff}
+  .del-opt button:hover{border-color:#9db9ee;background:var(--blue-soft)}
+  .del-opt button.danger{border-color:#f1c6c0}
+  .del-opt button.danger:hover{background:#fff5f4;border-color:var(--red-line)}
+  .del-opt button:disabled{opacity:.55;cursor:default}
+  .del-opt b{font-size:13.5px}
+  .del-opt span{font-size:12px;color:var(--mut);line-height:1.55}
+  .del-prog{height:10px;background:#eef1f6;border-radius:999px;overflow:hidden;margin:16px 0 8px}
+  .del-prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .25s ease}
+  .del-prog.done i{background:var(--green)}
+  .del-prog.fail i{background:var(--red-line)}
+  .del-pct{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--mut);margin-bottom:8px}
+  .del-pct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .del-pct b{color:var(--ink);flex:0 0 auto}
+  .del-steps{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px}
+  .del-steps li{display:flex;gap:8px;padding:5px 0;color:var(--mut);border-bottom:1px solid #f0f3f7}
+  .del-steps li:last-child{border-bottom:0}
+  .del-steps li .ic{width:16px;text-align:center;flex:0 0 auto}
+  .del-steps li.ok{color:var(--green)}
+  .del-steps li.running{color:var(--ink);font-weight:600}
+  .del-steps li.fail{color:var(--red)}
+  .del-steps li .nt{color:var(--mut);font-weight:400;margin-left:6px;font-size:11.5px}
 
   main{padding:22px 26px 60px;max-width:1400px}
   .head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
@@ -619,6 +648,7 @@
           <input id="q-vault" placeholder="SHA 前缀或文件名，回车" style="width:210px">
           <button class="pri" id="vault-pack" type="button">打包下载</button>
           <button class="ghost" id="vault-cd" type="button">同步云盘</button>
+          <button class="ghost" id="vault-prune" type="button" style="display:none">清理云端残留</button>
           <button class="ghost" id="vault-sync" type="button">同步索引</button>
         </div>
         <div id="tb-vault"></div>
@@ -1029,6 +1059,34 @@
     <div class="acts">
       <button class="ghost" id="mt-dlg-cancel" type="button">取消</button>
       <button class="pri" id="mt-dlg-submit" type="button">提交报备</button>
+    </div>
+  </div>
+</div>
+
+<div class="dlg-mask" id="del-mask">
+  <div class="dlg del-card" role="dialog" aria-modal="true" aria-labelledby="del-title">
+    <h3 id="del-title">删除样本</h3>
+    <div class="tip" id="del-tip">请选择只删除样本库，还是连同云盘里的镜像一起删除。</div>
+    <div class="del-file" id="del-file"></div>
+    <div id="del-choice">
+      <div class="del-opt">
+        <button type="button" id="del-keep">
+          <b>仅删除本地样本，保留云端</b>
+          <span>移除样本库记录和本地文件；云盘镜像与索引保留，之后仍可从云盘取回。</span>
+        </button>
+        <button type="button" id="del-cloud" class="danger">
+          <b>本地与云端一起删除</b>
+          <span>同时删除云盘镜像文件和镜像索引，不能撤销。</span>
+        </button>
+      </div>
+      <div class="acts"><button class="ghost" id="del-cancel" type="button">取消</button></div>
+    </div>
+    <div id="del-progress" style="display:none">
+      <div class="del-prog" id="del-bar-wrap"><i id="del-bar"></i></div>
+      <div class="del-pct"><span id="del-step">准备删除…</span><b id="del-pct">0%</b></div>
+      <ul class="del-steps" id="del-steps"></ul>
+      <div class="err" id="del-err"></div>
+      <div class="acts"><button class="ghost" id="del-done" type="button" style="display:none">关闭</button></div>
     </div>
   </div>
 </div>
@@ -2137,8 +2195,7 @@
           if (a === 'detail') return openDrawer(sha);
           if (a === 'delete') {
             var nm = menu.closest('tr').querySelector('.fname').textContent;
-            if (!confirm('确定删除这个样本？\n\n' + nm + '\n' + sha + '\n\n记录和文件都会移除，不能撤销。')) return;
-            return api('/admin/api/samples/' + sha, { method: 'DELETE' }).then(function () { loadSamples(false); });
+            return openDeleteDialog(sha, nm);
           }
           api('/admin/api/samples/' + sha + '/verdict',
               { method: 'POST', body: { verdict: a === 'clean' ? 'clean' : 'malicious' } })
@@ -2148,6 +2205,108 @@
       });
     });
   }
+
+  /* ---------------- 删除样本：保留云端 / 云端一起删 + 进度条 ---------------- */
+  var delCtx = null, delPoll = null;
+
+  function clearDelPoll() {
+    if (delPoll) { clearTimeout(delPoll); delPoll = null; }
+  }
+
+  function closeDeleteDialog() {
+    clearDelPoll();
+    delCtx = null;
+    $('del-mask').className = 'dlg-mask';
+  }
+
+  function openDeleteDialog(sha, name) {
+    clearDelPoll();
+    delCtx = { sha: sha, name: name || '（未命名）', jobId: null, refreshed: false };
+    $('del-file').innerHTML = '<b>' + esc(name || '（未命名）') + '</b><span>' + esc(sha) + '</span>';
+    $('del-tip').textContent = '请选择只删除样本库，还是连同云盘里的镜像一起删除。';
+    $('del-choice').style.display = 'block';
+    $('del-progress').style.display = 'none';
+    $('del-keep').disabled = $('del-cloud').disabled = false;
+    $('del-done').style.display = 'none';
+    $('del-err').textContent = '';
+    $('del-bar-wrap').className = 'del-prog';
+    $('del-bar').style.width = '0%';
+    $('del-pct').textContent = '0%';
+    $('del-step').textContent = '准备删除…';
+    $('del-steps').innerHTML = '';
+    $('del-mask').className = 'dlg-mask on';
+  }
+
+  function renderDeleteJob(j) {
+    var p = Math.max(0, Math.min(100, Number(j.progress) || 0));
+    $('del-bar').style.width = p + '%';
+    $('del-pct').textContent = p + '%';
+    $('del-step').textContent = j.step || '';
+    $('del-bar-wrap').className = 'del-prog' + (j.state === 'done' ? ' done' : (j.state === 'failed' ? ' fail' : ''));
+    var steps = Array.isArray(j.steps) ? j.steps : [];
+    $('del-steps').innerHTML = steps.map(function (s) {
+      var st = s.state || '';
+      var ic = st === 'ok' ? '✓' : (st === 'fail' ? '✕' : (st === 'running' ? '●' : '○'));
+      return '<li class="' + esc(st) + '"><span class="ic">' + ic + '</span><span>' + esc(s.label || '') +
+        (s.note ? '<span class="nt">' + esc(s.note) + '</span>' : '') + '</span></li>';
+    }).join('');
+    if (j.state === 'failed') {
+      $('del-err').textContent = j.error || '删除失败';
+      $('del-done').style.display = 'inline-block';
+    } else if (j.state === 'done') {
+      $('del-err').textContent = '';
+      $('del-done').style.display = 'inline-block';
+      $('del-tip').textContent = j.cloud === 'delete' ? '样本和云端镜像已删除。' : '样本已从样本库删除，云端镜像已保留。';
+    }
+  }
+
+  function pollDeleteJob(id) {
+    if (!delCtx || delCtx.jobId !== id) return;
+    api('/admin/api/samples/delete-jobs/' + id).then(function (j) {
+      if (!delCtx || delCtx.jobId !== id) return;
+      renderDeleteJob(j);
+      if (j.state === 'running') {
+        delPoll = setTimeout(function () { pollDeleteJob(id); }, 280);
+      } else if (j.state === 'done' && !delCtx.refreshed) {
+        delCtx.refreshed = true;
+        loadSamples(false);
+      }
+    }).catch(function (e) {
+      if (!delCtx) return;
+      $('del-err').textContent = '查询删除进度失败：' + e.message;
+      $('del-done').style.display = 'inline-block';
+    });
+  }
+
+  function startDeleteSample(deleteCloud) {
+    if (!delCtx || delCtx.jobId) return;
+    var mode = deleteCloud ? 'delete' : 'keep';
+    delCtx.mode = mode;
+    $('del-keep').disabled = $('del-cloud').disabled = true;
+    $('del-choice').style.display = 'none';
+    $('del-progress').style.display = 'block';
+    $('del-step').textContent = '正在创建删除任务…';
+    api('/admin/api/samples/' + delCtx.sha + '/delete', { method: 'POST', body: { cloud: mode } })
+      .then(function (j) {
+        if (!delCtx) return;
+        delCtx.jobId = j.jobId;
+        $('del-step').textContent = '任务已创建，准备删除…';
+        pollDeleteJob(j.jobId);
+      }).catch(function (e) {
+        if (!delCtx) return;
+        $('del-err').textContent = e.message;
+        $('del-done').style.display = 'inline-block';
+      });
+  }
+
+  $('del-keep').onclick = function () { startDeleteSample(false); };
+  $('del-cloud').onclick = function () { startDeleteSample(true); };
+  $('del-cancel').onclick = closeDeleteDialog;
+  $('del-done').onclick = closeDeleteDialog;
+  $('del-mask').onclick = function (e) {
+    if (e.target !== this) return;
+    if (!delCtx || !delCtx.jobId || $('del-done').style.display !== 'none') closeDeleteDialog();
+  };
 
   document.addEventListener('click', function () {
     document.querySelectorAll('.menu.on').forEach(function (m) { m.className = 'menu'; });
@@ -2492,7 +2651,7 @@
   $('d-close').onclick = closeDrawer;
 
   /* ---------------- 云病毒库 ---------------- */
-  var vaultLevel = 'malicious';
+  var vaultLevel = 'malicious', vaultNote = '';
   $('vault-tabs').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
@@ -2503,13 +2662,17 @@
 
   function loadVault() {
     var q = ($('q-vault').value || '').trim();
+    $('vault-prune').style.display = 'none';
     api('/admin/api/vault?level=' + vaultLevel + '&limit=120&q=' + encodeURIComponent(q)).then(function (j) {
       $('vault-hint').textContent = '存储根：' + j.root + ' · 按等级分目录，可打包下载。' +
-        (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '');
+        (j.missing ? ' · 有 ' + j.missing + ' 条记录找不到原文件。' : '') +
+        (vaultNote ? ' · ' + vaultNote : '');
       api('/admin/api/vault/cloudrive').then(function (c) {
         if (!c.enabled) return;
         $('vault-hint').textContent += ' · 云盘 ' + c.mirrored + '/' + c.total +
-          ' 已镜像（' + bytes(c.bytes) + '）' + (c.pending ? '，待同步 ' + c.pending : '');
+          ' 已镜像（' + bytes(c.bytes) + '）' + (c.pending ? '，待同步 ' + c.pending : '') +
+          (c.retained ? '，另有 ' + c.retained + ' 个云端保留（' + bytes(c.retainedBytes || 0) + '）' : '');
+        $('vault-prune').style.display = c.retained > 0 ? '' : 'none';
       }).catch(function () {});
       if (!j.items.length) { $('tb-vault').innerHTML = '<div class="empty">这一档还没有样本</div>'; return; }
       var h = '<table><thead><tr><th>文件</th><th>判定</th><th style="width:130px">分数</th>' +
@@ -2529,6 +2692,24 @@
   }
 
   $('q-vault').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadVault(); });
+  $('vault-prune').onclick = function () {
+    if (!confirm('清理样本库中已不存在的云端残留镜像？\n\n会删除这些孤儿记录对应的云盘文件和云端索引，不影响仍在库的样本。')) return;
+    var b = this;
+    b.disabled = true;
+    var old = b.textContent;
+    b.textContent = '清理中…';
+    api('/admin/api/vault/cloudrive/prune', { method: 'POST' }).then(function (j) {
+      var msg = '已清理云端残留 ' + j.removed + ' 条（' + bytes(j.bytes || 0) + '）';
+      if (j.missing) msg += '，其中 ' + j.missing + ' 个云端文件已不存在';
+      if (j.failed) msg += '，失败 ' + j.failed + ' 条：' + (j.errors || []).join('；');
+      vaultNote = msg;
+      return loadVault();
+    }).catch(function (e) {
+      vaultNote = '云端清理失败：' + e.message;
+      loadVault();
+    }).then(function () { b.disabled = false; b.textContent = old; });
+  };
+
   $('vault-cd').onclick = function () {
     var b = this;
     b.disabled = true;

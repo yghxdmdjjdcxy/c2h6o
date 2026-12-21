@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ namespace C2H6O.Cloud;
 public sealed record AdminRegisterReq(string Email, string Username, string Password, string? Ticket);
 public sealed record AdminLoginReq(string Email, string Password);
 public sealed record AdminVerdictReq(string Verdict);
+public sealed record SampleDeleteReq(string? Cloud);
 public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 public sealed record AllowReq(string? Sha256, string? Note);
@@ -34,6 +36,97 @@ public sealed class AdminApi
     private readonly NpgsqlDataSource _ds;
     private readonly IMailer _mail;
     private readonly string _dataDir;
+    private static readonly ConcurrentDictionary<string, SampleDeleteJob> DeleteJobs = new();
+
+    private sealed class SampleDeleteJob
+    {
+        private readonly object _sync = new();
+        private readonly List<Dictionary<string, object?>> _steps = new();
+
+        public string Id { get; } = Guid.NewGuid().ToString("N");
+        public string Sha { get; }
+        public bool DeleteCloud { get; }
+        public string Name { get; set; } = "";
+        public string State { get; private set; } = "running";
+        public int Progress { get; private set; }
+        public string CurrentStep { get; private set; } = "准备删除";
+        public string? Error { get; private set; }
+        public Dictionary<string, object?>? Result { get; private set; }
+        public long UpdatedUnix { get; private set; } = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        public SampleDeleteJob(string sha, bool deleteCloud)
+        {
+            Sha = sha;
+            DeleteCloud = deleteCloud;
+        }
+
+        private void Put(string key, string label, string state, string note, int progress)
+        {
+            lock (_sync)
+            {
+                var item = new Dictionary<string, object?>
+                {
+                    ["key"] = key, ["label"] = label, ["state"] = state, ["note"] = note,
+                };
+                var idx = _steps.FindIndex(x => (string?)x["key"] == key);
+                if (idx >= 0) _steps[idx] = item; else _steps.Add(item);
+                Progress = Math.Clamp(progress, 0, 100);
+                CurrentStep = note.Length > 0 ? label + "：" + note : label;
+                UpdatedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+        }
+
+        public void StartStep(string key, string label, int progress) => Put(key, label, "running", "", progress);
+        public void FinishStep(string key, string label, string note, int progress) => Put(key, label, "ok", note, progress);
+
+        public void Done(Dictionary<string, object?> result)
+        {
+            lock (_sync)
+            {
+                State = "done";
+                Progress = 100;
+                CurrentStep = "删除完成";
+                Result = result;
+                UpdatedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+        }
+
+        public void Fail(string message)
+        {
+            lock (_sync)
+            {
+                State = "failed";
+                Error = message;
+                CurrentStep = message;
+                for (var i = _steps.Count - 1; i >= 0; i--)
+                {
+                    if ((string?)_steps[i]["state"] == "running")
+                    {
+                        _steps[i]["state"] = "fail";
+                        _steps[i]["note"] = message;
+                        break;
+                    }
+                }
+                UpdatedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+        }
+
+        public Dictionary<string, object?> Snapshot()
+        {
+            lock (_sync)
+            {
+                return new Dictionary<string, object?>
+                {
+                    ["id"] = Id, ["sha"] = Sha, ["name"] = Name,
+                    ["cloud"] = DeleteCloud ? "delete" : "keep",
+                    ["state"] = State, ["progress"] = Progress, ["step"] = CurrentStep,
+                    ["error"] = Error, ["result"] = Result,
+                    ["steps"] = _steps.Select(x => new Dictionary<string, object?>(x)).ToList(),
+                    ["updatedAt"] = UpdatedUnix,
+                };
+            }
+        }
+    }
 
     public AdminApi(Storage storage, IMailer mail)
     {
@@ -59,6 +152,170 @@ public sealed class AdminApi
         if (sha.Length < 3) return null;
         var p = Path.Combine(_dataDir, "samples", sha[..2], sha + ".bin");
         return File.Exists(p) ? p : null;
+    }
+
+    private int RemoveVaultLinks(string sha)
+    {
+        var removed = 0;
+        foreach (var lv in new[] { "malicious", "suspicious", "clean" })
+        {
+            try
+            {
+                var link = Path.Combine(VaultRoot, lv, sha + ".bin");
+                if (File.Exists(link) || new FileInfo(link).LinkTarget is not null)
+                {
+                    File.Delete(link);
+                    removed++;
+                }
+            }
+            catch (Exception) { }
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// 删除样本（可后台执行并提供进度）：可只删本地样本库并保留云端镜像，
+    /// 也可连同云盘文件和 vault_mirror 索引一起删除。先删云端，云端失败就不动本地，方便重试。
+    /// </summary>
+    private async Task ExecuteSampleDeleteAsync(SampleDeleteJob job, string sha, Guid adminId, string? ip)
+    {
+        job.StartStep("lookup", "读取样本与云端镜像信息", 5);
+        string? name = null, verdict = null, mirrorLevel = null;
+        long mirrorBytes = 0;
+        var hasMirror = false; var found = false;
+        await using (var cmd = _ds.CreateCommand(
+            """
+            select s.name, s.verdict, m.level, m.bytes
+              from samples s
+              left join vault_mirror m on m.sha256 = s.sha256
+             where s.sha256 = $1
+            """))
+        {
+            cmd.Parameters.AddWithValue(sha);
+            await using var rd = await cmd.ExecuteReaderAsync();
+            if (await rd.ReadAsync())
+            {
+                found = true;
+                name = rd.IsDBNull(0) ? null : rd.GetString(0);
+                verdict = rd.IsDBNull(1) ? null : rd.GetString(1);
+                hasMirror = !rd.IsDBNull(2);
+                mirrorLevel = hasMirror ? rd.GetString(2) : null;
+                mirrorBytes = hasMirror && !rd.IsDBNull(3) ? rd.GetInt64(3) : 0;
+            }
+        }
+        if (!found)
+        {
+            job.Fail("样本不存在或已被删除");
+            return;
+        }
+        job.Name = string.IsNullOrWhiteSpace(name) ? sha : name!;
+        job.FinishStep("lookup", "读取样本与云端镜像信息",
+            hasMirror ? $"已镜像到云盘 {mirrorLevel}" : "云端无镜像记录", 10);
+
+        var cloudResult = "skipped";
+        if (job.DeleteCloud)
+        {
+            job.StartStep("cloud", "删除云盘镜像文件", 25);
+            if (hasMirror)
+            {
+                if (!Cloudrive.Enabled)
+                {
+                    job.Fail("云盘未配置，无法删除云端副本");
+                    return;
+                }
+                var lv = !string.IsNullOrWhiteSpace(mirrorLevel) ? mirrorLevel! : (verdict ?? "");
+                if (lv is not ("malicious" or "suspicious" or "clean"))
+                {
+                    job.Fail($"无法确定云盘目录等级（{lv}）");
+                    return;
+                }
+                cloudResult = await Cloudrive.DeleteFileAsync(Cloudrive.PathOf(lv, sha));
+                if (cloudResult is not ("ok" or "missing"))
+                {
+                    job.Fail("云盘删除失败：" + cloudResult);
+                    return;
+                }
+                job.FinishStep("cloud", "删除云盘镜像文件",
+                    cloudResult == "ok" ? "已从云盘移除" : "云端文件已不存在", 45);
+            }
+            else
+            {
+                cloudResult = "none";
+                job.FinishStep("cloud", "删除云盘镜像文件", "云端没有该样本的镜像，跳过", 45);
+            }
+        }
+        else
+        {
+            job.StartStep("cloud", "保留云端镜像", 30);
+            job.FinishStep("cloud", "保留云端镜像",
+                hasMirror ? "云端文件和索引保留，仍可从云盘取回" : "云端本来没有镜像", 45);
+        }
+
+        job.StartStep("local", "清理本地样本文件与样本库链接", 55);
+        var localDeleted = false;
+        if (sha.Length >= 3)
+        {
+            var local = Path.Combine(_dataDir, "samples", sha[..2], sha + ".bin");
+            try
+            {
+                if (File.Exists(local))
+                {
+                    File.Delete(local);
+                    localDeleted = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                job.Fail("本地样本文件删除失败：" + ex.Message);
+                return;
+            }
+        }
+        var links = RemoveVaultLinks(sha);
+        try
+        {
+            var shots = Path.Combine(_dataDir, "sandbox", "shots", sha);
+            if (Directory.Exists(shots)) Directory.Delete(shots, true);
+        }
+        catch (Exception) { }
+        job.FinishStep("local", "清理本地样本文件与样本库链接",
+            (localDeleted ? "已删除本地文件" : "本地文件不存在") +
+            (links > 0 ? $"，清理 {links} 个样本库链接" : ""), 70);
+
+        job.StartStep("record", "删除样本库记录", 80);
+        int rows;
+        await using (var cmd = _ds.CreateCommand("delete from samples where sha256 = $1"))
+        {
+            cmd.Parameters.AddWithValue(sha);
+            rows = await cmd.ExecuteNonQueryAsync();
+        }
+        job.FinishStep("record", "删除样本库记录", $"移除 {rows} 条记录", 86);
+
+        if (job.DeleteCloud)
+        {
+            job.StartStep("mirror", "清理云端镜像索引", 92);
+            var n = await Cloudrive.ForgetAsync(_ds, sha);
+            job.FinishStep("mirror", "清理云端镜像索引", $"移除 {n} 条镜像记录", 97);
+        }
+        else if (hasMirror)
+        {
+            job.StartStep("mirror", "保留云端镜像索引", 92);
+            job.FinishStep("mirror", "保留云端镜像索引", "该样本计入云端保留", 97);
+        }
+
+        await AuditAsync(adminId, "delete-sample",
+            $"{sha} cloud={(job.DeleteCloud ? "delete" : "keep")} cloudResult={cloudResult} rows={rows}",
+            ip);
+        job.Done(new Dictionary<string, object?>
+        {
+            ["sha"] = sha,
+            ["name"] = job.Name,
+            ["cloud"] = job.DeleteCloud ? "delete" : "keep",
+            ["cloudResult"] = cloudResult,
+            ["localDeleted"] = localDeleted,
+            ["linksRemoved"] = links,
+            ["rowsDeleted"] = rows,
+            ["mirrorBytes"] = mirrorBytes,
+        });
     }
 
     /// <summary>把一个等级的样本同步成 symlink 视图，返回链接总数。</summary>
@@ -732,6 +989,31 @@ public sealed class AdminApi
             var me = await self.SessionAdminAsync(ctx);
             if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
             return Results.Json(await Cloudrive.StatusAsync(self._ds));
+        });
+
+        // 清理云端孤儿镜像（样本库已删除但 vault_mirror 还留着的记录）：删除云端文件 + 索引，让镜像数回到 X/X
+        app.MapPost("/admin/api/vault/cloudrive/prune", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (!Cloudrive.Enabled)
+                return Results.Json(new { error = "云盘未配置，检查 C2H6O_CDRIVE_URL / USER / PASS" }, statusCode: 400);
+
+            var r = await Cloudrive.PruneOrphansAsync(self._ds, self.VaultRoot);
+            await self.AuditAsync(me.Id, "vault-cloudrive-prune",
+                $"removed={r.Removed} failed={r.Failed} missing={r.Missing} bytes={r.Bytes}",
+                Net.ClientIp(ctx));
+            var after = await Cloudrive.StatusAsync(self._ds);
+            return Results.Json(new
+            {
+                ok = r.Failed == 0,
+                removed = r.Removed,
+                failed = r.Failed,
+                missing = r.Missing,
+                bytes = r.Bytes,
+                errors = r.Errors,
+                after,
+            });
         });
 
         // 手动催一次镜像，不等后台那 90 秒一轮
@@ -1851,16 +2133,62 @@ public sealed class AdminApi
             return Results.Json(new { ok = n > 0 });
         });
 
-        app.MapDelete("/admin/api/samples/{sha}", async (string sha, HttpContext ctx) =>
+        // 异步删除样本（前端拿 jobId 轮询进度条）：cloud=keep 保留云端，cloud=delete 连同云端镜像一起删
+        app.MapPost("/admin/api/samples/{sha}/delete", async (string sha, SampleDeleteReq req, HttpContext ctx) =>
         {
             var me = await self.SessionAdminAsync(ctx);
             if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
 
-            await using var cmd = self._ds.CreateCommand("delete from samples where sha256 = $1");
-            cmd.Parameters.AddWithValue(sha.ToLowerInvariant());
-            var n = await cmd.ExecuteNonQueryAsync();
-            await self.AuditAsync(me.Id, "delete-sample", sha, Net.ClientIp(ctx));
-            return Results.Json(new { ok = n > 0 });
+            var key = sha.Trim().ToLowerInvariant();
+            if (key.Length != 64 || !key.All(Uri.IsHexDigit))
+                return Results.Json(new { error = "SHA-256 不合法" }, statusCode: 400);
+            var mode = (req.Cloud ?? "keep").Trim().ToLowerInvariant();
+            if (mode is not ("keep" or "delete"))
+                return Results.Json(new { error = "cloud 只能是 keep 或 delete" }, statusCode: 400);
+
+            var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            foreach (var kv in DeleteJobs)
+                if (nowUnix - kv.Value.UpdatedUnix > 3600) DeleteJobs.TryRemove(kv.Key, out _);
+
+            var job = new SampleDeleteJob(key, mode == "delete");
+            DeleteJobs[job.Id] = job;
+            var adminId = me.Id;
+            var ip = Net.ClientIp(ctx);
+            _ = Task.Run(async () =>
+            {
+                try { await self.ExecuteSampleDeleteAsync(job, key, adminId, ip); }
+                catch (Exception ex) { job.Fail("删除异常：" + ex.Message); }
+            });
+            return Results.Json(new { ok = true, jobId = job.Id });
+        });
+
+        app.MapGet("/admin/api/samples/delete-jobs/{id}", async (string id, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (!DeleteJobs.TryGetValue(id, out var job))
+                return Results.Json(new { error = "删除任务不存在或已过期" }, statusCode: 404);
+            return Results.Json(job.Snapshot());
+        });
+
+        // 旧同步删除接口，保留兼容；cloud=delete 时同时删除云端镜像
+        app.MapDelete("/admin/api/samples/{sha}", async (string sha, string? cloud, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+
+            var key = sha.Trim().ToLowerInvariant();
+            if (key.Length != 64 || !key.All(Uri.IsHexDigit))
+                return Results.Json(new { error = "SHA-256 不合法" }, statusCode: 400);
+            var deleteCloud = string.Equals(cloud, "delete", StringComparison.OrdinalIgnoreCase);
+            var job = new SampleDeleteJob(key, deleteCloud);
+            try { await self.ExecuteSampleDeleteAsync(job, key, me.Id, Net.ClientIp(ctx)); }
+            catch (Exception ex) { job.Fail("删除异常：" + ex.Message); }
+            var snap = job.Snapshot();
+            if ((string?)snap["state"] != "done")
+                return Results.Json(new { error = snap["error"], job = snap }, statusCode: 500);
+            snap["ok"] = true;
+            return Results.Json(snap);
         });
 
         // ---- 账号与订单
