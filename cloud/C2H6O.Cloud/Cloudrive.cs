@@ -6,6 +6,11 @@ using Npgsql;
 
 namespace C2H6O.Cloud;
 
+public sealed record CloudriveEntry(string Name, int Type, long Size, string Path, string UpdatedAt);
+public sealed record CloudriveListing(bool Ok, string? Error, int Code, string Path, string Parent,
+    long Used, long Total, bool Truncated, List<CloudriveEntry> Files);
+public sealed record CloudriveDownload(HttpResponseMessage Response, string ContentType, long Length);
+
 /// <summary>
 /// Cloudreve（开源自建云盘）客户端。样本按危险等级存进云盘：
 ///   vault/{malicious|suspicious|clean}/{sha256}.bin
@@ -282,6 +287,253 @@ public static class Cloudrive
             bytes += size;
         }
         return new PruneResult(removed, failed, missing, bytes, errors);
+    }
+
+    // ---- 云端快速管理（超管专用文件管理） ---------------------------------
+
+/// <summary>把用户传入的云盘相对路径规范化；含 . 或 .. 的路径直接拒绝，避免越出 cloudreve://my/。</summary>
+    public static string? NormPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        var raw = path.Trim().Replace('\\', '/').Trim('/');
+        if (raw.Length == 0) return "";
+        if (raw.Length > 1024) return null;
+        var segs = raw.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var seg in segs)
+        {
+            if (seg is "." or ".." || seg.IndexOf('\0') >= 0) return null;
+        }
+        return string.Join('/', segs);
+    }
+
+    public static string? NormName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var n = name.Trim();
+        if (n.Length > 200 || n is "." or "..") return null;
+        if (n.IndexOfAny(new[] { '/', '\\', '\0' }) >= 0) return null;
+        return n;
+    }
+
+    private static string ParentOf(string path)
+    {
+        var i = path.LastIndexOf('/');
+        return i < 0 ? "" : path[..i];
+    }
+
+    private static string RelPath(string? uri)
+    {
+        if (string.IsNullOrEmpty(uri)) return "";
+        const string prefix = "cloudreve://my/";
+        var p = uri.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? uri[prefix.Length..] : uri;
+        return p.Trim('/');
+    }
+
+    private static async Task<JsonDocument?> GetJsonAsync(string path, string? bearer = null)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
+            if (bearer is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            using var resp = await Http.SendAsync(req);
+            var text = await resp.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            return JsonDocument.Parse(text);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static long LongNum(JsonElement root, params string[] path)
+    {
+        var cur = root;
+        foreach (var key in path)
+        {
+            if (cur.ValueKind != JsonValueKind.Object || !cur.TryGetProperty(key, out cur)) return 0;
+        }
+        if (cur.ValueKind == JsonValueKind.Number && cur.TryGetInt64(out var v)) return v;
+        if (cur.ValueKind == JsonValueKind.String && long.TryParse(cur.GetString(), out var s)) return s;
+        return 0;
+    }
+
+    /// <summary>列出云盘某个目录（根目录用空字符串），同时带回容量信息。</summary>
+    public static async Task<CloudriveListing> ListAsync(string path, int pageSize = 500)
+    {
+        var parent = ParentOf(path);
+        if (!Enabled)
+            return new CloudriveListing(false, "云盘未配置，检查 C2H6O_CDRIVE_URL / USER / PASS", 0, path, parent, 0, 0, false, new());
+        var token = await TokenAsync();
+        if (token is null)
+            return new CloudriveListing(false, "云盘认证失败", -1, path, parent, 0, 0, false, new());
+
+        var files = new List<CloudriveEntry>();
+        string? next = null;
+        var page = 0;
+        var truncated = false;
+        var code = 0;
+        string? err = null;
+        var baseUri = "cloudreve://my/" + path;
+
+        for (var guard = 0; guard < 20; guard++)
+        {
+            var q = "/api/v4/file?uri=" + Uri.EscapeDataString(baseUri) +
+                    "&page_size=" + pageSize + "&order_by=name&order_direction=asc" +
+                    (next is null ? "&page=" + page : "&next_page_token=" + Uri.EscapeDataString(next));
+            using var doc = await GetJsonAsync(q, token);
+            if (doc is null) { err = "连接云盘失败"; break; }
+            var root = doc.RootElement;
+            code = Num(root, "code") ?? -1;
+            if (code != 0)
+            {
+                err = Str(root, "msg") is { Length: > 0 } msg ? msg : "云盘返回错误 " + code;
+                break;
+            }
+            if (root.TryGetProperty("data", out var data))
+            {
+                if (data.TryGetProperty("files", out var fa) && fa.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var f in fa.EnumerateArray())
+                    {
+                        var name = Str(f, "name") ?? "";
+                        if (name.Length == 0) continue;
+                        files.Add(new CloudriveEntry(
+                            name,
+                            Num(f, "type") ?? 0,
+                            LongNum(f, "size"),
+                            RelPath(Str(f, "path")),
+                            Str(f, "updated_at") ?? ""));
+                    }
+                }
+                next = Str(data, "pagination", "next_token");
+                if (string.IsNullOrEmpty(next)) next = null;
+            }
+            else next = null;
+            if (next is null) break;
+            page++;
+            if (guard == 19) truncated = true;
+        }
+
+        long used = 0, total = 0;
+        if (err is null)
+        {
+            try
+            {
+                using var cap = await GetJsonAsync("/api/v4/user/capacity", token);
+                if (cap is not null && Num(cap.RootElement, "code") == 0)
+                {
+                    used = LongNum(cap.RootElement, "data", "used");
+                    total = LongNum(cap.RootElement, "data", "total");
+                }
+            }
+            catch (Exception) { }
+        }
+
+        return new CloudriveListing(err is null, err, code, path, parent, used, total, truncated, files);
+    }
+
+    public static async Task<(bool Ok, string? Error)> CreateFolderAsync(string parentPath, string name)
+    {
+        if (!Enabled) return (false, "云盘未配置");
+        var token = await TokenAsync();
+        if (token is null) return (false, "云盘认证失败");
+        var uri = "cloudreve://my/" + (parentPath.Length == 0 ? name : parentPath + "/" + name);
+        using var r = await PostJsonAsync("/api/v4/file/create",
+            new { type = "folder", uri, err_on_conflict = false }, null, HttpMethod.Post, token);
+        if (r is null) return (false, "连接云盘失败");
+        var code = Num(r.RootElement, "code");
+        if (code == 0) return (true, null);
+        if (code == 40004) return (false, "同名文件夹已存在");
+        return (false, Str(r.RootElement, "msg") is { Length: > 0 } msg ? msg : "云盘返回错误 " + code);
+    }
+
+    public static async Task<(bool Ok, string? Error)> RenameAsync(string path, string newName)
+    {
+        if (!Enabled) return (false, "云盘未配置");
+        var token = await TokenAsync();
+        if (token is null) return (false, "云盘认证失败");
+        using var r = await PostJsonAsync("/api/v4/file/rename",
+            new { uri = "cloudreve://my/" + path, new_name = newName }, null, HttpMethod.Post, token);
+        if (r is null) return (false, "连接云盘失败");
+        var code = Num(r.RootElement, "code");
+        if (code == 0) return (true, null);
+        if (code == 40004) return (false, "同名文件已存在");
+        return (false, Str(r.RootElement, "msg") is { Length: > 0 } msg ? msg : "云盘返回错误 " + code);
+    }
+
+    public static async Task<(bool Ok, string? Error)> DeleteManyAsync(IReadOnlyList<string> paths)
+    {
+        if (!Enabled) return (false, "云盘未配置");
+        if (paths.Count == 0) return (true, null);
+        var token = await TokenAsync();
+        if (token is null) return (false, "云盘认证失败");
+        using var r = await PostJsonAsync("/api/v4/file",
+            new { uris = paths.Select(p => "cloudreve://my/" + p).ToArray(), skip_soft_delete = true },
+            null, HttpMethod.Delete, token);
+        if (r is null) return (false, "连接云盘失败");
+        var code = Num(r.RootElement, "code");
+        if (code == 0) return (true, null);
+        return (false, Str(r.RootElement, "msg") is { Length: > 0 } msg ? msg : "云盘返回错误 " + code);
+    }
+
+    public static async Task<(bool Ok, string? Error)> EmptyTrashAsync()
+    {
+        if (!Enabled) return (false, "云盘未配置");
+        var token = await TokenAsync();
+        if (token is null) return (false, "云盘认证失败");
+        using var r = await PostJsonAsync("/api/v4/file/trash", new { }, null, HttpMethod.Delete, token);
+        if (r is null) return (false, "连接云盘失败");
+        var code = Num(r.RootElement, "code");
+        if (code == 0) return (true, null);
+        return (false, Str(r.RootElement, "msg") is { Length: > 0 } msg ? msg : "云盘返回错误 " + code);
+    }
+
+    /// <summary>打开云端文件下载流；调用方负责 Dispose Response。</summary>
+    public static async Task<(CloudriveDownload? Download, string? Error)> OpenDownloadAsync(string path)
+    {
+        if (!Enabled) return (null, "云盘未配置");
+        var token = await TokenAsync();
+        if (token is null) return (null, "云盘认证失败");
+        using var r = await PostJsonAsync("/api/v4/file/url",
+            new { uris = new[] { "cloudreve://my/" + path }, download = true }, null, HttpMethod.Post, token);
+        if (r is null) return (null, "连接云盘失败");
+        var code = Num(r.RootElement, "code");
+        if (code != 0) return (null, Str(r.RootElement, "msg") is { Length: > 0 } msg ? msg : "云端文件不存在");
+
+        string? signed = null;
+        if (r.RootElement.TryGetProperty("data", out var d) &&
+            d.TryGetProperty("urls", out var arr) && arr.ValueKind == JsonValueKind.Array &&
+            arr.GetArrayLength() > 0)
+        {
+            var first = arr[0];
+            signed = first.ValueKind == JsonValueKind.String
+                ? first.GetString()
+                : first.TryGetProperty("url", out var u) ? u.GetString() : null;
+        }
+        if (string.IsNullOrWhiteSpace(signed)) return (null, "云端未返回下载地址");
+
+        try
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, signed);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var status = (int)resp.StatusCode;
+                resp.Dispose();
+                req.Dispose();
+                return (null, "云端下载失败 HTTP " + status);
+            }
+            req.Dispose();
+            var ct = resp.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+            var len = resp.Content.Headers.ContentLength ?? -1;
+            return (new CloudriveDownload(resp, ct, len), null);
+        }
+        catch (Exception ex)
+        {
+            return (null, "云端下载异常：" + ex.Message);
+        }
     }
 
     /// <summary>样本在云盘里的规范路径。</summary>

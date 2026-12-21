@@ -108,6 +108,31 @@
   .del-steps li.fail{color:var(--red);background:transparent}
   .del-steps li .nt{color:var(--mut);font-weight:400;margin-left:6px;font-size:11.5px}
 
+  /* ---------- 云端快速管理 ---------- */
+  .cloud-stat{display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:13px 16px;border-bottom:1px solid #eef1f6}
+  .cloud-stat .kv{display:flex;flex-direction:column;gap:2px}
+  .cloud-stat .kv span{font-size:11.5px;color:var(--mut)}
+  .cloud-stat .kv b{font-size:14px}
+  .cloud-cap{flex:1;min-width:220px}
+  .cloud-cap .bar{height:7px;background:#eef1f6;border-radius:999px;overflow:hidden;margin-top:5px}
+  .cloud-cap .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .25s}
+  .cloud-path{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12.5px;padding:10px 16px;border-bottom:1px solid #eef1f6;background:#fbfcfe}
+  .cloud-path a{color:var(--blue);cursor:pointer}
+  .cloud-path a:hover{text-decoration:underline}
+  .cloud-path .sep{color:#b3bdcc}
+  .cloud-path .cur{color:var(--ink);font-weight:600}
+  .cloud-tb td,.cloud-tb th{padding:10px 16px}
+  .cloud-tb .cname{display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;word-break:break-all}
+  .cloud-tb .cname:hover{color:var(--blue)}
+  .cloud-tb .cicon{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:14px;background:#eef4ff}
+  .cloud-tb .cicon.folder{background:#fff5dc}
+  .cloud-tb .cacts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
+  .cloud-tb .cacts button{padding:5px 9px;font-size:12px;border-radius:7px}
+  .cloud-tb .cacts .del{color:var(--red)}
+  .cloud-msg{padding:10px 16px;font-size:12.5px;color:var(--mut);border-top:1px solid #eef1f6}
+  .cloud-msg.err{color:var(--red)}
+  .cloud-msg.ok{color:var(--green)}
+
   main{padding:22px 26px 60px;max-width:1400px}
   .head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
   .head h1{font-size:20px;margin:0 0 3px}
@@ -471,6 +496,7 @@
       <a href="#notices" data-view="notices">站内通知</a>
       <a href="#samples" data-view="samples">样本</a>
       <a href="#vault" data-view="vault">云病毒库</a>
+      <a href="#cloud" data-view="cloud" id="nav-cloud" style="display:none">云端快速管理</a>
       <a href="#pending" data-view="pending">管理员审核</a>
       <a href="#accounts" data-view="accounts">账号</a>
       <a href="#orders" data-view="orders">订单</a>
@@ -653,6 +679,32 @@
         </div>
         <div id="tb-vault"></div>
         <div class="hd" style="border-bottom:0;border-top:1px solid #eef1f6;font-size:12px;color:var(--mut)" id="vault-hint">—</div>
+      </div>
+    </section>
+
+    <section id="v-cloud" style="display:none">
+      <div class="card">
+        <div class="hd">
+          <h2>Cloudreve 云盘</h2>
+          <button class="ghost" id="cloud-up" type="button">上传文件</button>
+          <input type="file" id="cloud-file" multiple style="display:none">
+          <button class="ghost" id="cloud-mkdir" type="button">新建文件夹</button>
+          <button class="ghost" id="cloud-trash" type="button">清空回收站</button>
+          <button class="ghost" id="cloud-refresh" type="button">刷新</button>
+        </div>
+        <div class="cloud-stat">
+          <div class="kv"><span>连接状态</span><b id="cloud-state">—</b></div>
+          <div class="kv"><span>当前目录</span><b id="cloud-count">—</b></div>
+          <div class="cloud-cap">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)">
+              <span>云盘容量</span><b id="cloud-cap-t" style="color:var(--ink);font-weight:600">—</b>
+            </div>
+            <div class="bar"><i id="cloud-cap-bar"></i></div>
+          </div>
+        </div>
+        <div class="cloud-path" id="cloud-path"></div>
+        <div class="cloud-tb" id="tb-cloud"><div class="skeleton"></div></div>
+        <div class="cloud-msg" id="cloud-msg">仅超级管理员可访问。直接管理 Cloudreve 云盘中的文件。</div>
       </div>
     </section>
 
@@ -1299,7 +1351,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'notices', 'samples', 'vault', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'fp', 'security', 'maintenance', 'server'].forEach(function (v) {
+    ['overview', 'notices', 'samples', 'vault', 'cloud', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'fp', 'security', 'maintenance', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -1307,6 +1359,7 @@
       notices: ['站内通知', '发给每个访客的站内横幅，管理员与超级管理员都可以发'],
       samples: ['样本', '按风险排序，恶意优先'],
       vault: ['云病毒库', '按危险等级归档，可按等级打包下载'],
+      cloud: ['云端快速管理', '直接访问并管理 Cloudreve 云盘文件（仅超级管理员）'],
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
@@ -1325,6 +1378,7 @@
     if (view === 'notices') loadNotices();
     if (view === 'samples') loadSamples(true);
     if (view === 'vault') loadVault();
+    if (view === 'cloud') loadCloud();
     if (view === 'pending') loadPending();
     if (view === 'accounts') loadAccounts();
     if (view === 'orders') loadOrders();
@@ -2722,6 +2776,209 @@
     }).then(function () { b.disabled = false; b.textContent = '同步云盘'; });
   };
 
+  /* ---------------- 云端快速管理（仅超级管理员） ---------------- */
+  var cloudPath = '';
+  function cloudSay(text, cls) {
+    var el = $('cloud-msg');
+    el.textContent = text || '仅超级管理员可访问。直接管理 Cloudreve 云盘中的文件。';
+    el.className = 'cloud-msg' + (cls ? ' ' + cls : '');
+  }
+  function cloudTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function cloudRenderPath() {
+    var h = '<a data-cloud-go="">根目录</a>';
+    var parts = cloudPath ? cloudPath.split('/') : [];
+    var acc = '';
+    parts.forEach(function (p, idx) {
+      acc = acc ? acc + '/' + p : p;
+      h += '<span class="sep">/</span>';
+      h += idx === parts.length - 1
+        ? '<span class="cur">' + esc(p) + '</span>'
+        : '<a data-cloud-go="' + esc(acc) + '">' + esc(p) + '</a>';
+    });
+    $('cloud-path').innerHTML = h;
+  }
+  function cloudOpenDir(path) { cloudPath = path || ''; loadCloud(); }
+
+  function loadCloud() {
+    if (!me || me.role !== 'super') {
+      $('cloud-state').textContent = '无权限';
+      $('cloud-state').style.color = 'var(--red)';
+      $('cloud-count').textContent = '—';
+      $('cloud-cap-t').textContent = '—';
+      $('cloud-cap-bar').style.width = '0%';
+      $('cloud-path').innerHTML = '';
+      $('tb-cloud').innerHTML = '<div class="empty"><span class="big">🔒</span>只有超级管理员能访问云端快速管理</div>';
+      cloudSay('当前账号不是超级管理员，已拒绝访问。', 'err');
+      return;
+    }
+    cloudRenderPath();
+    $('tb-cloud').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    cloudSay('正在读取 Cloudreve 云盘…', '');
+    api('/admin/api/cloud/list?path=' + encodeURIComponent(cloudPath)).then(function (j) {
+      if (!j.ok) {
+        $('cloud-state').textContent = '离线';
+        $('cloud-state').style.color = 'var(--red)';
+        $('cloud-count').textContent = '—';
+        $('cloud-cap-t').textContent = '—';
+        $('cloud-cap-bar').style.width = '0%';
+        $('tb-cloud').innerHTML = '<div class="empty"><span class="big">☁</span>' + esc(j.error || '读取云盘失败') + '</div>';
+        cloudSay(j.error || '读取云盘失败', 'err');
+        return;
+      }
+      $('cloud-state').textContent = '在线';
+      $('cloud-state').style.color = 'var(--green)';
+      var files = j.files || [];
+      $('cloud-count').textContent = files.length + ' 项' + (j.truncated ? '（已截断）' : '');
+      var used = Number(j.used) || 0, total = Number(j.total) || 0;
+      var pct = total > 0 ? Math.min(100, used / total * 100) : 0;
+      $('cloud-cap-t').textContent = bytes(used) + ' / ' + bytes(total) + '（' + pct.toFixed(1) + '%）';
+      $('cloud-cap-bar').style.width = pct + '%';
+      if (!files.length) {
+        $('tb-cloud').innerHTML = '<div class="empty"><span class="big">📂</span>这个目录是空的</div>';
+        cloudSay('已直接连接 Cloudreve：' + (cloudPath || '根目录') + '，共 0 项', 'ok');
+        return;
+      }
+      var h = '<table><thead><tr><th>名称</th><th>类型</th><th class="num">大小</th><th>修改时间</th><th style="width:210px"></th></tr></thead><tbody>';
+      files.forEach(function (f) {
+        var isDir = Number(f.type) === 1;
+        var icon = isDir ? '📁' : '📄';
+        var act = isDir
+          ? '<button class="ghost" data-cloud-open="' + esc(f.path) + '">打开</button>'
+          : '<button class="ghost" data-cloud-dl="' + esc(f.path) + '">下载</button>';
+        h += '<tr>' +
+          '<td><div class="cname" data-cloud-' + (isDir ? 'open' : 'dl') + '="' + esc(f.path) + '"><span class="cicon' + (isDir ? ' folder' : '') + '">' + icon + '</span><span>' + esc(f.name) + '</span></div></td>' +
+          '<td style="color:var(--mut);font-size:12.5px">' + (isDir ? '文件夹' : '文件') + '</td>' +
+          '<td class="num">' + (isDir ? '—' : bytes(Number(f.size) || 0)) + '</td>' +
+          '<td style="font-size:12px;color:#6b7688;white-space:nowrap">' + esc(cloudTime(f.updatedAt)) + '</td>' +
+          '<td><div class="cacts">' + act +
+          '<button class="ghost" data-cloud-rename="' + esc(f.path) + '">重命名</button>' +
+          '<button class="ghost del" data-cloud-del="' + esc(f.path) + '">删除</button>' +
+          '</div></td></tr>';
+      });
+      $('tb-cloud').innerHTML = h + '</tbody></table>';
+      cloudSay('已直接连接 Cloudreve：' + (cloudPath || '根目录') + '，共 ' + files.length + ' 项', 'ok');
+    }).catch(function (e) {
+      cloudSay(e.message || '读取云盘失败', 'err');
+      $('cloud-state').textContent = '离线';
+      $('cloud-state').style.color = 'var(--red)';
+      $('tb-cloud').innerHTML = '<div class="empty"><span class="big">☁</span>' + esc(e.message || '读取云盘失败') + '</div>';
+      if (/未登录/.test(e.message || '')) guard(e);
+    });
+  }
+
+  function cloudDownload(path) {
+    var a = document.createElement('a');
+    a.href = '/admin/api/cloud/download?path=' + encodeURIComponent(path);
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { document.body.removeChild(a); }, 1500);
+    cloudSay('已开始下载：' + path, 'ok');
+  }
+
+  function cloudRename(path) {
+    var cur = path.split('/').pop();
+    var nn = prompt('重命名（云盘文件/文件夹）\n\n' + path, cur);
+    if (nn === null) return;
+    nn = nn.trim();
+    if (!nn || nn === cur) return;
+    api('/admin/api/cloud/rename', { method: 'POST', body: { path: path, name: nn } }).then(function (j) {
+      cloudSay('已重命名：' + cur + ' → ' + j.path, 'ok');
+      loadCloud();
+    }).catch(function (e) {
+      cloudSay('重命名失败：' + e.message, 'err');
+      if (/未登录/.test(e.message || '')) guard(e);
+    });
+  }
+
+  function cloudDelete(path) {
+    if (!confirm('确定永久删除云盘中的“' + path + '”？\n\n会直接从 Cloudreve 移除，不能撤销。')) return;
+    api('/admin/api/cloud/delete', { method: 'POST', body: { paths: [path] } }).then(function () {
+      cloudSay('已删除：' + path, 'ok');
+      loadCloud();
+    }).catch(function (e) {
+      cloudSay('删除失败：' + e.message, 'err');
+      if (/未登录/.test(e.message || '')) guard(e);
+    });
+  }
+
+  function cloudUploadFiles(files) {
+    if (!files || !files.length) return;
+    var idx = 0;
+    function next() {
+      if (idx >= files.length) {
+        cloudSay('上传完成，共 ' + files.length + ' 个文件', 'ok');
+        loadCloud();
+        return;
+      }
+      var f = files[idx++];
+      cloudSay('正在上传（' + idx + '/' + files.length + '）：' + f.name + '（' + bytes(f.size) + '）', '');
+      fetch('/admin/api/cloud/upload?path=' + encodeURIComponent(cloudPath) + '&name=' + encodeURIComponent(f.name), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: f,
+        credentials: 'same-origin'
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+          return j;
+        });
+      }).then(function () { next(); }).catch(function (e) {
+        cloudSay('上传失败：' + f.name + ' — ' + e.message, 'err');
+        if (/未登录/.test(e.message || '')) guard(e);
+      });
+    }
+    next();
+  }
+
+  $('cloud-refresh').onclick = function () { loadCloud(); };
+  $('cloud-mkdir').onclick = function () {
+    var name = prompt('新建文件夹名称：', '');
+    if (name === null) return;
+    name = name.trim();
+    if (!name) return;
+    api('/admin/api/cloud/mkdir', { method: 'POST', body: { path: cloudPath, name: name } }).then(function (j) {
+      cloudSay('已新建文件夹：' + j.path, 'ok');
+      loadCloud();
+    }).catch(function (e) {
+      cloudSay('新建文件夹失败：' + e.message, 'err');
+      if (/未登录/.test(e.message || '')) guard(e);
+    });
+  };
+  $('cloud-up').onclick = function () { $('cloud-file').click(); };
+  $('cloud-file').onchange = function () {
+    var arr = Array.prototype.slice.call(this.files || []);
+    this.value = '';
+    cloudUploadFiles(arr);
+  };
+  $('cloud-trash').onclick = function () {
+    if (!confirm('清空 Cloudreve 回收站？\n\n里面所有已删除的文件都会被永久清除，不能恢复。')) return;
+    api('/admin/api/cloud/trash/empty', { method: 'POST' }).then(function () {
+      cloudSay('Cloudreve 回收站已清空', 'ok');
+    }).catch(function (e) {
+      cloudSay('清空回收站失败：' + e.message, 'err');
+      if (/未登录/.test(e.message || '')) guard(e);
+    });
+  };
+  $('cloud-path').onclick = function (e) {
+    var a = e.target.closest('[data-cloud-go]');
+    if (a) cloudOpenDir(a.dataset.cloudGo);
+  };
+  $('tb-cloud').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-cloud-open],[data-cloud-dl],[data-cloud-rename],[data-cloud-del]');
+    if (!t) return;
+    if (t.dataset.cloudOpen !== undefined) { cloudOpenDir(t.dataset.cloudOpen); return; }
+    if (t.dataset.cloudDl !== undefined) { cloudDownload(t.dataset.cloudDl); return; }
+    if (t.dataset.cloudRename !== undefined) { cloudRename(t.dataset.cloudRename); return; }
+    if (t.dataset.cloudDel !== undefined) cloudDelete(t.dataset.cloudDel);
+  });
+
   // 6 位随机口令：数字、大小写字母、符号都可能出现，且保证四类各至少一个
   function genPw() {
     var up = 'ABCDEFGHJKLMNPQRSTUVWXYZ', lo = 'abcdefghijkmnpqrstuvwxyz',
@@ -3686,6 +3943,7 @@
     $('who-name').textContent = j.username || '管理员';
     $('who-role').textContent = j.role === 'super' ? '超级管理员' : '管理员';
     $('nav-server').style.display = j.role === 'super' ? '' : 'none';
+    $('nav-cloud').style.display = j.role === 'super' ? '' : 'none';
     show('overview');
   }
 

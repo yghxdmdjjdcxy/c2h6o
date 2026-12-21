@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Net.Http.Headers;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -12,6 +14,9 @@ public sealed record AdminRegisterReq(string Email, string Username, string Pass
 public sealed record AdminLoginReq(string Email, string Password);
 public sealed record AdminVerdictReq(string Verdict);
 public sealed record SampleDeleteReq(string? Cloud);
+public sealed record CloudMkdirReq(string? Path, string? Name);
+public sealed record CloudRenameReq(string? Path, string? Name);
+public sealed record CloudDeleteReq(List<string>? Paths);
 public sealed record RejectReq(string? Reason);
 public sealed record BanReq(string? Ip, string? Reason, int? Minutes);
 public sealed record AllowReq(string? Sha256, string? Note);
@@ -1028,6 +1033,211 @@ public sealed class AdminApi
             await self.AuditAsync(me.Id, "vault-cloudrive-sync", $"ok={ok} fail={fail} skip={skip}",
                 Net.ClientIp(ctx));
             return Results.Json(new { ok, fail, skip });
+        });
+
+        // ================= 云端快速管理（Cloudreve 文件管理，只有超级管理员能访问） =================
+
+        // 列目录 + 容量
+        app.MapGet("/admin/api/cloud/list", async (string? path, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var norm = Cloudrive.NormPath(path);
+            if (norm is null) return Results.Json(new { error = "路径不合法" }, statusCode: 400);
+            var l = await Cloudrive.ListAsync(norm);
+            return Results.Json(new
+            {
+                ok = l.Ok,
+                error = l.Error,
+                code = l.Code,
+                path = l.Path,
+                parent = l.Parent,
+                used = l.Used,
+                total = l.Total,
+                truncated = l.Truncated,
+                files = l.Files.Select(f => new
+                {
+                    name = f.Name,
+                    type = f.Type,
+                    size = f.Size,
+                    path = f.Path,
+                    updatedAt = f.UpdatedAt,
+                }),
+            });
+        });
+
+        // 新建文件夹
+        app.MapPost("/admin/api/cloud/mkdir", async (CloudMkdirReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var parent = Cloudrive.NormPath(req.Path);
+            var name = Cloudrive.NormName(req.Name);
+            if (parent is null || name is null)
+                return Results.Json(new { error = "文件夹名称不合法" }, statusCode: 400);
+            var full = parent.Length == 0 ? name : parent + "/" + name;
+            if (full.Length > 1024) return Results.Json(new { error = "路径过长" }, statusCode: 400);
+
+            var (ok, err) = await Cloudrive.CreateFolderAsync(parent, name);
+            if (!ok) return Results.Json(new { error = err ?? "新建文件夹失败" }, statusCode: 502);
+            await self.AuditAsync(me.Id, "cloud-mkdir", full, Net.ClientIp(ctx));
+            return Results.Json(new { ok = true, path = full });
+        });
+
+        // 重命名（文件/文件夹）
+        app.MapPost("/admin/api/cloud/rename", async (CloudRenameReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var path = Cloudrive.NormPath(req.Path);
+            var name = Cloudrive.NormName(req.Name);
+            if (string.IsNullOrEmpty(path) || name is null)
+                return Results.Json(new { error = "路径或新名称不合法" }, statusCode: 400);
+
+            var (ok, err) = await Cloudrive.RenameAsync(path, name);
+            if (!ok) return Results.Json(new { error = err ?? "重命名失败" }, statusCode: 502);
+            var parent = path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+            var newPath = parent.Length == 0 ? name : parent + "/" + name;
+            await self.AuditAsync(me.Id, "cloud-rename", $"{path} -> {newPath}", Net.ClientIp(ctx));
+            return Results.Json(new { ok = true, path = newPath });
+        });
+
+        // 删除（硬删除，直接进回收站前就跳过软删）
+        app.MapPost("/admin/api/cloud/delete", async (CloudDeleteReq req, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var raw = req.Paths ?? new List<string>();
+            if (raw.Count == 0 || raw.Count > 100)
+                return Results.Json(new { error = "一次请提供 1–100 个路径" }, statusCode: 400);
+            var paths = new List<string>();
+            foreach (var p in raw)
+            {
+                var norm = Cloudrive.NormPath(p);
+                if (string.IsNullOrEmpty(norm))
+                    return Results.Json(new { error = "待删除路径不合法" }, statusCode: 400);
+                paths.Add(norm);
+            }
+
+            var (ok, err) = await Cloudrive.DeleteManyAsync(paths);
+            if (!ok) return Results.Json(new { error = err ?? "删除失败" }, statusCode: 502);
+            await self.AuditAsync(me.Id, "cloud-delete", string.Join(",", paths.Take(10)), Net.ClientIp(ctx));
+            return Results.Json(new { ok = true, count = paths.Count });
+        });
+
+        // 上传文件（原始请求体，前端 fetch body 直接传 File；最多 512 MB）
+        app.MapPost("/admin/api/cloud/upload", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var parent = Cloudrive.NormPath(ctx.Request.Query["path"].ToString());
+            var name = Cloudrive.NormName(ctx.Request.Query["name"].ToString());
+            if (parent is null || name is null)
+                return Results.Json(new { error = "上传目录或文件名不合法" }, statusCode: 400);
+            var target = parent.Length == 0 ? name : parent + "/" + name;
+            if (target.Length > 1024) return Results.Json(new { error = "路径过长" }, statusCode: 400);
+            if (!Cloudrive.Enabled)
+                return Results.Json(new { error = "云盘未配置" }, statusCode: 400);
+
+            const long maxBytes = 512L * 1024 * 1024;
+            var sizeFeature = ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (sizeFeature is not null && !sizeFeature.IsReadOnly)
+                sizeFeature.MaxRequestBodySize = maxBytes + 1;
+
+            var tmp = Path.Combine(Path.GetTempPath(), "c2h6o-cloud-up-" + Guid.NewGuid().ToString("N"));
+            long total = 0;
+            try
+            {
+                await using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                                 1 << 20, FileOptions.Asynchronous))
+                {
+                    var buf = new byte[1 << 16];
+                    int n;
+                    while ((n = await ctx.Request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
+                    {
+                        total += n;
+                        if (total > maxBytes)
+                            return Results.Json(new { error = "文件超过 512 MB 上限" }, statusCode: 413);
+                        await fs.WriteAsync(buf.AsMemory(0, n), ctx.RequestAborted);
+                    }
+                }
+
+                var r = await Cloudrive.PutFileAsync(target, tmp);
+                if (r == "ok")
+                {
+                    await self.AuditAsync(me.Id, "cloud-upload", $"{target} bytes={total}", Net.ClientIp(ctx));
+                    return Results.Json(new { ok = true, path = target, size = total });
+                }
+                if (r == "exists")
+                    return Results.Json(new { error = "同名文件已存在，未覆盖" }, statusCode: 409);
+                return Results.Json(new { error = "上传到云盘失败：" + r }, statusCode: 502);
+            }
+            catch (Exception ex)
+            {
+                return Results.Json(new { error = "上传失败：" + ex.Message }, statusCode: 500);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+            }
+        });
+
+        // 下载（服务端代取签名地址再流式转发，浏览器不需要知道 Cloudreve 内网地址）
+        app.MapGet("/admin/api/cloud/download", async (string? path, HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+
+            var norm = Cloudrive.NormPath(path);
+            if (string.IsNullOrEmpty(norm))
+                return Results.Json(new { error = "缺少文件路径" }, statusCode: 400);
+
+            var (dl, err) = await Cloudrive.OpenDownloadAsync(norm);
+            if (dl is null) return Results.Json(new { error = err ?? "下载失败" }, statusCode: 404);
+            using (dl.Response)
+            {
+                var fileName = norm.Split('/')[^1];
+                ctx.Response.ContentType = "application/octet-stream";
+                ctx.Response.Headers[HeaderNames.ContentDisposition] = new ContentDispositionHeaderValue("attachment")
+                {
+                    FileNameStar = fileName,
+                }.ToString();
+                ctx.Response.Headers[HeaderNames.CacheControl] = "no-store";
+                if (dl.Length >= 0) ctx.Response.ContentLength = dl.Length;
+                await dl.Response.Content.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
+            }
+            await self.AuditAsync(me.Id, "cloud-download", norm, Net.ClientIp(ctx));
+            return Results.Empty;
+        });
+
+        // 清空 Cloudreve 回收站
+        app.MapPost("/admin/api/cloud/trash/empty", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能访问云端快速管理" }, statusCode: 403);
+            var (ok, err) = await Cloudrive.EmptyTrashAsync();
+            if (!ok) return Results.Json(new { error = err ?? "清空回收站失败" }, statusCode: 502);
+            await self.AuditAsync(me.Id, "cloud-trash-empty", null, Net.ClientIp(ctx));
+            return Results.Json(new { ok = true });
         });
 
         // 打包下载：一个样本一个文件夹，里面是本体 + sha256.txt + 带运行截图的 report.html
