@@ -4,7 +4,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Net.Http.Headers;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -1215,11 +1214,11 @@ public sealed class AdminApi
             {
                 var fileName = norm.Split('/')[^1];
                 ctx.Response.ContentType = "application/octet-stream";
-                ctx.Response.Headers[HeaderNames.ContentDisposition] = new ContentDispositionHeaderValue("attachment")
+                ctx.Response.Headers["Content-Disposition"] = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
                 {
                     FileNameStar = fileName,
                 }.ToString();
-                ctx.Response.Headers[HeaderNames.CacheControl] = "no-store";
+                ctx.Response.Headers["Cache-Control"] = "no-store";
                 if (dl.Length >= 0) ctx.Response.ContentLength = dl.Length;
                 await dl.Response.Content.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
             }
