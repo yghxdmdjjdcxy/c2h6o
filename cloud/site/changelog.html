@@ -25,10 +25,15 @@
   <h1 style="margin-top:12px">更新日志</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">只记录会被用户感知到的变化。规则包版本由 CI 按日期自动生成，与客户端版本分开。</p>
 
-  <div class="page-meta"><span><b>0.6.1</b>最新版本</span><span><b>2026-12-12</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
+  <div class="page-meta"><span><b>0.6.2</b>最新版本</span><span><b>2026-12-23</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
 
 <section class="pad"><div class="wrap">
   <div class="grid changelog-list" style="gap:18px">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.2：误报校准与行为日志修复</h3><span class="chip clean">2026-12-23</span></div>
+      <p style="margin-top:10px">修复两类线上反馈最多的问题：<b>正常软件误报</b>与<b>行为日志不落盘</b>。看门狗和手动扫描现在统一走风险融合（已签名发布者、可信缓存、模式决策一起参与判定），并对低置信 API 序列规则降级为信息项、不再直接判可疑；已安装客户端上的旧规则文件会随版本更新自动覆盖。行为采集改用系统 ETW 强类型内核事件（进程启动/退出、文件写入删除改名、镜像加载、注册表写入、网络连接），修复 JSONL 追加写入失败与路径噪声导致的日志膨胀，运行几天无行为记录的设备升级到 0.6.2 后会正常生成 <code class="inline">logs\behavior</code> 日志。安装包与在线组件同步升到 0.6.2。</p>
+      <div class="meta">0.6.2 · false positive · behavior etw</div>
+    </div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.1：可疑文件的三段式复核</h3><span class="chip clean">2026-12-12</span></div>
       <p style="margin-top:10px">实时防护拦下可疑文件后不再只丢一个结果框。命中中间区时，控制台依次给出三步：<b>已拦截，正在复核</b>（本地判定 → 沙箱行为复核 → 云端查询）→ <b>正在送往云端</b>（服务端上报真实已上传字节，不编百分比）→ <b>沙箱没给出结论</b>（倒计时关闭，可打开隔离区、复制哈希或查看判定详情）。上传只递交文件本体，不带本机路径和进程信息；云端查询未开启或文件超出上限时直接走人工确认，确认前保持阻止。安装包与在线组件同步升到 0.6.1。</p>
