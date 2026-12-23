@@ -9,6 +9,7 @@ public sealed class BehaviorStatsDto
     public bool EtwRunning { get; set; }
     public string EtwLastError { get; set; } = "";
     public long EtwRawEvents { get; set; }
+    public long EtwMappedEvents { get; set; }
     public long EventsIngested { get; set; }
     public long EventsWritten { get; set; }
     public long EventsDropped { get; set; }
@@ -289,6 +290,7 @@ public sealed class BehaviorEngine : IDisposable
             EtwRunning = _etw?.Running == true,
             EtwLastError = _etw?.LastError ?? "",
             EtwRawEvents = _etw?.RawEvents ?? 0,
+            EtwMappedEvents = _etw?.MappedEvents ?? 0,
             EventsIngested = Interlocked.Read(ref _eventsIngested),
             EventsWritten = _writer?.Written ?? 0,
             EventsDropped = _writer?.Dropped ?? 0,

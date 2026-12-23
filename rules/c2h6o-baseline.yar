@@ -53,7 +53,7 @@ rule C2H6O_Injection_Api_Trio
 {
     meta:
         description = "Remote process injection API triple"
-        severity = "medium"
+        severity = "low"
     strings:
         $a = "VirtualAllocEx" ascii
         $b = "WriteProcessMemory" ascii

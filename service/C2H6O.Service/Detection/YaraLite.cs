@@ -338,6 +338,18 @@ public static class YaraLite
         get { EnsureLoaded(); lock (Gate) return _stamp == DateTime.MinValue ? "none" : _stamp.ToString("yyyy.MM.dd.HHmm"); }
     }
 
+    private static bool FilesEqual(string a, string b)
+    {
+        try
+        {
+            var fa = new FileInfo(a);
+            var fb = new FileInfo(b);
+            if (fa.Length != fb.Length) return false;
+            return File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
+        }
+        catch (Exception) { return false; }
+    }
+
     public static void SeedEditable()
     {
         try
@@ -353,7 +365,10 @@ public static class YaraLite
                 foreach (var file in Directory.EnumerateFiles(shipped, "*.yar"))
                 {
                     string dest = Path.Combine(RulesDir, Path.GetFileName(file));
-                    if (!File.Exists(dest)) File.Copy(file, dest);
+                    // 安装包内随版本更新的规则要覆盖旧副本；C:\\C2H6O\\rules 里用户自建的
+                    // 额外 .yar 仍会保留（只覆盖安装包自带的同名文件）。
+                    if (!File.Exists(dest) || !FilesEqual(file, dest))
+                        File.Copy(file, dest, overwrite: true);
                 }
         }
         catch (Exception ex) { DriverClient.Log($"yara seed failed: {ex.Message}"); }
@@ -584,3 +599,4 @@ public static class YaraLite
         return output.ToString();
     }
 }
+

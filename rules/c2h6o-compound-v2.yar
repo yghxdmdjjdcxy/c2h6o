@@ -85,7 +85,7 @@ rule C2H6O_Process_Hollowing_Sequence
 {
     meta:
         description = "PE containing a process-hollowing API sequence"
-        severity = "high"
+        severity = "low"
     strings:
         $map = "NtUnmapViewOfSection" ascii
         $write = "WriteProcessMemory" ascii

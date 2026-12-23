@@ -140,8 +140,9 @@ public static class RiskFusion
             d.Guards.Add("云端哈希库已收录为干净样本");
             goto tail;
         }
-        else if (trust.Trusted && !highRule && ml < 65)
+        else if (trust.Trusted && !highRule)
         {
+            // 可信发布者 + 无高危规则：模型分/结构分单独不足以拦截或降级。
             d.Tier = RiskTier.Clean;
             d.Confidence = 88;
             d.Guards.Add("可信发布者签名，无高置信命中");

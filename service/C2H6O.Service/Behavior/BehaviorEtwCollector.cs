@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
@@ -8,8 +9,11 @@ namespace C2H6O.Service.Behavior;
 /// <summary>
 /// Windows 用户态 ETW 采集器：不依赖内核驱动，服务以 LocalSystem 运行时可用。
 /// 覆盖进程、文件写入/删除、注册表写入、网络连接、DNS、PowerShell 脚本块与镜像加载。
-/// 注意：Kernel-File 的 FileIO 关键字事件量很大，这里只做早期过滤；生产化可改用
-/// 自定义 ETW Provider 或 Sysmon 补充，接口仍是 BehaviorEvent。
+///
+/// TraceEvent 的内核解析模板只有在访问 Source.Kernel 时才会注册；旧实现只挂了
+/// Source.AllEvents 并按 EventName 字符串匹配，内核事件全部落到 UnknownProvider
+/// (Task GUID/Opcode) 上，导致映射数为 0。这里改用 Source.Kernel 的强类型回调，
+/// 只把少量用户态 Provider（DNS/PowerShell）交给 AllEvents。
 /// </summary>
 public sealed class BehaviorEtwCollector : IDisposable
 {
@@ -17,6 +21,7 @@ public sealed class BehaviorEtwCollector : IDisposable
 
     private readonly Action<BehaviorEvent> _onEvent;
     private readonly Action<string> _log;
+    private readonly ConcurrentDictionary<uint, string> _processImages = new();
     private TraceEventSession? _session;
     private CancellationTokenSource? _cts;
     private Task? _task;
@@ -25,6 +30,14 @@ public sealed class BehaviorEtwCollector : IDisposable
     private long _mappedEvents;
     private volatile bool _running;
     private volatile string _lastError = "";
+
+    private static readonly HashSet<string> InterestingFileExt = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".rtf", ".txt", ".csv", ".md",
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".psd", ".dwg", ".sql",
+        ".zip", ".rar", ".7z", ".bak", ".exe", ".dll", ".scr", ".com", ".pif",
+        ".bat", ".cmd", ".ps1", ".vbs", ".js", ".hta", ".jar", ".lnk"
+    };
 
     public bool Running => _running;
     public string LastError => _lastError;
@@ -54,18 +67,24 @@ public sealed class BehaviorEtwCollector : IDisposable
 
             var keywords = KernelTraceEventParser.Keywords.Process |
                            KernelTraceEventParser.Keywords.FileIO |
+                           KernelTraceEventParser.Keywords.FileIOInit |
                            KernelTraceEventParser.Keywords.Registry |
                            KernelTraceEventParser.Keywords.NetworkTCPIP |
                            KernelTraceEventParser.Keywords.ImageLoad;
             session.EnableKernelProvider(keywords);
 
+            // 必须访问 Source.Kernel，TraceEvent 才会把内核 Task/Opcode 解析成强类型事件。
+            var kernel = session.Source.Kernel;
+            WireKernel(kernel);
+
+            session.Source.AllEvents += OnUserModeEvent;
+
             TryEnableProvider(session, "Microsoft-Windows-DNS-Client", TraceEventLevel.Informational);
             TryEnableProvider(session, "Microsoft-Windows-PowerShell", TraceEventLevel.Informational);
 
-            session.Source.AllEvents += OnTraceEvent;
             _running = true;
             _lastError = "";
-            _log("behavior etw: session started");
+            _log("behavior etw: session started (typed kernel parser)");
             session.Source.Process();
         }
         catch (Exception ex)
@@ -81,6 +100,212 @@ public sealed class BehaviorEtwCollector : IDisposable
         }
     }
 
+    private void WireKernel(KernelTraceEventParser kernel)
+    {
+        kernel.ProcessStart += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            uint pid = (uint)d.ProcessID;
+            if (pid <= 4 || pid == (uint)Environment.ProcessId) return;
+            uint ppid = (uint)d.ParentID;
+            string image = d.ImageFileName ?? "";
+            string cmd = d.CommandLine ?? "";
+            if (image.Length == 0)
+            {
+                try { image = ProcessGuard.ImagePath(pid); } catch (Exception) { }
+            }
+            string parentImage = "";
+            if (ppid > 4) _processImages.TryGetValue(ppid, out parentImage!);
+            if (image.Length > 0)
+            {
+                if (_processImages.Count > 8192) _processImages.Clear();
+                _processImages[pid] = image;
+            }
+            Emit(new BehaviorEvent
+            {
+                Seq = Interlocked.Increment(ref _seq),
+                Timestamp = Utc(d.TimeStamp),
+                Kind = "process_start",
+                Pid = pid,
+                Ppid = ppid,
+                Image = image,
+                ParentImage = parentImage ?? "",
+                CommandLine = cmd,
+                Target = image,
+                Source = "etw",
+            });
+        };
+
+        kernel.ProcessStop += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            uint pid = (uint)d.ProcessID;
+            if (pid <= 4 || pid == (uint)Environment.ProcessId) return;
+            _processImages.TryRemove(pid, out _);
+            Emit(new BehaviorEvent
+            {
+                Seq = Interlocked.Increment(ref _seq),
+                Timestamp = Utc(d.TimeStamp),
+                Kind = "process_exit",
+                Pid = pid,
+                Source = "etw",
+            });
+        };
+
+        kernel.ImageLoad += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            uint pid = (uint)d.ProcessID;
+            if (pid <= 4 || pid == (uint)Environment.ProcessId) return;
+            string image = d.FileName ?? "";
+            if (image.Length == 0 || !IsInterestingImage(image)) return;
+            Emit(new BehaviorEvent
+            {
+                Seq = Interlocked.Increment(ref _seq),
+                Timestamp = Utc(d.TimeStamp),
+                Kind = "image_load",
+                Pid = pid,
+                Target = image,
+                Detail = "imageload",
+                Source = "etw",
+            });
+        };
+
+        kernel.FileIOWrite += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitFile(d.ProcessID, d.FileName, "file_write", "fileio/write", d.TimeStamp);
+        };
+        kernel.FileIODelete += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitFile(d.ProcessID, d.FileName, "file_delete", "fileio/delete", d.TimeStamp);
+        };
+        kernel.FileIORename += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitFile(d.ProcessID, d.FileName, "file_rename", "fileio/rename", d.TimeStamp);
+        };
+
+        kernel.RegistrySetValue += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitRegistry(d.ProcessID, d.KeyName, d.ValueName, false, "registry/setvalue", d.TimeStamp);
+        };
+        kernel.RegistryCreate += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitRegistry(d.ProcessID, d.KeyName, "", false, "registry/create", d.TimeStamp);
+        };
+        kernel.RegistryDelete += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            EmitRegistry(d.ProcessID, d.KeyName, "", true, "registry/delete", d.TimeStamp);
+        };
+
+        kernel.TcpIpConnect += d =>
+        {
+            Interlocked.Increment(ref _rawEvents);
+            uint pid = (uint)d.ProcessID;
+            if (pid <= 4 || pid == (uint)Environment.ProcessId) return;
+            string ip = ToIp(d.daddr);
+            int port = 0;
+            try { port = Convert.ToInt32(d.dport); } catch (Exception) { }
+            if (ip.Length == 0 && port == 0) return;
+            Emit(new BehaviorEvent
+            {
+                Seq = Interlocked.Increment(ref _seq),
+                Timestamp = Utc(d.TimeStamp),
+                Kind = "network_connect",
+                Pid = pid,
+                RemoteIp = ip,
+                RemotePort = port,
+                Target = ip.Length == 0 ? ("port:" + port) : ip + ":" + port,
+                Detail = "tcpip/connect",
+                Source = "etw",
+            });
+        };
+    }
+
+    private static bool IsNoisyPath(string path)
+    {
+        string p = path.Replace('/', '\\').ToLowerInvariant();
+        if (p.Contains(@"\c2h6o\logs\") || p.Contains(@"\c2h6o\data\") ||
+            p.Contains(@"\c2h6o\quarantine\") || p.Contains(@"\c2h6o\cache\") ||
+            p.Contains(@"\c2h6o\models\")) return true;
+        if (p.Contains(@"\temp\") || p.Contains(@"\cache\") || p.Contains(@"\code cache\") ||
+            p.Contains(@"\gpucache\") || p.Contains(@"\logs\") || p.Contains(@"\crashpad\") ||
+            p.Contains(@"\inetcache\") || p.Contains(@"\telemetry\")) return true;
+        if (p.EndsWith(".etl") || p.EndsWith(".tmp") || p.EndsWith(".lock") ||
+            p.EndsWith(".log") || p.EndsWith(".pdb") || p.EndsWith(".db") ||
+            p.EndsWith(".db-wal") || p.EndsWith(".sqlite")) return true;
+        return false;
+    }
+
+    private static bool IsInterestingFile(string path)
+    {
+        if (string.IsNullOrEmpty(path) || IsNoisyPath(path)) return false;
+        string p = path.Replace('/', '\\').ToLowerInvariant();
+        if (p.Contains(@"\start menu\startup\")) return true;
+        int dot = p.LastIndexOf('.');
+        if (dot < 0) return false;
+        return InterestingFileExt.Contains(p[dot..]);
+    }
+
+    private static bool IsInterestingImage(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        string p = path.Replace('/', '\\').ToLowerInvariant();
+        // 镜像加载事件量很大，只保留临时目录/AppData 这类可疑加载，用来支撑 image_load_temp 等特征。
+        return p.Contains(@"\temp\") || p.Contains(@"\appdata\");
+    }
+
+    private static bool IsInterestingRegistry(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return false;
+        string k = ("\\" + key.Replace('/', '\\')).ToLowerInvariant();
+        return k.Contains(@"\currentversion\run") || k.Contains(@"\currentversion\runonce") ||
+               k.Contains(@"\policies\") || k.Contains(@"\currentcontrolset\services\") ||
+               k.Contains(@"\winlogon\") || k.Contains(@"\currentversion\explorer\run");
+    }
+
+    private void EmitFile(int rawPid, string? path, string kind, string detail, DateTime timestamp)
+    {
+        uint pid = rawPid > 4 ? (uint)rawPid : 0;
+        if (pid <= 4 || pid == (uint)Environment.ProcessId || string.IsNullOrEmpty(path)) return;
+        if (!IsInterestingFile(path)) return;
+        Emit(new BehaviorEvent
+        {
+            Seq = Interlocked.Increment(ref _seq),
+            Timestamp = Utc(timestamp),
+            Kind = kind,
+            Pid = pid,
+            Target = path,
+            Detail = detail,
+            Source = "etw",
+        });
+    }
+
+    private void EmitRegistry(int rawPid, string? key, string? value, bool delete, string detail, DateTime timestamp)
+    {
+        uint pid = rawPid > 4 ? (uint)rawPid : 0;
+        if (pid <= 4 || pid == (uint)Environment.ProcessId) return;
+        key ??= "";
+        value ??= "";
+        string target = key.Length > 0 ? key : value;
+        if (target.Length == 0 || !IsInterestingRegistry(target)) return;
+        Emit(new BehaviorEvent
+        {
+            Seq = Interlocked.Increment(ref _seq),
+            Timestamp = Utc(timestamp),
+            Kind = delete ? "registry_delete" : "registry_write",
+            Pid = pid,
+            Target = target,
+            Detail = key.Length > 0 && value.Length > 0 ? value : detail,
+            Source = "etw",
+        });
+    }
+
     private void TryEnableProvider(TraceEventSession session, string name, TraceEventLevel level)
     {
         try
@@ -93,139 +318,18 @@ public sealed class BehaviorEtwCollector : IDisposable
         }
     }
 
-    private void OnTraceEvent(TraceEvent ev)
+    /// <summary>
+    /// 用户态 Provider（DNS/PowerShell）仍走 AllEvents；内核事件已经由强类型回调处理，
+    /// 这里直接忽略，避免重复计数或再次落入旧的字符串匹配逻辑。
+    /// </summary>
+    private void OnUserModeEvent(TraceEvent ev)
     {
         try
         {
-            Interlocked.Increment(ref _rawEvents);
-            var now = ev.TimeStamp == default ? DateTime.UtcNow : ev.TimeStamp.ToUniversalTime();
             var provider = (ev.ProviderName ?? "").ToLowerInvariant();
-            var ename = (ev.EventName ?? "").ToLowerInvariant();
-            int id = (int)ev.ID;
-
-            if (provider.Contains("kernel-process") || ename.Contains("process") || ename.Contains("imageload"))
-            {
-                if (ename.Contains("processstart") || ename == "processstart" || (provider.Contains("kernel-process") && id == 1))
-                {
-                    uint pid = ToUInt(GetPayload(ev, "ProcessID", "ProcessId", "NewProcessId"), PidOf(ev));
-                    if (pid <= 4) return;
-                    uint ppid = ToUInt(GetPayload(ev, "ParentProcessID", "ParentProcessId"), 0);
-                    string image = ToStr(GetPayload(ev, "ImageName", "Image", "ProcessName"));
-                    string cmd = ToStr(GetPayload(ev, "CommandLine", "CommandLineText"));
-                    string parentImage = ToStr(GetPayload(ev, "ParentImage", "ParentProcessName"));
-                    Emit(new BehaviorEvent
-                    {
-                        Seq = Interlocked.Increment(ref _seq),
-                        Timestamp = now,
-                        Kind = "process_start",
-                        Pid = pid,
-                        Ppid = ppid,
-                        Image = image,
-                        ParentImage = parentImage,
-                        CommandLine = cmd,
-                        Target = image,
-                        Source = "etw",
-                    });
-                    return;
-                }
-                if (ename.Contains("processstop") || (provider.Contains("kernel-process") && id == 2))
-                {
-                    uint pid = ToUInt(GetPayload(ev, "ProcessID", "ProcessId"), PidOf(ev));
-                    if (pid <= 4) return;
-                    Emit(new BehaviorEvent
-                    {
-                        Seq = Interlocked.Increment(ref _seq),
-                        Timestamp = now,
-                        Kind = "process_exit",
-                        Pid = pid,
-                        Source = "etw",
-                    });
-                    return;
-                }
-                if (ename.Contains("imageload") || ename.Contains("image load") || ename.Contains("imagedcstart"))
-                {
-                    string image = ToStr(GetPayload(ev, "ImageName", "FileName", "ImageBase"));
-                    if (string.IsNullOrEmpty(image)) return;
-                    Emit(new BehaviorEvent
-                    {
-                        Seq = Interlocked.Increment(ref _seq),
-                        Timestamp = now,
-                        Kind = "image_load",
-                        Pid = PidOf(ev),
-                        Target = image,
-                        Detail = ename,
-                        Source = "etw",
-                    });
-                    return;
-                }
-            }
-
-            if (provider.Contains("kernel-file") || ename.StartsWith("fileio/"))
-            {
-                bool write = ename.Contains("write");
-                bool delete = ename.Contains("delete") || ename.Contains("rename");
-                if (!write && !delete) return;
-                uint pid = PidOf(ev);
-                if (pid <= 4) return;
-                string path = ToStr(GetPayload(ev, "FileName", "FilePath", "Path"));
-                if (string.IsNullOrEmpty(path)) return;
-                Emit(new BehaviorEvent
-                {
-                    Seq = Interlocked.Increment(ref _seq),
-                    Timestamp = now,
-                    Kind = (ename.Contains("rename") && !write) ? "file_rename" : write ? "file_write" : "file_delete",
-                    Pid = pid,
-                    Target = path,
-                    Detail = ename,
-                    Source = "etw",
-                });
-                return;
-            }
-
-            if (provider.Contains("kernel-registry"))
-            {
-                if (!ename.Contains("setvalue") && !ename.Contains("create") && !ename.Contains("delete") &&
-                    !ename.Contains("rename")) return;
-                uint pid = PidOf(ev);
-                if (pid <= 4) return;
-                string key = ToStr(GetPayload(ev, "KeyName", "Key", "RelativeName"));
-                if (string.IsNullOrEmpty(key)) return;
-                string valueName = ToStr(GetPayload(ev, "ValueName", "Value"));
-                Emit(new BehaviorEvent
-                {
-                    Seq = Interlocked.Increment(ref _seq),
-                    Timestamp = now,
-                    Kind = ename.Contains("delete") ? "registry_delete" : "registry_write",
-                    Pid = pid,
-                    Target = key,
-                    Detail = valueName,
-                    Source = "etw",
-                });
-                return;
-            }
-
-            if (provider.Contains("kernel-network"))
-            {
-                if (!ename.Contains("send") && !ename.Contains("connect") && !ename.Contains("accept")) return;
-                uint pid = PidOf(ev);
-                if (pid <= 4) return;
-                string ip = ToIp(GetPayload(ev, "daddr", "RemoteAddress", "DestAddress", "destAddress", "saddr"));
-                int port = (int)ToUInt(GetPayload(ev, "dport", "RemotePort", "DestPort", "sport"), 0);
-                if (string.IsNullOrEmpty(ip) && port == 0) return;
-                Emit(new BehaviorEvent
-                {
-                    Seq = Interlocked.Increment(ref _seq),
-                    Timestamp = now,
-                    Kind = "network_connect",
-                    Pid = pid,
-                    RemoteIp = ip,
-                    RemotePort = port,
-                    Target = string.IsNullOrEmpty(ip) ? ("port:" + port) : ip + ":" + port,
-                    Detail = ename,
-                    Source = "etw",
-                });
-                return;
-            }
+            if (!provider.Contains("dns-client") && !provider.Contains("powershell")) return;
+            Interlocked.Increment(ref _rawEvents);
+            var now = Utc(ev.TimeStamp);
 
             if (provider.Contains("dns-client"))
             {
@@ -267,6 +371,8 @@ public sealed class BehaviorEtwCollector : IDisposable
         }
     }
 
+    private static DateTime Utc(DateTime ts) => ts == default ? DateTime.UtcNow : ts.ToUniversalTime();
+
     private void Emit(BehaviorEvent ev)
     {
         Interlocked.Increment(ref _mappedEvents);
@@ -300,14 +406,6 @@ public sealed class BehaviorEtwCollector : IDisposable
         if (v == null) return "";
         if (v is char[] chars) return new string(chars).TrimEnd('\0');
         return Convert.ToString(v)?.TrimEnd('\0') ?? "";
-    }
-
-    private static uint ToUInt(object? v, uint fallback)
-    {
-        if (v == null) return fallback;
-        try { return Convert.ToUInt32(v); } catch (Exception) { }
-        try { return unchecked((uint)Convert.ToInt64(v)); } catch (Exception) { }
-        return fallback;
     }
 
     private static string ToIp(object? v)

@@ -94,7 +94,9 @@ public static partial class ScanEngine
                     report.Results.Add(new ScanProviderResult
                     {
                         Provider = "rule",
-                        Verdict = hit.Severity == "high" ? ScanVerdict.Malicious : ScanVerdict.Suspicious,
+                        Verdict = hit.Severity == "high" ? ScanVerdict.Malicious
+                            : hit.Severity == "low" ? ScanVerdict.Clean
+                            : ScanVerdict.Suspicious,
                         Score = hit.Score,
                         Detail = $"{hit.Rule} ({hit.Severity}) {hit.Detail}"
                     });

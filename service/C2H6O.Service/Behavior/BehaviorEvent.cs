@@ -99,7 +99,7 @@ public sealed class BehaviorEventWriter : IDisposable
             foreach (var group in batch.GroupBy(e => e.Timestamp.ToLocalTime().ToString("yyyyMMdd")))
             {
                 string path = Path.Combine(_dir, $"behavior-events-{group.Key}.jsonl");
-                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
                 var sb = new StringBuilder();
                 foreach (var ev in group)
                 {
@@ -143,16 +143,22 @@ public static class BehaviorJson
     /// </summary>
     public static void AppendDurable(FileStream fs, string text)
     {
-        if (fs.Length > 0)
+        lock (Gate)
         {
-            fs.Seek(-1, SeekOrigin.End);
-            int last = fs.ReadByte();
+            // FileMode.Append 只允许纯写，Seek(-1)/ReadByte 会抛
+            // "Unable seek backward ... opened in Append mode"；这里用 ReadWrite 打开并自行定位到末尾。
             fs.Seek(0, SeekOrigin.End);
-            if (last != '\n' && last != '\r') fs.WriteByte((byte)'\n');
+            if (fs.Length > 0)
+            {
+                fs.Seek(-1, SeekOrigin.End);
+                int last = fs.ReadByte();
+                fs.Seek(0, SeekOrigin.End);
+                if (last != '\n' && last != '\r') fs.WriteByte((byte)'\n');
+            }
+            var bytes = Encoding.UTF8.GetBytes(text);
+            fs.Write(bytes, 0, bytes.Length);
+            fs.Flush(flushToDisk: true);
         }
-        var bytes = Encoding.UTF8.GetBytes(text);
-        fs.Write(bytes, 0, bytes.Length);
-        fs.Flush(flushToDisk: true);
     }
 
     public static void AppendLine(string path, object row)
@@ -163,7 +169,7 @@ public static class BehaviorJson
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             lock (Gate)
             {
-                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
                 AppendDurable(fs, JsonSerializer.Serialize(row, Options) + "\n");
             }
         }

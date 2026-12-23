@@ -32,7 +32,9 @@ public static class TrustStore
     {
         "Microsoft", "Google", "Mozilla", "Apple", "Valve", "JetBrains", "Adobe",
         "NVIDIA", "Intel", "AMD", "Realtek", "Logitech", "Cisco", "Oracle", "IBM",
-        "Tencent", "Alibaba", "Bytedance", "ByteDance", "Huawei", "Xiaomi", "Baidu"
+        "Tencent", "Alibaba", "Bytedance", "ByteDance", "Huawei", "Xiaomi", "Baidu",
+        // 常见国产桌面软件的新签发主体（证书 O/CN 往往直接写公司名）
+        "春田知韵", "Chuntian", "飞书", "Feishu", "安徽浪徒", "GTWall"
     };
 
     public static FileTrust Inspect(string path)

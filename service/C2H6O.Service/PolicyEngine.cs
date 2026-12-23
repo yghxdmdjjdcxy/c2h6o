@@ -26,6 +26,7 @@ public sealed class PolicyEngine : IDisposable
     private readonly ConcurrentDictionary<string, QuarantineItem> _quarantine = new();
     private readonly ConcurrentQueue<RecentEvent> _recent = new();
     private readonly HashSet<string> _activePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTime> _watchdogReported = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _activeGate = new();
     private readonly Stats _stats = new();
     private readonly ScanSession _scan = new();
@@ -240,30 +241,75 @@ public sealed class PolicyEngine : IDisposable
             }
 
             var report = ScanEngine.ScanFile(path, hash, cfg.PreScanWithDefender, cfg.MlEnabled, cfg.RuleEngineEnabled);
-            DriverClient.Log($"watchdog scan {path} pid={pid}: {report.Summary}");
+            var trust = TrustStore.Inspect(path);
+            var risk = RiskFusion.Evaluate(report, trust, false, "", cfg.Mode);
+            string detail = $"fused={risk.TierText}/{risk.Confidence} raw={report.Summary} trust={risk.TrustLabel}";
+            DriverClient.Log($"watchdog scan {path} pid={pid}: {detail}");
 
-            if (report.Verdict == ScanVerdict.Malicious)
+            // 看门狗此前直接按原始 scan verdict 击杀，绕过了 TrustStore/RiskFusion 与已知良好缓存，
+            // 导致签名正常的豆包/夸克等 Electron 程序被反复判 Malicious 并刷屏 kill 失败。
+            if (risk.Tier == RiskTier.Clean)
+            {
+                GoodCache.MarkGood(hash, path, risk.Guards.FirstOrDefault() ?? "watchdog fused clean");
+                return;
+            }
+
+            if (risk.Tier == RiskTier.Block)
             {
                 if (cfg.Mode == "block")
                 {
-                    KillAndRecord(pid, path, $"scan {report.Score} {report.Summary}", cfg);
+                    string why = risk.Guards.FirstOrDefault() ?? risk.Reasons.FirstOrDefault() ?? "risk fusion block";
+                    KillAndRecord(pid, path, $"fused {risk.TierText}/{risk.Confidence}: {why}", cfg);
                 }
                 else
                 {
-                    RegisterScanFinding(path, report);
+                    RegisterScanFinding(path, report, risk, ScanVerdict.Suspicious);
                 }
                 return;
             }
 
-            if (report.Verdict == ScanVerdict.Suspicious)
-            {
-                RegisterScanFinding(path, report);
-            }
+            // Observe/Sandbox：只登记一次，给同一路径加冷却，避免同一程序反复拉起子进程时刷爆历史。
+            if (ShouldReportWatchdog(path, TimeSpan.FromMinutes(5)))
+                RegisterScanFinding(path, report, risk, ScanVerdict.Suspicious);
         }
         catch (Exception ex)
         {
             DriverClient.Log($"watchdog judge failed {path}: {ex.Message}");
         }
+    }
+
+    private bool ShouldReportWatchdog(string path, TimeSpan interval)
+    {
+        var now = DateTime.UtcNow;
+        if (_watchdogReported.TryGetValue(path, out var last) && now - last < interval)
+            return false;
+        if (_watchdogReported.Count > 4096)
+        {
+            foreach (var kv in _watchdogReported)
+                if (now - kv.Value > TimeSpan.FromHours(1)) _watchdogReported.TryRemove(kv.Key, out _);
+        }
+        _watchdogReported[path] = now;
+        return true;
+    }
+
+    private static ScanVerdict FusedVerdict(ScanVerdict raw, RiskDecision risk) => risk.Tier switch
+    {
+        RiskTier.Clean => ScanVerdict.Clean,
+        RiskTier.Block => ScanVerdict.Malicious,
+        RiskTier.Observe or RiskTier.Sandbox => ScanVerdict.Suspicious,
+        _ => raw
+    };
+
+    private static string RiskDetail(ScanReport report, RiskDecision risk)
+    {
+        var parts = new List<string>
+        {
+            $"fused={risk.TierText}/{risk.Confidence}",
+            $"raw={report.Summary}"
+        };
+        if (!string.IsNullOrWhiteSpace(risk.TrustLabel)) parts.Add("trust=" + risk.TrustLabel);
+        foreach (var g in risk.Guards.Take(2)) parts.Add(g);
+        return string.Join("; ", parts);
     }
 
     private void KillAndRecord(uint pid, string path, string reason, ServiceConfig cfg)
@@ -959,10 +1005,22 @@ public sealed class PolicyEngine : IDisposable
                         continue;
                     }
 
-                    var (scanName, scanSource) = ThreatNaming.Describe(file, hash, report.Summary, report.RuleHits, report.MlScore);
-                    _scan.Record(file, VerdictName(report.Verdict), report.Score, report.MlScore, report.RuleHits, report.Summary,
+                    var trust = TrustStore.Inspect(file);
+                    var risk = RiskFusion.Evaluate(report, trust, false, "", cfg.Mode);
+                    var fusedVerdict = FusedVerdict(report.Verdict, risk);
+                    int fusedScore = fusedVerdict == ScanVerdict.Clean ? 0 : risk.Confidence;
+                    string riskDetail = RiskDetail(report, risk);
+                    if (report.Verdict != ScanVerdict.Clean && fusedVerdict == ScanVerdict.Clean)
+                        DriverClient.Log($"scan fp-guard downgraded {file}: {riskDetail}");
+                    var (scanName, scanSource) = ThreatNaming.Describe(file, hash, riskDetail, report.RuleHits, report.MlScore);
+                    if (fusedVerdict == ScanVerdict.Clean)
+                    {
+                        scanName = "";
+                        scanSource = "";
+                    }
+                    _scan.Record(file, VerdictName(fusedVerdict), fusedScore, report.MlScore, report.RuleHits, riskDetail,
                         threatName: scanName, threatSource: scanSource);
-                    if (report.Verdict == ScanVerdict.Clean) continue;
+                    if (fusedVerdict == ScanVerdict.Clean) continue;
 
                     HistoryStore.Append(new HistoryEntry
                     {
@@ -972,11 +1030,11 @@ public sealed class PolicyEngine : IDisposable
                         FileName = Path.GetFileName(file),
                         Path = file,
                         Sha256 = hash,
-                        Verdict = VerdictName(report.Verdict),
-                        Score = report.Score,
-                        Detail = "manual scan: " + report.Summary
+                        Verdict = VerdictName(fusedVerdict),
+                        Score = fusedScore,
+                        Detail = "manual scan: " + riskDetail
                     });
-                    RegisterScanFinding(file, report);
+                    RegisterScanFinding(file, report, risk, fusedVerdict);
                 }
                 _scan.Finish();
                 DriverClient.Log($"scan finished: {label} files={files.Count}");
@@ -989,8 +1047,9 @@ public sealed class PolicyEngine : IDisposable
         });
     }
 
-    private void RegisterScanFinding(string file, ScanReport report)
+    private void RegisterScanFinding(string file, ScanReport report, RiskDecision risk, ScanVerdict fusedVerdict)
     {
+        int score = fusedVerdict == ScanVerdict.Clean ? 0 : risk.Confidence;
         var item = new PendingItem
         {
             Id = Guid.NewGuid().ToString("N")[..12],
@@ -998,25 +1057,24 @@ public sealed class PolicyEngine : IDisposable
             Path = file,
             NtPath = PathMapper.ToNtPath(file),
             Sha256 = report.Sha256,
-            Status = "scan_" + VerdictName(report.Verdict),
-            Verdict = VerdictName(report.Verdict),
-            Score = report.Score,
+            Status = "scan_" + VerdictName(fusedVerdict),
+            Verdict = VerdictName(fusedVerdict),
+            Score = score,
             MlScore = report.MlScore,
             RuleHits = report.RuleHits,
             DefenderResult = report.Summary,
             ScanEngine = report.SignatureVersion,
             CreatedAt = DateTime.Now,
             ProcessName = "manual scan",
-            CanDecide = report.Verdict == ScanVerdict.Suspicious
+            CanDecide = fusedVerdict == ScanVerdict.Suspicious
         };
         (item.ThreatName, item.ThreatSource) = ThreatNaming.Describe(file, report.Sha256, report.Summary, report.RuleHits, report.MlScore);
-        var trust = TrustStore.Inspect(file);
-        var risk = RiskFusion.Evaluate(report, trust, false, "", "audit");
         item.Confidence = risk.Confidence;
         item.Tier = risk.TierText;
         item.TrustLabel = risk.TrustLabel;
         item.Publisher = risk.Publisher;
-        item.Reasons.Add("manual scan: " + report.Summary);
+        item.Reasons.Add("fused scan: " + RiskDetail(report, risk));
+        item.Reasons.AddRange(risk.Reasons);
         item.Reasons.AddRange(risk.Guards);
         _pending[item.Id] = item;
     }
