@@ -15,8 +15,8 @@ import time
 from datetime import datetime, timezone
 
 DEFAULT_SOCKET = "/var/run/clamav/clamd.ctl"
-DEFAULT_TIMEOUT = 30.0
-DEFAULT_MAX_BYTES = 64 * 1024 * 1024  # 与 clamd.conf 的 StreamMaxLength 保持一致
+DEFAULT_TIMEOUT = 60.0
+DEFAULT_MAX_BYTES = 128 * 1024 * 1024  # 与 clamd.conf 的 StreamMaxLength 保持一致
 CHUNK = 64 * 1024
 
 _version_cache: tuple[float, str | None] = (0.0, None)

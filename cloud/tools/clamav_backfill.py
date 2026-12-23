@@ -17,9 +17,13 @@ def sample_path(sha: str) -> str:
 
 
 def main() -> int:
+    retry = "--retry" in sys.argv[1:]
     with psycopg.connect(PG, autocommit=True, connect_timeout=5) as conn:
         with conn.cursor() as cur:
-            cur.execute("select sha256 from samples where report is not null and not (report ? 'clamav') order by first_seen")
+            if retry:
+                cur.execute("select sha256 from samples where report is not null and report->'clamav'->>'status' in ('error','offline','skipped') order by first_seen")
+            else:
+                cur.execute("select sha256 from samples where report is not null and not (report ? 'clamav') order by first_seen")
             shas = [r[0].strip() if isinstance(r[0], str) else r[0] for r in cur.fetchall()]
             done = hit = clean = missing = err = 0
             for sha in shas:
