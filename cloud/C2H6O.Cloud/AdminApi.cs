@@ -1036,6 +1036,32 @@ public sealed class AdminApi
 
         // ================= 云端快速管理（Cloudreve 文件管理，只有超级管理员能访问） =================
 
+        // ClamAV 本地签名引擎状态（仅超级管理员）
+        app.MapGet("/admin/api/clamav/status", async (HttpContext ctx) =>
+        {
+            var me = await self.SessionAdminAsync(ctx);
+            if (me is null) return Results.Json(new { error = "未登录" }, statusCode: 401);
+            if (me.Role != "super")
+                return Results.Json(new { error = "只有超级管理员能查看 ClamAV 引擎状态" }, statusCode: 403);
+            var st = await ClamAv.StatusAsync(self._ds);
+            return Results.Json(new
+            {
+                ok = st.Online,
+                enabled = st.Enabled,
+                online = st.Online,
+                mode = st.Mode,
+                version = st.Version,
+                dbVersion = st.DbVersion,
+                dbDate = st.DbDate,
+                dbUpdatedAt = st.DbUpdatedAt,
+                latencyMs = st.LatencyMs,
+                error = st.Error,
+                scanned = st.Scanned,
+                hit = st.Hit,
+                errors = st.Errors,
+            });
+        });
+
         // 供 nginx auth_request 使用：只有超级管理员会话返回 200
         app.MapGet("/admin/api/cloud/authcheck", async (HttpContext ctx) =>
         {

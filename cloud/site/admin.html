@@ -683,6 +683,20 @@
     </section>
 
     <section id="v-cloud" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd">
+          <h2>ClamAV 签名引擎</h2>
+          <button class="ghost" id="clam-refresh" type="button">刷新状态</button>
+        </div>
+        <div class="cloud-stat">
+          <div class="kv"><span>引擎状态</span><b id="clam-state">—</b></div>
+          <div class="kv"><span>引擎版本</span><b id="clam-ver">—</b></div>
+          <div class="kv"><span>病毒库版本</span><b id="clam-db">—</b></div>
+          <div class="kv"><span>病毒库更新</span><b id="clam-dbtime">—</b></div>
+          <div class="kv"><span>观察模式统计</span><b id="clam-stats">—</b></div>
+        </div>
+        <div class="cloud-msg" id="clam-msg">正在检查 ClamAV 本地守护进程…</div>
+      </div>
       <div class="card">
         <div class="hd">
           <h2>Cloudreve 云盘</h2>
@@ -1526,6 +1540,22 @@
   function fpEvidenceItem(label, value) {
     return '<div style="margin-bottom:7px"><div class="fp-sub" style="margin:0 0 4px">' + esc(label) + '</div>' + value + '</div>';
   }
+  function clamEvidenceHtml(cl) {
+    if (!cl) return '<span class="fp-muted">暂无 ClamAV 记录（旧样本尚未回填）</span>';
+    var st = String(cl.status || '');
+    var head = '';
+    if (st === 'hit') head = '<span class="badge malicious">命中</span> <span class="fp-tag" style="margin-left:6px">' + esc(cl.signature || '—') + '</span>';
+    else if (st === 'clean') head = '<span class="badge clean">未命中</span>';
+    else if (st === 'disabled') head = '<span class="badge unknown">已关闭</span>';
+    else if (st === 'skipped') head = '<span class="badge unknown">已跳过</span>';
+    else head = '<span class="badge suspicious">' + esc(st || '异常') + '</span>';
+    var meta = [];
+    if (cl.engineVersion) meta.push('引擎：' + esc(cl.engineVersion));
+    if (cl.durationMs != null) meta.push('耗时：' + esc(cl.durationMs) + ' ms');
+    if (cl.error && st !== 'hit' && st !== 'clean') meta.push('原因：' + esc(cl.error));
+    return '<div>' + head + '</div>' +
+      (meta.length ? '<div class="fp-muted" style="margin-top:4px">' + meta.join(' · ') + '</div>' : '');
+  }
   function openFpDetail(id) {
     fpDrawerId = id;
     $('scrim').className = 'scrim on';
@@ -1619,6 +1649,7 @@
       } else {
         html += fpEvidenceItem('YARA 规则', '<span class="fp-muted">未命中 YARA 规则</span>');
       }
+      html += fpEvidenceItem('ClamAV 签名引擎（观察模式）', clamEvidenceHtml(rep.clamav));
       var st = rep.strings || {};
       var stParts = [];
       if (Array.isArray(st.urls) && st.urls.length) stParts.push(fpEvidenceItem('内嵌 URL（' + st.urls.length + '）', fpTags(st.urls, 12)));
@@ -2657,6 +2688,10 @@
         '<div class="k">来源</div><div class="v">' + esc(s.source || '—') + '</div>' +
         '</div>';
 
+      if (rep) {
+        html += '<div class="fp-box" style="margin-top:10px"><div class="fp-sub" style="margin:0 0 5px">ClamAV 签名引擎（观察模式）</div>' +
+          clamEvidenceHtml(rep.clamav) + '</div>';
+      }
       html += chainBlock(srep, s);
       html += '<div id="d-shots"></div>';
       if (srep) {
@@ -2806,6 +2841,36 @@
   }
   function cloudOpenDir(path) { cloudPath = path || ''; loadCloud(); }
 
+  function loadClamStatus() {
+    if (!me || me.role !== 'super') return;
+    $('clam-state').textContent = '检查中…';
+    $('clam-state').style.color = 'var(--mut)';
+    $('clam-msg').className = 'cloud-msg';
+    $('clam-msg').textContent = '正在检查 ClamAV 本地守护进程…';
+    api('/admin/api/clamav/status').then(function (j) {
+      $('clam-state').textContent = j.online ? '在线' : '离线';
+      $('clam-state').style.color = j.online ? 'var(--green)' : 'var(--red)';
+      $('clam-ver').textContent = j.version ? ('ClamAV ' + j.version) : '—';
+      $('clam-db').textContent = j.dbVersion ? ('v' + j.dbVersion + (j.dbDate ? ' · ' + j.dbDate : '')) : '—';
+      $('clam-dbtime').textContent = j.dbUpdatedAt ? new Date(j.dbUpdatedAt).toLocaleString('zh-CN', { hour12: false }) : '—';
+      $('clam-stats').textContent = '已扫描 ' + (j.scanned == null ? '—' : j.scanned) +
+        ' · 命中 ' + (j.hit == null ? '—' : j.hit) +
+        (j.errors ? ' · 异常 ' + j.errors : '');
+      if (j.online) {
+        $('clam-msg').textContent = '观察模式：只记录 ClamAV 签名结果，不改变现有静态判定与隔离策略。';
+        $('clam-msg').className = 'cloud-msg ok';
+      } else {
+        $('clam-msg').textContent = 'ClamAV 不可用：' + (j.error || (j.enabled ? '守护进程未响应' : '已被配置关闭'));
+        $('clam-msg').className = 'cloud-msg err';
+      }
+    }).catch(function (e) {
+      $('clam-state').textContent = '离线';
+      $('clam-state').style.color = 'var(--red)';
+      $('clam-msg').textContent = '读取 ClamAV 状态失败：' + e.message;
+      $('clam-msg').className = 'cloud-msg err';
+    });
+  }
+
   function loadCloud() {
     if (!me || me.role !== 'super') {
       $('cloud-state').textContent = '无权限';
@@ -2818,6 +2883,7 @@
       cloudSay('当前账号不是超级管理员，已拒绝访问。', 'err');
       return;
     }
+    loadClamStatus();
     cloudRenderPath();
     $('tb-cloud').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
     cloudSay('正在读取 Cloudreve 云盘…', '');
@@ -2939,6 +3005,7 @@
   }
 
   $('cloud-refresh').onclick = function () { loadCloud(); };
+  $('clam-refresh').onclick = function () { loadClamStatus(); };
   $('cloud-raw').onclick = function () {
     var url = location.protocol + '//' + location.hostname + ':8443/';
     window.open(url, '_blank', 'noopener');

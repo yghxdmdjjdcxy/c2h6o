@@ -17,6 +17,7 @@ import redis
 import yara
 
 from analyzer import analyze
+from clamav_engine import scan_file as clamav_scan
 
 PG = os.environ.get("C2H6O_PG", "host=127.0.0.1 port=5432 dbname=c2h6o user=c2h6o password=c2h6o")
 REDIS_URL = os.environ.get("C2H6O_REDIS", "redis://127.0.0.1:6379/0")
@@ -176,6 +177,13 @@ def main():
                 report = {"error": "sample file missing", "sha256": sha}
             else:
                 report = analyze(path, sha256=sha, yara_rules=rules)
+                if "error" not in report:
+                    try:
+                        report["clamav"] = clamav_scan(path, sha256=sha)
+                    except Exception as exc:  # noqa: BLE001 - ClamAV 失败不能拖垮主分析
+                        report["clamav"] = {"engine": "clamav", "mode": "observe",
+                                            "status": "error", "detected": False,
+                                            "error": str(exc)[:300]}
             store(cur, sha, report)
             try:
                 try_unpack(cur, r, sha, path)
@@ -183,8 +191,12 @@ def main():
             except Exception as exc:  # noqa: BLE001 - 排队失败不该拖垮静态分析
                 print(f"queue sandbox failed {sha}: {exc}", file=sys.stderr, flush=True)
             took = time.time() - started
+            cl = report.get("clamav") or {}
+            cl_note = cl.get("status", "-")
+            if cl.get("signature"):
+                cl_note += ":" + str(cl.get("signature"))
             print(f"analysed {sha} verdict={report.get('verdict')} risk={report.get('risk')} "
-                  f"{'partial' if report.get('partial') else 'full'} {took:.1f}s", flush=True)
+                  f"{'partial' if report.get('partial') else 'full'} clam={cl_note} {took:.1f}s", flush=True)
         except (redis.exceptions.RedisError, psycopg.Error, OSError) as exc:
             print(f"connection issue: {exc}", file=sys.stderr, flush=True)
             time.sleep(2)
