@@ -13,7 +13,7 @@
 ; 产品改为纯用户态（检测 / 隔离 / 回滚 / 沙箱）。driver\ 源码保留，将来签得动再接回。
 
 #define MyAppName "C2H6O"
-#define MyAppVersion "0.6.3"
+#define MyAppVersion "0.6.4"
 #define MyAppPublisher "C2H6O Project"
 #define MyAppId "{{7E2A3B2D-6C2F-4D6A-9A5E-3B7C1D9E4F20}"
 
@@ -77,8 +77,8 @@ Name: "{userstartup}\C2H6O 防护中心"; Filename: "{app}\gui\C2H6O.UI.exe"; Wo
 Filename: "{app}\gui\C2H6O.UI.exe"; Description: "启动 C2H6O 防护中心"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-policy-service.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OStopPolicy"; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-driver.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OUnloadDriver"; Flags: runhidden waituntilterminated
+Filename: "{sysnative}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-policy-service.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OStopPolicy"; Flags: runhidden waituntilterminated
+Filename: "{sysnative}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-driver.ps1"" -AppDir ""{app}"""; RunOnceId: "C2H6OUnloadDriver"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
 Type: files; Name: "{userdesktop}\酒精之剑.exe"
@@ -153,7 +153,7 @@ var
 begin
   Result := False;
   ScriptPath := ExpandConstant('{tmp}\c2h6o-verify.ps1');
-  PsExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  PsExe := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
   if not FileExists(PsExe) then Exit;
 
   Script :=
@@ -260,7 +260,7 @@ begin
   { 旧版本可能仍是计划任务。 }
   ScriptPath := ExpandConstant('{app}\scripts\uninstall-policy-task.ps1');
   if FileExists(ScriptPath) then
-    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Exec(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
          '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -AppDir "' +
          ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
@@ -286,7 +286,7 @@ function RunPowerShellScript(const AppDir, ScriptName, ExtraArgs: String; var Ex
 var
   PowerShell, Params: String;
 begin
-  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
   Params := '-NoProfile -ExecutionPolicy Bypass -File "' + AppDir + '\scripts\' + ScriptName +
             '" -AppDir "' + AppDir + '"';
   if ExtraArgs <> '' then
@@ -299,7 +299,7 @@ var
   PowerShell, AppDir, SandboxieSetup: String;
   ResultCode: Integer;
 begin
-  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
   AppDir := ExpandConstant('{app}');
 
   if IsTaskSelected('sandboxie') and not SandboxieInstalled then

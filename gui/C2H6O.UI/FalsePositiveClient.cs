@@ -59,7 +59,7 @@ public static class FalsePositiveClient
             {
                 Content = new ProgressStreamContent(fs, fi.Length, progress)
             };
-            req.Headers.UserAgent.ParseAdd("C2H6O-App/0.6.3");
+            req.Headers.UserAgent.ParseAdd("C2H6O-App/0.6.4");
             req.Headers.Accept.ParseAdd("application/json");
 
             using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
