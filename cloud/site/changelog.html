@@ -25,10 +25,15 @@
   <h1 style="margin-top:12px">更新日志</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">只记录会被用户感知到的变化。规则包版本由 CI 按日期自动生成，与客户端版本分开。</p>
 
-  <div class="page-meta"><span><b>0.6.2</b>最新版本</span><span><b>2026-12-23</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
+  <div class="page-meta"><span><b>0.6.3</b>最新版本</span><span><b>2026-12-24</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
 
 <section class="pad"><div class="wrap">
   <div class="grid changelog-list" style="gap:18px">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.3：修正判定页与观察操作</h3><span class="chip clean">2026-12-24</span></div>
+      <p style="margin-top:10px">修正 0.6.2 判定页把扫描结果和已自动处置项当成“等待裁决”展示的问题：只有真正卡在文件门禁、等服务端给出放行的条目才显示裁决按钮，扫描发现归入扫描结果/隔离区/历史，已完成或仅记录的条目不再占着“待裁决”数量。同时修复「观察 / 继续观察」只改状态却没有真正放行路径的问题，现在观察会为当前路径放行 1 小时并继续记录行为；如果裁决弹窗超时后条目已被自动阻止，点击按钮不再弹 <code class="inline">item is not waiting for a decision</code> 报错，而是直接刷新到最新状态。</p>
+      <div class="meta">0.6.3 · verdict page · observe decision</div>
+    </div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.2：误报校准与行为日志修复</h3><span class="chip clean">2026-12-23</span></div>
       <p style="margin-top:10px">修复两类线上反馈最多的问题：<b>正常软件误报</b>与<b>行为日志不落盘</b>。看门狗和手动扫描现在统一走风险融合（已签名发布者、可信缓存、模式决策一起参与判定），并对低置信 API 序列规则降级为信息项、不再直接判可疑；已安装客户端上的旧规则文件会随版本更新自动覆盖。行为采集改用系统 ETW 强类型内核事件（进程启动/退出、文件写入删除改名、镜像加载、注册表写入、网络连接），修复 JSONL 追加写入失败与路径噪声导致的日志膨胀，运行几天无行为记录的设备升级到 0.6.2 后会正常生成 <code class="inline">logs\behavior</code> 日志。安装包与在线组件同步升到 0.6.2。</p>

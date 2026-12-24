@@ -51,7 +51,7 @@ public partial class DecisionDialog : Window
         _sent = true;
         _timer.Stop();
         var resp = await _pipe.DecideAsync(_item.Id, decision);
-        if (resp?.Ok == false)
+        if (resp?.Ok == false && !PipeClient.IsResolvedRace(resp.Error))
             MessageBox.Show(this, resp.Error ?? "操作失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
         Close();
     }

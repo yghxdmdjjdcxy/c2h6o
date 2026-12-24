@@ -654,9 +654,12 @@ public sealed class PolicyEngine : IDisposable
                 StartSample(item.Path);
                 break;
             case "observe":
-                item.Status = "unknown";
-                item.CanDecide = true;
-                item.Reasons.Add("user requested more observation");
+                item.Status = "observe";
+                item.Verdict = "unknown";
+                item.CanDecide = false;
+                item.Reasons.Add("user requested observation; allowed for 1 hour");
+                _driver.SendControl(C2H6OProtocol.ControlAllowPath, item.NtPath, ttlSeconds: 3600);
+                StartSample(item.Path);
                 break;
             default:
                 item.Status = "blocked";
@@ -1066,7 +1069,8 @@ public sealed class PolicyEngine : IDisposable
             ScanEngine = report.SignatureVersion,
             CreatedAt = DateTime.Now,
             ProcessName = "manual scan",
-            CanDecide = fusedVerdict == ScanVerdict.Suspicious
+            // 扫描结果只是报告，不在执行门禁上等待用户放行；真正待裁决的是 AnalyzeAsync 里的门禁项。
+            CanDecide = false
         };
         (item.ThreatName, item.ThreatSource) = ThreatNaming.Describe(file, report.Sha256, report.Summary, report.RuleHits, report.MlScore);
         item.Confidence = risk.Confidence;
@@ -1265,6 +1269,15 @@ public sealed class PolicyEngine : IDisposable
     public StateDto GetState()
     {
         var cfg = _configStore.Current;
+        // 已裁决/已放行/已隔离的条目保留一段时间供界面收尾，但不能无限堆积。
+        var pruneBefore = DateTime.Now.AddMinutes(-10);
+        foreach (var kv in _pending)
+        {
+            var it = kv.Value;
+            if (!it.CanDecide && !string.Equals(it.Status, "analyzing", StringComparison.OrdinalIgnoreCase) &&
+                it.CreatedAt < pruneBefore)
+                _pending.TryRemove(kv.Key, out _);
+        }
         var pending = _pending.Values.OrderByDescending(x => x.CreatedAt).Take(100).ToList();
         var quarantine = _quarantine.Values.OrderByDescending(x => x.CreatedAt).Take(200).ToList();
         var recent = _recent.Reverse().Take(50).ToList();
@@ -1438,6 +1451,8 @@ public sealed class PolicyEngine : IDisposable
         if (req.Id == null || !_pending.TryGetValue(req.Id, out var item))
             return new PipeResponse { Ok = false, Error = "pending item not found" };
         if (!item.CanDecide)
+            return new PipeResponse { Ok = false, Error = "item is not waiting for a decision" };
+        if (item.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase))
             return new PipeResponse { Ok = false, Error = "item is not waiting for a decision" };
         if (req.Decision is not ("block" or "allow_once" or "allow_always" or "observe"))
             return new PipeResponse { Ok = false, Error = "invalid decision" };

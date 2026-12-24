@@ -103,4 +103,9 @@ public sealed class PipeClient
 
     public Task<PipeResponse?> DecideAsync(string id, string decision, CancellationToken ct = default) =>
         SendAsync(new PipeRequest { Cmd = "decide", Id = id, Decision = decision }, ct);
+
+    /// <summary>判定在弹窗计时结束时已被服务端自动处理，或条目已被清理——这不是错误，刷新界面即可。</summary>
+    public static bool IsResolvedRace(string? error) =>
+        string.Equals(error, "item is not waiting for a decision", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(error, "pending item not found", StringComparison.OrdinalIgnoreCase);
 }

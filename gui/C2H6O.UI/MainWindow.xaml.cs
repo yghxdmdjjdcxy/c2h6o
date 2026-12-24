@@ -473,20 +473,27 @@ public partial class MainWindow : Window
         RailVersionText.Text = "v" + s.Version;
         HeroServiceText.Foreground = Accent();
 
+        // 判定页只列真正等待用户裁决的门禁项。扫描发现（scan_*）属于扫描结果/隔离区，
+        // 已完成（dangerous/safe/blocked）或仅观察的条目也不再放在这里，否则按钮点了只会报
+        // “item is not waiting for a decision”。
+        var waiting = s.Pending
+            .Where(x => x.CanDecide && !x.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
         StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
         StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
-        StatPending.Text = s.Pending.Count.ToString();
-        NavVerdictCount.Text = s.Pending.Count.ToString();
+        StatPending.Text = waiting.Count.ToString();
+        NavVerdictCount.Text = waiting.Count.ToString();
         HomeEventHint.Text = s.Recent.Count == 0 ? "事件会实时出现在这里" : $"最近 {s.Recent.Count} 条";
 
         EventList.ItemsSource = s.Recent;
         EventEmpty.Visibility = s.Recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        VerdictSubtitle.Text = s.Pending.Count == 0
+        VerdictSubtitle.Text = waiting.Count == 0
             ? "当前没有需要人工裁决的文件"
-            : $"{s.Pending.Count} 个文件等待裁决 · 超时 {s.PromptTimeoutSeconds} 秒后默认阻止";
-        PendingList.ItemsSource = s.Pending;
-        EmptyPending.Visibility = s.Pending.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            : $"{waiting.Count} 个文件等待裁决 · 超时 {s.PromptTimeoutSeconds} 秒后默认阻止";
+        PendingList.ItemsSource = waiting;
+        EmptyPending.Visibility = waiting.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         QuarantineSubtitle.Text = s.Quarantine.Count == 0
             ? "样本已移出原路径"
@@ -961,7 +968,7 @@ public partial class MainWindow : Window
             if (confirm != MessageBoxResult.Yes) return;
         }
         var resp = await _pipe.DecideAsync(id, decision);
-        if (resp?.Ok == false)
+        if (resp?.Ok == false && !PipeClient.IsResolvedRace(resp.Error))
             MessageBox.Show(this, resp.Error ?? "操作失败", "C2H6O", MessageBoxButton.OK, MessageBoxImage.Warning);
         await RefreshAsync();
     }

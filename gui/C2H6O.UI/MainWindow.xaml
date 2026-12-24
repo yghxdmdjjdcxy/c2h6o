@@ -126,7 +126,8 @@
                             <TextBlock Text="{Binding Sha256}" Style="{StaticResource MonoText}" Margin="14,0,0,0" MaxWidth="280"/>
                         </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0"
+                                Visibility="{Binding CanDecide, Converter={StaticResource BoolToVis}}">
                         <Button Style="{StaticResource GhostButton}" Content="阻止" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="Block_Click"/>
                         <Button Style="{StaticResource GhostButton}" Content="仅本次" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowOnce_Click"/>
                         <Button Style="{StaticResource GhostButton}" Content="始终允许" Padding="12,6" Margin="0,0,6,0" CommandParameter="{Binding Id}" Click="AllowAlways_Click"/>
