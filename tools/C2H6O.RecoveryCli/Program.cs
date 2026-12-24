@@ -49,12 +49,15 @@ internal static class Program
         string volume = Arg(args, "--volume") ?? "C:";
         int keep = int.TryParse(Arg(args, "--keep"), out int k) ? k : 3;
 
-        var provider = new VssSnapshotProvider(new SnapshotStore(dataRoot), volume, keep);
-        var record = provider.Create(reason);
-        Console.WriteLine("已创建卷影副本：");
+        var record = RecoveryHost.Create(keep, reason, dataRoot);
+        Console.WriteLine(record.Kind == "files" ? "已创建文件快照（VSS 不可用，已自动降级）：" : "已创建卷影副本：");
         Console.WriteLine($"  Id       : {record.Id}");
-        Console.WriteLine($"  影子卷   : {record.DeviceObject}");
+        Console.WriteLine($"  快照位置 : {record.DeviceObject}");
         Console.WriteLine($"  创建时间 : {record.CreatedAt:yyyy-MM-dd HH:mm:ss}");
+        if (record.Kind == "files")
+            Console.WriteLine($"  文件数   : {record.FileCount}（{record.TotalBytes / 1024.0 / 1024.0:F1} MB）{(record.Truncated ? "，已截断" : "")}");
+        if (!string.IsNullOrEmpty(record.FallbackReason))
+            Console.WriteLine($"  降级原因 : {record.FallbackReason}");
         return 0;
     }
 
@@ -70,7 +73,8 @@ internal static class Program
 
         foreach (var record in records)
         {
-            Console.WriteLine($"{record.Id}  {record.CreatedAt:yyyy-MM-dd HH:mm:ss}  {record.Reason}");
+            string kind = record.Kind == "files" ? $"文件快照/{record.FileCount} 个文件" : "VSS";
+            Console.WriteLine($"{record.Id}  {record.CreatedAt:yyyy-MM-dd HH:mm:ss}  {kind}  {record.Reason}");
             Console.WriteLine($"    {record.DeviceObject}");
         }
         return 0;
@@ -161,9 +165,9 @@ internal static class Program
 
     private static int SelfTest(string[] args)
     {
-        string dataRoot = Arg(args, "--data-root") ?? DefaultDataRoot;
         string baseDir = Path.GetFullPath(Arg(args, "--dir")
             ?? Path.Combine(Path.GetTempPath(), "c2h6o-selftest-" + DateTime.Now.ToString("HHmmss")));
+        string dataRoot = Arg(args, "--data-root") ?? Path.Combine(baseDir, "data");
 
         Directory.CreateDirectory(baseDir);
         Console.WriteLine($"自测目录: {baseDir}");
@@ -183,11 +187,11 @@ internal static class Program
 
         Console.WriteLine($"已生成 {originals.Count} 个测试文件并记录哈希。");
 
-        var store = new SnapshotStore(dataRoot);
-        var provider = new VssSnapshotProvider(store, "C:", 3);
-        Console.WriteLine("正在创建卷影副本（这一步需要管理员权限，通常 5-30 秒）...");
-        var snapshot = provider.Create("selftest");
-        Console.WriteLine($"快照就绪: {snapshot.Id} → {snapshot.DeviceObject}");
+        Console.WriteLine("正在创建快照（优先 VSS，失败自动降级为文件快照）...");
+        var snapshot = RecoveryHost.Create(3, "selftest", dataRoot, new[] { baseDir });
+        Console.WriteLine($"快照就绪（{snapshot.Kind}）: {snapshot.Id}");
+        if (!string.IsNullOrEmpty(snapshot.FallbackReason))
+            Console.WriteLine($"VSS 不可用，已降级: {snapshot.FallbackReason}");
 
         // 模拟勒索：一半加密后改名，一半原地改写
         int renamed = 0, overwritten = 0;

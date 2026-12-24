@@ -93,6 +93,7 @@ public sealed class ConfigStore
         new()
         {
             Mode = c.Mode,
+            LegacyDriver = c.LegacyDriver,
             AutoSandbox = c.AutoSandbox,
             FailClosed = c.FailClosed,
             PromptTimeoutSeconds = c.PromptTimeoutSeconds,
@@ -111,9 +112,18 @@ public sealed class ConfigStore
             RansomGuardEnabled = c.RansomGuardEnabled,
             RansomBurstFiles = c.RansomBurstFiles,
             RansomBurstSeconds = c.RansomBurstSeconds,
+            RollbackEnabled = c.RollbackEnabled,
+            RollbackOnStart = c.RollbackOnStart,
+            RollbackKeep = c.RollbackKeep,
             BootGuardEnabled = c.BootGuardEnabled,
             BootGuardIntervalMinutes = c.BootGuardIntervalMinutes,
             BootGuardRestoreMbr = c.BootGuardRestoreMbr,
+            BehaviorEngineEnabled = c.BehaviorEngineEnabled,
+            BehaviorEtwEnabled = c.BehaviorEtwEnabled,
+            BehaviorWindowSeconds = c.BehaviorWindowSeconds,
+            BehaviorAutoResponse = c.BehaviorAutoResponse,
+            BehaviorLogDir = c.BehaviorLogDir,
+            BehaviorModelPath = c.BehaviorModelPath,
             AllowHashes = new List<string>(c.AllowHashes),
             DenyHashes = new List<string>(c.DenyHashes),
             AllowPaths = new List<string>(c.AllowPaths)

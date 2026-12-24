@@ -1222,7 +1222,9 @@ public sealed class PolicyEngine : IDisposable
         bool engineOk = !string.IsNullOrWhiteSpace(ScanEngine.SignatureVersion);
         bool cloudOk = cfg.CloudLookupEnabled && CloudLookup.Enabled && CloudLookup.Healthy;
         bool sandboxOk = SandboxieRunner.FindStartExe() != null;
-        bool rollbackOk = cfg.RollbackEnabled && !rollbackStatus.Contains("失败");
+        bool rollbackOk = cfg.RollbackEnabled &&
+                          !rollbackStatus.Contains("失败") &&
+                          rollbackStatus is not "已关闭" and not "未初始化";
 
         var items = new List<CapabilityItem>
         {
@@ -1250,8 +1252,10 @@ public sealed class PolicyEngine : IDisposable
             },
             new()
             {
-                Key = "rollback", Label = "文件回滚（VSS）", Weight = 13, Ok = rollbackOk,
-                Detail = rollbackOk ? "快照可用" : (cfg.RollbackEnabled ? rollbackStatus : "已关闭")
+                Key = "rollback", Label = "文件回滚", Weight = 13, Ok = rollbackOk,
+                Detail = rollbackOk
+                    ? (rollbackStatus.Contains("文件快照") ? "文件快照可用（VSS 不可用时自动降级）" : "VSS 快照可用")
+                    : (cfg.RollbackEnabled ? rollbackStatus : "已关闭")
             }
         };
 
@@ -1364,6 +1368,14 @@ public sealed class PolicyEngine : IDisposable
                     return new PipeResponse { Message = "quarantine clean started" };
                 case "restore_quarantine":
                     return RestoreQuarantine(req);
+                case "recovery_snapshot_now":
+                    return RecoverySnapshotNow();
+                case "recovery_plan":
+                    return RecoveryPlan();
+                case "recovery_restore":
+                    return RecoveryRestore();
+                case "recovery_undo":
+                    return RecoveryUndo();
                 case "kill_pid":
                     if (req.Pid is null || req.Pid <= 0)
                         return new PipeResponse { Ok = false, Error = "pid is required" };
@@ -1410,6 +1422,128 @@ public sealed class PolicyEngine : IDisposable
             DriverClient.Log($"pipe command failed: {ex}");
             return new PipeResponse { Ok = false, Error = ex.Message };
         }
+    }
+
+    private PipeResponse RecoverySnapshotNow()
+    {
+        var cfg = _configStore.Current;
+        if (!cfg.RollbackEnabled)
+            return new PipeResponse { Ok = false, Error = "文件回滚已关闭，先在策略页打开开关" };
+        bool started = Recovery.RecoveryHost.RequestSnapshot(cfg.RollbackKeep, "手动创建", ConfigStore.DataDir);
+        return new PipeResponse
+        {
+            Ok = true,
+            Message = started ? "已开始创建快照" : "已有快照任务在进行，稍等片刻",
+            State = GetState()
+        };
+    }
+
+    private static RecoveryResultDto PlanToDto(Recovery.RestorePlan plan)
+    {
+        string kind = string.Equals(plan.Snapshot.Kind, "files", StringComparison.OrdinalIgnoreCase) ? "files" : "vss";
+        return new RecoveryResultDto
+        {
+            Kind = kind,
+            SnapshotId = plan.Snapshot.Id,
+            CreatedAt = plan.Snapshot.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+            RestoreCount = plan.RestoreCount,
+            SkipCount = plan.SkipCount,
+            TotalBytes = plan.RestoreBytes,
+            Summary = plan.RestoreCount == 0
+                ? "没有需要恢复的文件"
+                : $"待恢复 {plan.RestoreCount} 个文件（{plan.RestoreBytes / 1024.0 / 1024.0:F1} MB）",
+            Detail = plan.ToCompactText()
+        };
+    }
+
+    private PipeResponse RecoveryPlan()
+    {
+        var cfg = _configStore.Current;
+        if (!cfg.RollbackEnabled)
+            return new PipeResponse { Ok = false, Error = "文件回滚已关闭，先在策略页打开开关" };
+        if (!Recovery.RecoveryHost.TryBuildLatestPlan(ConfigStore.DataDir, out _, out var plan, out string error) || plan is null)
+            return new PipeResponse { Ok = false, Error = error, State = GetState() };
+
+        var dto = PlanToDto(plan);
+        return new PipeResponse
+        {
+            Ok = true,
+            Message = plan.RestoreCount == 0 ? "没有需要恢复的文件" : "预演完成，未写入磁盘",
+            Recovery = dto,
+            State = GetState()
+        };
+    }
+
+    private PipeResponse RecoveryRestore()
+    {
+        var cfg = _configStore.Current;
+        if (!cfg.RollbackEnabled)
+            return new PipeResponse { Ok = false, Error = "文件回滚已关闭，先在策略页打开开关" };
+        if (!Recovery.RecoveryHost.TryRestoreLatest(ConfigStore.DataDir,
+                out _, out var plan, out var report, out string error) || plan is null)
+            return new PipeResponse { Ok = false, Error = error, State = GetState() };
+
+        var dto = PlanToDto(plan);
+        var sb = new System.Text.StringBuilder(plan.ToCompactText());
+        if (plan.RestoreCount == 0)
+        {
+            sb.AppendLine("没有需要恢复的文件。");
+            dto.Summary = "没有需要恢复的文件";
+            dto.Detail = sb.ToString();
+            return new PipeResponse { Ok = true, Message = dto.Summary, Recovery = dto, State = GetState() };
+        }
+
+        if (report != null)
+        {
+            dto.RestoreId = report.RestoreId;
+            dto.Restored = report.Restored;
+            dto.Failed = report.Failed;
+            dto.UndoId = string.IsNullOrEmpty(report.UndoDirectory) ? "" : report.RestoreId;
+            sb.AppendLine($"恢复编号：{report.RestoreId}；成功 {report.Restored} 个，失败 {report.Failed} 个。");
+            if (!string.IsNullOrEmpty(report.UndoDirectory))
+                sb.AppendLine($"反悔包：{report.UndoDirectory}");
+            foreach (var failed in report.Results.Where(r => !r.Success))
+                sb.AppendLine($"  失败：{failed.TargetPath} → {failed.Detail}");
+        }
+        dto.Detail = sb.ToString();
+        dto.Summary = report != null && report.Failed == 0
+            ? $"已恢复 {report.Restored} 个文件"
+            : (report?.Failed > 0 ? $"恢复完成，{report.Failed} 个失败" : "恢复未完成");
+        return new PipeResponse
+        {
+            Ok = report != null && report.Failed == 0,
+            Error = report != null && report.Failed > 0 ? error : null,
+            Message = dto.Summary,
+            Recovery = dto,
+            State = GetState()
+        };
+    }
+
+    private PipeResponse RecoveryUndo()
+    {
+        var cfg = _configStore.Current;
+        if (!cfg.RollbackEnabled)
+            return new PipeResponse { Ok = false, Error = "文件回滚已关闭，先在策略页打开开关" };
+        var results = new Recovery.RestoreExecutor(new Recovery.PhysicalRecoveryFileSystem()).UndoLast(ConfigStore.DataDir);
+        bool allOk = results.Count > 0 && results.All(r => r.Success);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(allOk ? $"已撤销 {results.Count} 个文件的恢复。" : "撤销没有完成：");
+        foreach (var r in results)
+            sb.AppendLine($"{(r.Success ? "OK" : "FAIL")}  {r.TargetPath}  {r.Detail}");
+        var dto = new RecoveryResultDto
+        {
+            Kind = "undo",
+            Summary = allOk ? $"已撤销 {results.Count} 个文件" : "撤销未完成",
+            Detail = sb.ToString()
+        };
+        return new PipeResponse
+        {
+            Ok = allOk,
+            Error = allOk ? null : results.FirstOrDefault(r => !r.Success)?.Detail ?? "没有可撤销的恢复",
+            Message = dto.Summary,
+            Recovery = dto,
+            State = GetState()
+        };
     }
 
     private PipeResponse SetSetting(PipeRequest req)

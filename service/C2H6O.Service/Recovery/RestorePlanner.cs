@@ -26,6 +26,10 @@ public sealed class RestoreOptions
         Add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         Add(Environment.GetEnvironmentVariable("PUBLIC"));
         Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        // 策略服务以 LocalSystem 运行时，当前用户目录是 systemprofile；
+        // 真正要保护的是 C:\Users 下各个交互用户的桌面/文档，统一放开这个根，再由拒绝前缀挡住系统目录。
+        string systemDrive = Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+        Add(Path.Combine(systemDrive + "\\", "Users"));
         return roots;
     }
 
@@ -45,6 +49,70 @@ public sealed class RestoreOptions
         return list;
     }
 
+    /// <summary>
+    /// 快照/恢复默认覆盖的用户内容目录。不包含 AppData 与程序目录，
+    /// 既避免文件快照失控膨胀，也避免恢复动作碰系统文件。
+    /// </summary>
+    public static IReadOnlyList<string> DefaultSnapshotRoots()
+    {
+        var roots = new List<string>();
+        void Add(string? p)
+        {
+            if (string.IsNullOrWhiteSpace(p)) return;
+            string full;
+            try { full = Path.GetFullPath(p); }
+            catch { return; }
+            if (!roots.Any(r => string.Equals(r, full, StringComparison.OrdinalIgnoreCase))) roots.Add(full);
+        }
+
+        void AddUserProfile(string userDir)
+        {
+            if (string.IsNullOrWhiteSpace(userDir)) return;
+            Add(Path.Combine(userDir, "Desktop"));
+            Add(Path.Combine(userDir, "Documents"));
+            Add(Path.Combine(userDir, "Pictures"));
+            Add(Path.Combine(userDir, "Downloads"));
+            Add(Path.Combine(userDir, "Videos"));
+            Add(Path.Combine(userDir, "Music"));
+        }
+
+        string systemDrive = Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+        string usersRoot = Path.Combine(systemDrive + "\\", "Users");
+        try
+        {
+            if (Directory.Exists(usersRoot))
+            {
+                foreach (string dir in Directory.EnumerateDirectories(usersRoot))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (name.Equals("Public", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Default", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Default User", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("All Users", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("systemprofile", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    AddUserProfile(dir);
+                }
+            }
+        }
+        catch { /* 枚举用户目录失败就退回当前用户与公共目录 */ }
+
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!Path.GetFileName(profile.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                .Equals("systemprofile", StringComparison.OrdinalIgnoreCase))
+            AddUserProfile(profile);
+
+        string publicDir = Environment.GetEnvironmentVariable("PUBLIC") ?? "";
+        if (!string.IsNullOrWhiteSpace(publicDir))
+        {
+            Add(Path.Combine(publicDir, "Desktop"));
+            Add(Path.Combine(publicDir, "Documents"));
+            Add(Path.Combine(publicDir, "Pictures"));
+            Add(Path.Combine(publicDir, "Downloads"));
+        }
+        return roots;
+    }
+
     public static IReadOnlySet<string> DefaultDeniedExtensions() => new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dll", ".sys", ".drv", ".scr", ".com", ".pif", ".msi", ".msp",
@@ -60,12 +128,26 @@ public static class SnapshotPathMapper
     {
         if (string.IsNullOrWhiteSpace(snapshot.DeviceObject)) return "";
         string full = Path.GetFullPath(targetPath);
-        string root = Path.GetPathRoot(full) ?? "";
-        if (root.Length == 0) return "";
+        string root = (Path.GetPathRoot(full) ?? "").TrimEnd('\\', '/');
+        string volume = snapshot.Volume.TrimEnd('\\', '/');
+        if (root.Length == 0 || !string.Equals(root, volume, StringComparison.OrdinalIgnoreCase)) return "";
         string relative = full.Substring(root.Length)
             .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (string.IsNullOrEmpty(relative)) return "";
         return Path.Combine(snapshot.DeviceObject, relative);
+    }
+
+    /// <summary>影子卷/文件快照内的路径反推回原始磁盘路径。</summary>
+    public static string Unmap(SnapshotRecord snapshot, string snapshotPath)
+    {
+        if (string.IsNullOrWhiteSpace(snapshot.DeviceObject)) return "";
+        string root = Path.GetFullPath(snapshot.DeviceObject);
+        string full = Path.GetFullPath(snapshotPath);
+        string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return "";
+        string relative = full.Substring(prefix.Length);
+        if (string.IsNullOrEmpty(relative)) return "";
+        return Path.Combine(snapshot.Volume.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, relative);
     }
 }
 
@@ -196,6 +278,32 @@ public static class RestorePlanner
 
         entries.Sort((a, b) => string.Compare(a.TargetPath, b.TargetPath, StringComparison.OrdinalIgnoreCase));
         return new RestorePlan { Snapshot = snapshot, CreatedAt = now ?? DateTimeOffset.Now, Entries = entries };
+    }
+
+    /// <summary>
+    /// 从快照本身枚举可恢复目标：只遍历快照根，不扫整盘。
+    /// 适用于 VSS 卷影副本与文件快照两种形态。
+    /// </summary>
+    public static List<string> TargetsFromSnapshot(
+        SnapshotRecord snapshot,
+        IRecoveryFileSystem fs,
+        IEnumerable<string>? roots = null)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string root in roots ?? RestoreOptions.DefaultSnapshotRoots())
+        {
+            string mapped = SnapshotPathMapper.Map(snapshot, root);
+            if (string.IsNullOrEmpty(mapped)) continue;
+            foreach (string file in fs.EnumerateFiles(mapped))
+            {
+                string target = SnapshotPathMapper.Unmap(snapshot, file);
+                if (string.IsNullOrEmpty(target)) continue;
+                if (seen.Add(target)) result.Add(target);
+            }
+        }
+        result.Sort(StringComparer.OrdinalIgnoreCase);
+        return result;
     }
 
     private static RestorePlanEntry Skip(string target, string snapshotPath, RestoreAction action, string reason)

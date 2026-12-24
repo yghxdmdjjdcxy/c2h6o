@@ -249,6 +249,22 @@ public sealed class PipeRequest
     public string? Note { get; set; }
 }
 
+public sealed class RecoveryResultDto
+{
+    public string Kind { get; set; } = "";
+    public string SnapshotId { get; set; } = "";
+    public string CreatedAt { get; set; } = "";
+    public int RestoreCount { get; set; }
+    public int SkipCount { get; set; }
+    public long TotalBytes { get; set; }
+    public string RestoreId { get; set; } = "";
+    public int Restored { get; set; }
+    public int Failed { get; set; }
+    public string Summary { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string UndoId { get; set; } = "";
+}
+
 public sealed class PipeResponse
 {
     public bool Ok { get; set; }
@@ -258,4 +274,5 @@ public sealed class PipeResponse
     public string? ProcessPath { get; set; }
     public bool? Signed { get; set; }
     public List<HistoryEntryDto>? History { get; set; }
+    public RecoveryResultDto? Recovery { get; set; }
 }

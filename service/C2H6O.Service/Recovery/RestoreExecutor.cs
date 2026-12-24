@@ -102,7 +102,49 @@ public sealed class RestoreExecutor
         return report;
     }
 
-    /// <summary>撤销上一次恢复：把"反悔包"里的内容写回原位置。</summary>
+    /// <summary>找最近一次真正执行过恢复的编号。</summary>
+    public static string? LatestRestoreId(string dataRoot)
+    {
+        try
+        {
+            string auditDir = Path.Combine(dataRoot, "audit");
+            if (!Directory.Exists(auditDir)) return null;
+            var newest = new DirectoryInfo(auditDir).GetFiles("restore-*.json")
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .FirstOrDefault();
+            if (newest is null) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(newest.FullName));
+            if (doc.RootElement.TryGetProperty("RestoreId", out var id))
+            {
+                string? value = id.GetString();
+                if (!string.IsNullOrWhiteSpace(value)) return value;
+            }
+            string name = Path.GetFileNameWithoutExtension(newest.Name);
+            return name.StartsWith("restore-", StringComparison.OrdinalIgnoreCase) ? name["restore-".Length..] : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>撤销最近一次恢复：把"反悔包"里的内容写回原位置。</summary>
+    public IReadOnlyList<RestoreStepResult> UndoLast(string dataRoot)
+    {
+        string? restoreId = LatestRestoreId(dataRoot);
+        if (string.IsNullOrWhiteSpace(restoreId))
+        {
+            return new[] { new RestoreStepResult(Path.Combine(dataRoot, "audit"), "Undo", false, "还没有可撤销的恢复记录") };
+        }
+        string manifest = Path.Combine(dataRoot, "undo", restoreId, "manifest.json");
+        if (!File.Exists(manifest))
+        {
+            return new[] { new RestoreStepResult(Path.Combine(dataRoot, "undo", restoreId), "Undo", false, "最近一次恢复没有覆盖任何原文件（只重建了缺失文件），没有需要撤销的内容") };
+        }
+        return Undo(restoreId, dataRoot);
+    }
+
+    /// <summary>撤销指定恢复：把"反悔包"里的内容写回原位置。</summary>
     public IReadOnlyList<RestoreStepResult> Undo(string restoreId, string dataRoot)
     {
         var results = new List<RestoreStepResult>();

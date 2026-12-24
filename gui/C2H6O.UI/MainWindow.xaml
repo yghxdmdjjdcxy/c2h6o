@@ -805,6 +805,20 @@
                         <StackPanel>
                             <Border Style="{StaticResource Card}" CornerRadius="16" Padding="20,16" Margin="0,0,0,14">
                                 <StackPanel>
+                                    <TextBlock Text="文件回滚" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock x:Name="RecoveryStatusText" Text="读取中" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="先建快照，再破坏文件测试。预演只出清单不写盘；执行恢复会覆盖不同文件并先留反悔包；只重建缺失文件或跳过可执行文件。" Style="{StaticResource Caption}" Foreground="{DynamicResource DimBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="RecoverySnapshotBtn" Content="立即建快照" Style="{StaticResource GhostButton}" Padding="14,6" Margin="0,0,8,8" Click="RecoverySnapshot_Click"/>
+                                        <Button x:Name="RecoveryPlanBtn" Content="预演恢复" Style="{StaticResource GhostButton}" Padding="14,6" Margin="0,0,8,8" Click="RecoveryPlan_Click"/>
+                                        <Button x:Name="RecoveryApplyBtn" Content="执行恢复" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="0,0,8,8" Click="RecoveryApply_Click"/>
+                                        <Button x:Name="RecoveryUndoBtn" Content="撤销上次恢复" Style="{StaticResource GhostButton}" Padding="14,6" Margin="0,0,8,8" Click="RecoveryUndo_Click"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="RecoveryResultText" Text="" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" CornerRadius="16" Padding="20,16" Margin="0,0,0,14">
+                                <StackPanel>
                                     <Grid>
                                         <StackPanel>
                                             <TextBlock Text="病毒库" Style="{StaticResource SectionTitle}"/>

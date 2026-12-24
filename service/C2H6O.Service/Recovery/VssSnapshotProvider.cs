@@ -83,12 +83,7 @@ public sealed class VssSnapshotProvider
         };
 
         _store.Add(record);
-
-        foreach (var old in _store.Trim(_keep))
-        {
-            Delete(old.Id);
-        }
-
+        SnapshotCleaner.DeleteOld(_store, _keep);
         return record;
     }
 

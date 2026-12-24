@@ -13,6 +13,12 @@ public sealed record SnapshotRecord
     public string Reason { get; init; } = "";
     public string Machine { get; init; } = Environment.MachineName;
     public bool Usable { get; init; } = true;
+    /// <summary>vss = 卷影副本；files = 进程内文件备份（VSS 不可用时的降级方案）。</summary>
+    public string Kind { get; init; } = "vss";
+    public int FileCount { get; init; }
+    public long TotalBytes { get; init; }
+    public bool Truncated { get; init; }
+    public string FallbackReason { get; init; } = "";
 }
 
 /// <summary>单个文件在恢复计划里的处置动作。</summary>
@@ -60,6 +66,23 @@ public sealed record RestorePlan
 
     public string ToJson()
         => JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+
+    /// <summary>界面用的紧凑摘要，避免把 2000 个文件全塞进控制台。</summary>
+    public string ToCompactText(int maxEntries = 40)
+    {
+        var sb = new System.Text.StringBuilder();
+        string kind = Snapshot.Kind == "files" ? "文件快照" : "VSS 快照";
+        sb.AppendLine($"{kind} · {Snapshot.CreatedAt:yyyy-MM-dd HH:mm:ss} · {Snapshot.Reason}");
+        int missing = Entries.Count(e => e.Action == RestoreAction.RestoreMissing);
+        int overwrite = Entries.Count(e => e.Action == RestoreAction.RestoreOverwrite);
+        sb.AppendLine($"待恢复 {RestoreCount} 个（缺失 {missing}，覆盖 {overwrite}），共 {RestoreBytes / 1024.0 / 1024.0:F1} MB；跳过 {SkipCount} 个");
+        var actionable = Entries.Where(e => e.Action is RestoreAction.RestoreMissing or RestoreAction.RestoreOverwrite).ToList();
+        foreach (var e in actionable.Take(maxEntries))
+            sb.AppendLine($"  {(e.Action == RestoreAction.RestoreMissing ? "恢复(缺失)" : "恢复(覆盖)")}  {e.TargetPath}  [{e.Reason}]");
+        if (actionable.Count > maxEntries)
+            sb.AppendLine($"  ……另有 {actionable.Count - maxEntries} 个待恢复文件未展开");
+        return sb.ToString();
+    }
 
     /// <summary>人读的预演报告。只描述将要发生什么，不执行任何写入。</summary>
     public string ToMarkdown()

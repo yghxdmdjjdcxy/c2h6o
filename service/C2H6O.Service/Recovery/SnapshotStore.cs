@@ -11,10 +11,13 @@ public sealed class SnapshotStore
     private readonly object _gate = new();
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    public string DataRoot { get; }
+
     public SnapshotStore(string dataRoot)
     {
         Directory.CreateDirectory(dataRoot);
-        _path = Path.Combine(dataRoot, "snapshots.json");
+        DataRoot = Path.GetFullPath(dataRoot);
+        _path = Path.Combine(DataRoot, "snapshots.json");
     }
 
     public IReadOnlyList<SnapshotRecord> Load()

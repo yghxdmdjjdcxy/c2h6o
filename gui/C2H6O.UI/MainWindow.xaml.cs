@@ -616,6 +616,15 @@ public partial class MainWindow : Window
             : $"YARA 子集 · {s.RuleVersion} · 命中即计入扫描结论";
         if (RollbackCaption != null && !string.IsNullOrWhiteSpace(s.RollbackStatus))
             RollbackCaption.Text = s.RollbackStatus;
+        if (RecoveryStatusText != null)
+            RecoveryStatusText.Text = string.IsNullOrWhiteSpace(s.RollbackStatus)
+                ? (s.RollbackEnabled ? "等待服务状态" : "已关闭")
+                : s.RollbackStatus;
+        bool canUseRecovery = !_recoveryBusy && s.RollbackEnabled;
+        if (RecoverySnapshotBtn != null) RecoverySnapshotBtn.IsEnabled = canUseRecovery;
+        if (RecoveryPlanBtn != null) RecoveryPlanBtn.IsEnabled = canUseRecovery;
+        if (RecoveryApplyBtn != null) RecoveryApplyBtn.IsEnabled = canUseRecovery;
+        if (RecoveryUndoBtn != null) RecoveryUndoBtn.IsEnabled = canUseRecovery;
     }
 
     private void ApplyDefs(StateDto s)
@@ -635,6 +644,7 @@ public partial class MainWindow : Window
     }
 
     private bool _defsBusy;
+    private bool _recoveryBusy;
 
     private async void DefsCheck_Click(object sender, RoutedEventArgs e) => await CheckDefsAsync();
 
@@ -1008,6 +1018,119 @@ public partial class MainWindow : Window
     private void OpenQuarantineDir_Click(object sender, RoutedEventArgs e) => OpenFolder(@"C:\C2H6O\quarantine");
 
     private void OpenDataDir_Click(object sender, RoutedEventArgs e) => OpenFolder(@"C:\C2H6O\data");
+
+    private void SetRecoveryBusy(bool busy, string? message = null)
+    {
+        _recoveryBusy = busy;
+        bool enabled = !_recoveryBusy && (_lastState?.RollbackEnabled ?? true);
+        if (RecoverySnapshotBtn != null) RecoverySnapshotBtn.IsEnabled = enabled;
+        if (RecoveryPlanBtn != null) RecoveryPlanBtn.IsEnabled = enabled;
+        if (RecoveryApplyBtn != null) RecoveryApplyBtn.IsEnabled = enabled;
+        if (RecoveryUndoBtn != null) RecoveryUndoBtn.IsEnabled = enabled;
+        if (message != null && RecoveryResultText != null)
+        {
+            RecoveryResultText.Text = message;
+            RecoveryResultText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ShowRecoveryResponse(PipeResponse? resp)
+    {
+        if (resp?.State != null) ApplyState(resp.State);
+        string text = resp?.Recovery?.Detail ?? "";
+        if (string.IsNullOrWhiteSpace(text))
+            text = resp?.Error ?? resp?.Message ?? "策略服务没有返回恢复结果，稍后再试。";
+        RecoveryResultText.Text = text.TrimEnd();
+        RecoveryResultText.Visibility = Visibility.Visible;
+    }
+
+    private async void RecoverySnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recoveryBusy) return;
+        SetRecoveryBusy(true, "正在请求创建快照，后台完成后上方状态会自动刷新…");
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "recovery_snapshot_now" }, 15);
+            if (resp?.State != null) ApplyState(resp.State);
+            if (resp?.Ok == true)
+            {
+                RecoveryResultText.Text = resp.Message ?? "已开始创建快照";
+                RecoveryResultText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                RecoveryResultText.Text = resp?.Error ?? "策略服务没有响应，稍后再试。";
+                RecoveryResultText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            SetRecoveryBusy(false);
+            await RefreshAsync();
+        }
+    }
+
+    private async void RecoveryPlan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recoveryBusy) return;
+        SetRecoveryBusy(true, "正在对照最近快照生成预演清单（不会写磁盘）…");
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "recovery_plan" }, 300);
+            ShowRecoveryResponse(resp);
+        }
+        finally
+        {
+            SetRecoveryBusy(false);
+            await RefreshAsync();
+        }
+    }
+
+    private async void RecoveryApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recoveryBusy) return;
+        var confirm = MessageBox.Show(this,
+            "从最近一次快照恢复用户文件？\n\n" +
+            "只会写回桌面、文档、图片、下载等目录里的非可执行文件；内容不同的文件会按快照覆盖，覆盖前把当前内容放进反悔包，恢复后可以撤销。",
+            "执行文件回滚", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        SetRecoveryBusy(true, "正在按快照恢复文件，请稍候…");
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "recovery_restore" }, 300);
+            ShowRecoveryResponse(resp);
+            if (resp?.Ok == true)
+                ToastService.Show(ToastKind.Success, "文件回滚完成",
+                    resp.Recovery?.Summary ?? "已按最近快照恢复文件。", null, null, 7, "recovery");
+        }
+        finally
+        {
+            SetRecoveryBusy(false);
+            await RefreshAsync();
+        }
+    }
+
+    private async void RecoveryUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recoveryBusy) return;
+        var confirm = MessageBox.Show(this,
+            "撤销最近一次文件回滚？\n\n会把恢复前保存的反悔包写回原位，等于退回到执行恢复之前的状态。",
+            "撤销文件回滚", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        SetRecoveryBusy(true, "正在写回反悔包…");
+        try
+        {
+            var resp = await _pipe.SendAsync(new PipeRequest { Cmd = "recovery_undo" }, 180);
+            ShowRecoveryResponse(resp);
+        }
+        finally
+        {
+            SetRecoveryBusy(false);
+            await RefreshAsync();
+        }
+    }
 
     private void OpenServiceLog_Click(object sender, RoutedEventArgs e)
     {
