@@ -109,7 +109,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding FileName}" FontSize="13.5" FontWeight="SemiBold"/>
                             <Border Background="{StaticResource WarnSoftBrush}" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Status}" FontSize="10.5" Foreground="{StaticResource WarnBrush}"/>
+                                <TextBlock Text="{Binding StatusText}" FontSize="10.5" Foreground="{StaticResource WarnBrush}"/>
                             </Border>
                             <TextBlock Text="{Binding MlText}" FontSize="11" Foreground="{StaticResource AccentBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding RuleText}" FontSize="11" Foreground="{StaticResource WarnBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>

@@ -25,10 +25,15 @@
   <h1 style="margin-top:12px">更新日志</h1>
   <p class="lede" style="color:var(--muted);max-width:680px;margin-top:14px">只记录会被用户感知到的变化。规则包版本由 CI 按日期自动生成，与客户端版本分开。</p>
 
-  <div class="page-meta"><span><b>0.6.4</b>最新版本</span><span><b>2026-12-24</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
+  <div class="page-meta"><span><b>0.6.5</b>最新版本</span><span><b>2026-12-24</b>更新</span><span><b>规则包</b>独立发版</span></div></div></section>
 
 <section class="pad"><div class="wrap">
   <div class="grid changelog-list" style="gap:18px">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.5：扫描命中重新进入判定页并可处置</h3><span class="chip clean">2026-12-24</span></div>
+      <p style="margin-top:10px">修复 0.6.4 把扫描命中完全移出“判定”页后只能看报告、无法处置的问题。手动扫描发现的恶意/可疑文件现在会以“扫描命中 · 恶意/可疑”出现在判定页，计数同步显示；点击“阻止”会直接移入隔离区并加入哈希拒绝清单，“仅本次”暂时忽略这条命中（下次扫描仍会提示），“始终允许”写入允许清单与良好缓存，“观察”按路径放行 1 小时并继续记录行为。扫描命中不会触发 30 秒超时自动阻止，也不会自动弹出裁决框；实时门禁拦截项的行为保持不变。</p>
+      <div class="meta">0.6.5 · scan finding · verdict actions</div>
+    </div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><h3 style="font-size:17px">0.6.4：修复升级安装时策略服务注册失败</h3><span class="chip clean">2026-12-24</span></div>
       <p style="margin-top:10px">修复 0.6.3 在部分精简版 Windows 上静默升级时出现的“策略服务脚本无法启动”问题：安装器内调用 Windows PowerShell 的路径改为原生系统目录 <code class="inline">System32</code>，不再受 32 位安装器的文件系统重定向影响；策略服务脚本与卸载脚本同步修正，升级安装后会自动重建 <code class="inline">C2H6OAgent</code> 服务并启动。</p>

@@ -33,6 +33,12 @@ public sealed class PendingDto
     public string TrustLabel { get; set; } = "";
     public string Publisher { get; set; } = "";
 
+    public string StatusText => Status switch
+    {
+        "scan_malicious" => "扫描命中 · 恶意",
+        "scan_suspicious" => "扫描命中 · 可疑",
+        _ => Status
+    };
     public string MlText => MlScore > 0 ? $"ML {MlScore}" : "ML —";
     public string TierText => Tier switch
     {

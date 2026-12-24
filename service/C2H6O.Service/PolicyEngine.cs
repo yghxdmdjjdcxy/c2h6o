@@ -1069,8 +1069,9 @@ public sealed class PolicyEngine : IDisposable
             ScanEngine = report.SignatureVersion,
             CreatedAt = DateTime.Now,
             ProcessName = "manual scan",
-            // 扫描结果只是报告，不在执行门禁上等待用户放行；真正待裁决的是 AnalyzeAsync 里的门禁项。
-            CanDecide = false
+            // 扫描命中不卡执行门禁，但需要用户在“判定”页决定怎么处置：
+            // 阻止（隔离）、仅本次忽略、始终允许或观察放行。Decide 会走 DecideScanFinding。
+            CanDecide = true
         };
         (item.ThreatName, item.ThreatSource) = ThreatNaming.Describe(file, report.Sha256, report.Summary, report.RuleHits, report.MlScore);
         item.Confidence = risk.Confidence;
@@ -1446,16 +1447,69 @@ public sealed class PolicyEngine : IDisposable
         return new PipeResponse { State = GetState() };
     }
 
+
+    private PipeResponse DecideScanFinding(PendingItem item, string decision)
+    {
+        item.Decision = decision;
+        item.DecidedAt = DateTime.Now;
+        item.CanDecide = false;
+        DriverClient.Log($"scan decision {item.Id} file={item.Path} decision={decision}");
+
+        switch (decision)
+        {
+            case "allow_once":
+                // 只是本次不处理这条扫描命中，不把文件写进白名单；下次扫描仍会提示。
+                item.Status = "ignored";
+                item.Reasons.Add("user ignored this scan finding for now");
+                break;
+            case "allow_always":
+                item.Status = "safe";
+                item.Verdict = "safe";
+                item.Reasons.Add("user allowed always from scan finding");
+                _configStore.Update(c =>
+                {
+                    if (!c.AllowHashes.Contains(item.Sha256, StringComparer.OrdinalIgnoreCase))
+                        c.AllowHashes.Add(item.Sha256);
+                    if (!c.AllowPaths.Contains(item.NtPath, StringComparer.OrdinalIgnoreCase))
+                        c.AllowPaths.Add(item.NtPath);
+                });
+                _driver.SendControl(C2H6OProtocol.ControlAllowPath, item.NtPath, ttlSeconds: 0);
+                GoodCache.MarkGood(item.Sha256, item.Path, "user allowed always from scan finding");
+                break;
+            case "observe":
+                item.Status = "observe";
+                item.Verdict = "unknown";
+                item.Reasons.Add("user requested observation; allowed for 1 hour");
+                _driver.SendControl(C2H6OProtocol.ControlAllowPath, item.NtPath, ttlSeconds: 3600);
+                break;
+            default:
+                item.Status = "blocked";
+                item.Reasons.Add("user quarantined scan finding");
+                _driver.SendControl(C2H6OProtocol.ControlDenyPath, item.NtPath);
+                if (!string.IsNullOrWhiteSpace(item.Sha256))
+                {
+                    _configStore.Update(c =>
+                    {
+                        if (!c.DenyHashes.Contains(item.Sha256, StringComparer.OrdinalIgnoreCase))
+                            c.DenyHashes.Add(item.Sha256);
+                    });
+                }
+                Quarantine(item, "user blocked (scan finding)");
+                break;
+        }
+        return new PipeResponse { State = GetState(), Message = "decision=" + decision };
+    }
+
     private PipeResponse Decide(PipeRequest req)
     {
         if (req.Id == null || !_pending.TryGetValue(req.Id, out var item))
             return new PipeResponse { Ok = false, Error = "pending item not found" };
         if (!item.CanDecide)
             return new PipeResponse { Ok = false, Error = "item is not waiting for a decision" };
-        if (item.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase))
-            return new PipeResponse { Ok = false, Error = "item is not waiting for a decision" };
         if (req.Decision is not ("block" or "allow_once" or "allow_always" or "observe"))
             return new PipeResponse { Ok = false, Error = "invalid decision" };
+        if (item.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase))
+            return DecideScanFinding(item, req.Decision);
 
         item.Decision = req.Decision;
         item.DecidedAt = DateTime.Now;

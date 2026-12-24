@@ -473,12 +473,11 @@ public partial class MainWindow : Window
         RailVersionText.Text = "v" + s.Version;
         HeroServiceText.Foreground = Accent();
 
-        // 判定页只列真正等待用户裁决的门禁项。扫描发现（scan_*）属于扫描结果/隔离区，
-        // 已完成（dangerous/safe/blocked）或仅观察的条目也不再放在这里，否则按钮点了只会报
-        // “item is not waiting for a decision”。
-        var waiting = s.Pending
-            .Where(x => x.CanDecide && !x.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        // 判定页列出所有仍可处置的条目：实时门禁拦截（analysing/unknown）和扫描命中（scan_*）。
+        // 扫描命中由 DecideScanFinding 同步处置，不再依赖已结束的等待者；已完成条目 CanDecide=false 自动移出。
+        var waiting = s.Pending.Where(x => x.CanDecide).ToList();
+        int gateWaiting = waiting.Count(x => !x.Status.StartsWith("scan_", StringComparison.OrdinalIgnoreCase));
+        int scanWaiting = waiting.Count - gateWaiting;
 
         StatEvents.Text = s.Stats.TotalEvents.ToString("N0");
         StatBlocked.Text = s.Stats.BlockedEvents.ToString("N0");
@@ -491,7 +490,11 @@ public partial class MainWindow : Window
 
         VerdictSubtitle.Text = waiting.Count == 0
             ? "当前没有需要人工裁决的文件"
-            : $"{waiting.Count} 个文件等待裁决 · 超时 {s.PromptTimeoutSeconds} 秒后默认阻止";
+            : gateWaiting > 0 && scanWaiting > 0
+                ? $"{gateWaiting} 个实时拦截等待裁决（超时 {s.PromptTimeoutSeconds} 秒后默认阻止） · {scanWaiting} 个扫描命中等待处置"
+                : gateWaiting > 0
+                    ? $"{gateWaiting} 个文件等待裁决 · 超时 {s.PromptTimeoutSeconds} 秒后默认阻止"
+                    : $"{scanWaiting} 个扫描命中等待处置 · 选择“阻止”会移入隔离区";
         PendingList.ItemsSource = waiting;
         EmptyPending.Visibility = waiting.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
