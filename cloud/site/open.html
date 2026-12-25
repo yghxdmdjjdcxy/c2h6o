@@ -366,6 +366,40 @@ body.guest .main{margin-left:0}
   .ops-foot{padding:32px 0 38px}
   .ops-foot .note{flex-direction:column;gap:6px}
 }
+
+/* ---------- 放送 ---------- */
+.navgroup button .tag-mini{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:999px;background:#fff7e6;color:#b45309;border:1px solid #fde3b0;font-weight:600}
+.gift-cards{display:grid;gap:16px}
+.gift-card{position:relative;overflow:hidden;background:var(--c-card);border:1px solid var(--c-border);border-radius:16px;
+  box-shadow:var(--shadow);padding:22px 24px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 24px;align-items:center}
+.gift-card::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 92% 8%,rgba(30,95,208,.13),transparent 42%)}
+.gift-card.claimed{border-color:#b7e0c5}
+.gift-card.claimed::before{background:radial-gradient(circle at 92% 8%,rgba(15,157,88,.12),transparent 42%)}
+.gift-card.ended{opacity:.68}
+.gift-main,.gift-side{position:relative;z-index:1}
+.gift-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.gift-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:var(--c-tint);color:var(--c-text-muted);border:1px solid var(--c-border)}
+.gift-badge.live{background:#ecfdf3;color:#067647;border-color:#abefc6}
+.gift-badge.live::before{content:"";width:6px;height:6px;border-radius:50%;background:#12b76a;box-shadow:0 0 6px #12b76a}
+.gift-badge.ok{background:#ecfdf3;color:#067647;border-color:#abefc6}
+.gift-badge.up{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+.gift-title{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.gift-sub{margin:6px 0 0;font-size:13px;line-height:1.75;color:var(--c-text-muted);max-width:640px}
+.gift-meta{margin-top:12px;display:flex;gap:8px 16px;flex-wrap:wrap;font-size:12px;color:var(--c-text-dim)}
+.gift-side{text-align:right;min-width:190px}
+.gift-amount{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.15;color:var(--c-text);white-space:nowrap}
+.gift-amount small{font-size:13px;font-weight:600;color:var(--c-text-muted);margin-left:4px;letter-spacing:0}
+.gift-deadline{font-size:12px;color:var(--c-text-dim);margin:5px 0 12px}
+.gift-side .btn{min-width:150px}
+.gift-rule{margin:10px 0 0;padding-left:18px;display:grid;gap:7px;font-size:12.6px;line-height:1.7;color:var(--c-text-muted)}
+.gift-rule b{color:var(--c-text)}
+@media(max-width:680px){
+  .gift-card{grid-template-columns:1fr;padding:18px}
+  .gift-side{text-align:left}
+  .gift-side .btn{width:100%}
+}
 </style>
 </head><body>
 
@@ -388,6 +422,7 @@ body.guest .main{margin-left:0}
         <li><b>POST /v1/lookup</b><span>按 SHA-256 查库，返回 verdict / tier / score</span></li>
         <li><b>POST /v1/samples</b><span>推二进制，202 后轮询分析结果</span></li>
         <li><b>控制台</b><span>API Key、调用日志、用量趋势、额度兑换</span></li>
+        <li><b>限时放送</b><span>登录控制台 →「放送」，过验证领额度</span></li>
       </ul>
       <div class="ops-code">
         <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>curl · /v1/lookup</span></div>
@@ -493,6 +528,7 @@ body.guest .main{margin-left:0}
       <div class="navgroup user-only">
         <h4>账户</h4>
         <button data-tab="billing"><span class="ico">◉</span>额度</button>
+        <button data-tab="gift"><span class="ico">★</span>放送<span class="tag-mini">限时</span></button>
         <button data-tab="account"><span class="ico">⚙</span>账号</button>
       </div>
     </nav>
@@ -726,6 +762,28 @@ body.guest .main{margin-left:0}
         </div>
       </section>
 
+      <!-- 放送 -->
+      <section class="panel" id="p-gift">
+        <div class="phead">
+          <div><h1>放送</h1><p>限时额度，每个账号每场一份。领取前过一次人机验证，额度直接进账户余额，和充值额度一样不过期。</p></div>
+          <div class="sp"></div>
+          <button class="btn ghost" id="btn-gift-refresh">刷新</button>
+        </div>
+        <div class="msg" id="gift-msg" style="margin-bottom:14px"></div>
+        <div class="gift-cards" id="gift-cards"></div>
+        <div class="card" style="margin-top:18px">
+          <div class="bd">
+            <h3 style="font-size:14px">领取说明</h3>
+            <ul class="gift-rule">
+              <li><b>人机验证：</b>验证通过后马上入账；验证通行证 5 分钟内有效、只能用一次。</li>
+              <li><b>到账即用：</b>额度进账户钱包，和 API Key 的月配额叠加使用，不占用每周免费包。</li>
+              <li><b>每人一份：</b>同一场放送每个账号只能领一次；多场活动可以分别领。</li>
+              <li><b>活动变更：</b>放送由管理员在后台随时新增、修改或下线；已到账的额度不受影响。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <!-- Keys -->
       <section class="panel" id="p-keys">
         <div class="phead">
@@ -914,7 +972,7 @@ body.guest .main{margin-left:0}
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var state = { me: null, keys: [], logs: [], logsOffset: 0, logsTotal: 0, range: 14, keyPrefix: '', ordersTimer: null };
+  var state = { me: null, keys: [], logs: [], logsOffset: 0, logsTotal: 0, range: 14, keyPrefix: '', ordersTimer: null, giftOffset: 0 };
 
   function api(path, opts) {
     return fetch(path, Object.assign({
@@ -1503,8 +1561,8 @@ body.guest .main{margin-left:0}
 
 
   /* ---------- 导航 ---------- */
-  var TITLES = { overview: '概览', scan: '样本检测', billing: '额度', keys: 'API Keys', logs: '调用日志', usage: '用量', docs: '接口文档', account: '账号' };
-  var loaders = { overview: loadOverview, keys: loadKeys, logs: loadLogs, usage: loadUsage, scan: loadScan, billing: loadBilling, account: loadAccount };
+  var TITLES = { overview: '概览', scan: '样本检测', billing: '额度', gift: '放送', keys: 'API Keys', logs: '调用日志', usage: '用量', docs: '接口文档', account: '账号' };
+  var loaders = { overview: loadOverview, keys: loadKeys, logs: loadLogs, usage: loadUsage, scan: loadScan, billing: loadBilling, gift: loadGift, account: loadAccount };
 
   function go(tab) {
     if (!TITLES[tab]) tab = 'overview';
@@ -1521,6 +1579,7 @@ body.guest .main{margin-left:0}
     document.body.classList.remove('nav-open');
     if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
     if (tab !== 'billing' && state.ordersTimer) { clearInterval(state.ordersTimer); state.ordersTimer = null; }
+    if (tab !== 'gift' && giftTimer) { clearInterval(giftTimer); giftTimer = null; }
     if (loaders[tab]) loaders[tab]();
   }
 
@@ -1835,6 +1894,129 @@ body.guest .main{margin-left:0}
     }).catch(function () { });
   }
 
+  /* ---------- 放送 ---------- */
+  var PLAN_LABEL = { free: '赛博善人', giveaway: '放送', starter: '体验包', standard: '标准包', team: '团队包' };
+  var GIFT_TITLES = { active: '进行中', upcoming: '即将开始', ended: '已结束' };
+  var giftTimer = null;
+
+  function giftLeft(ms) {
+    if (ms <= 0) return '已结束';
+    var d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000);
+    if (d > 0) return d + ' 天 ' + h + ' 小时';
+    if (h > 0) return h + ' 小时 ' + m + ' 分';
+    return Math.max(1, m) + ' 分钟';
+  }
+  function giftRemain(iso) {
+    return giftLeft(new Date(iso).getTime() - (Date.now() + state.giftOffset));
+  }
+  function renderGift() {
+    var box = $('gift-cards');
+    if (!state.me) {
+      box.innerHTML = '<div class="card"><div class="bd" style="text-align:center;padding:34px 20px">' +
+        '<div style="font-size:17px;font-weight:700">登录后领取放送额度</div>' +
+        '<p style="font-size:13px;color:var(--c-text-muted);margin:8px 0 16px">每个开放平台账号每场可以领一次，领取前过一次人机验证。</p>' +
+        '<button class="btn primary" id="gift-login-btn">登录 / 注册</button></div></div>';
+      var lb = $('gift-login-btn');
+      if (lb) lb.onclick = openAuth;
+      return;
+    }
+    var items = state.gift || [];
+    if (!items.length) {
+      box.innerHTML = '<div class="card"><div class="bd" style="text-align:center;padding:34px 20px;color:var(--c-text-muted)">' +
+        '现在没有正在进行的放送，过一阵再来看看。</div></div>';
+      return;
+    }
+    var h = '';
+    items.forEach(function (g) {
+      var claimed = !!g.claimed;
+      var badgeCls = claimed ? 'ok' : g.status === 'active' ? 'live' : g.status === 'upcoming' ? 'up' : '';
+      var badgeText = claimed ? '已领取' : (GIFT_TITLES[g.status] || g.status);
+      var deadline, btn;
+      if (claimed) {
+        deadline = '领取于 ' + fmt(g.claimedAt) + ' · 已到账 ' + num(g.claimedCredits || g.credits) + ' 次';
+        btn = '<button class="btn ghost" disabled>已领取</button>';
+      } else if (g.status === 'active') {
+        deadline = '截止 ' + fmt(g.endsAt) + ' · 还剩 <span data-gift-end="' + esc(g.endsAt) + '">' + giftRemain(g.endsAt) + '</span>';
+        btn = '<button class="btn primary" data-gift-claim="' + esc(g.id) + '" data-gift-credits="' + g.credits + '">验证并领取</button>';
+      } else if (g.status === 'upcoming') {
+        deadline = '开始 ' + fmt(g.startsAt) + ' · 截止 ' + fmt(g.endsAt);
+        btn = '<button class="btn ghost" disabled>还没开始</button>';
+      } else {
+        deadline = '已于 ' + fmt(g.endsAt) + ' 结束';
+        btn = '<button class="btn ghost" disabled>已结束</button>';
+      }
+      h += '<div class="gift-card' + (claimed ? ' claimed' : g.status === 'ended' ? ' ended' : '') + '">' +
+        '<div class="gift-main">' +
+          '<div class="gift-head"><span class="gift-badge ' + badgeCls + '">' + esc(badgeText) + '</span>' +
+            (g.note ? '<span style="font-size:11.5px;color:var(--c-text-dim)">' + esc(g.note) + '</span>' : '') + '</div>' +
+          '<div class="gift-title">' + esc(g.title) + '</div>' +
+          (g.subtitle ? '<p class="gift-sub">' + esc(g.subtitle) + '</p>' : '') +
+          '<div class="gift-meta"><span>开放平台登录账号 · 每场限领 1 次</span><span>入账后不过期</span></div>' +
+        '</div>' +
+        '<div class="gift-side">' +
+          '<div class="gift-amount">' + num(g.credits) + '<small>次</small></div>' +
+          '<div class="gift-deadline">' + deadline + '</div>' +
+          btn +
+        '</div>' +
+      '</div>';
+    });
+    box.innerHTML = h;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-gift-claim]'), function (b) {
+      b.onclick = function () { claimGift(b); };
+    });
+  }
+  function giftTick() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-gift-end]'), function (el) {
+      var left = new Date(el.getAttribute('data-gift-end')).getTime() - (Date.now() + state.giftOffset);
+      el.textContent = giftLeft(left);
+    });
+  }
+  function loadGift() {
+    var box = $('gift-cards');
+    if (!state.me) { renderGift(); return Promise.resolve(); }
+    if (!box.innerHTML) box.innerHTML = skeleton(3);
+    return api('/account/giveaways').then(function (j) {
+      state.gift = j.items || [];
+      state.giftOffset = new Date(j.serverNow).getTime() - Date.now();
+      renderGift();
+      if (!giftTimer) giftTimer = setInterval(function () {
+        if ($('p-gift').classList.contains('on')) giftTick();
+      }, 30000);
+    }).catch(function (e) {
+      if (e && e.code === 401) { state.me = null; renderGift(); return; }
+      box.innerHTML = '<div class="empty2"><div class="big">没拉到放送列表</div><div>' + esc(e.message || e) + '</div></div>';
+    });
+  }
+  function claimGift(btn) {
+    var id = btn.getAttribute('data-gift-claim');
+    var credits = Number(btn.getAttribute('data-gift-credits') || 0);
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '验证中…';
+    $('gift-msg').className = 'msg';
+    C2H6O.captcha({ hint: '答对下面这道题，' + num(credits) + ' 次额度马上到账；这个账号本场只能领一次。' })
+      .then(function (ticket) {
+        btn.textContent = '入账中…';
+        return api('/account/giveaways/' + id + '/claim', {
+          method: 'POST', body: JSON.stringify({ ticket: ticket })
+        });
+      })
+      .then(function (j) {
+        var text = j.message || ('已到账 ' + num(j.credits) + ' 次');
+        toast(text);
+        msg($('gift-msg'), 'ok', esc(text));
+        loadGift();
+        loadBilling();
+        refreshQuota();
+      })
+      .catch(function (e) {
+        btn.disabled = false;
+        btn.textContent = '验证并领取';
+        if (e && e.message !== 'cancelled') msg($('gift-msg'), 'err', esc(e.message || '领取失败，请重试'));
+      });
+  }
+  $('btn-gift-refresh').onclick = function () { loadGift(); };
+
   /* ---------- 额度 ---------- */
   function planCard(p, j) {
     var free = !!p.free;
@@ -1868,7 +2050,7 @@ body.guest .main{margin-left:0}
     } else if (o.status === 'paid') {
       acts = '<button class="btn ghost sm" data-copy-order="' + esc(o.id) + '">复制单号</button>';
     }
-    return '<div class="order"><code>' + esc(o.id) + '</code><span>' + esc(o.plan) + '</span>' +
+    return '<div class="order"><code>' + esc(o.id) + '</code><span>' + esc(PLAN_LABEL[o.plan] || o.plan) + '</span>' +
       '<span class="num" style="text-align:right">' + num(o.credits) + ' 次</span>' +
       '<span style="text-align:right">¥' + (o.fen / 100).toFixed(0) + '</span>' +
       badge + '<span style="text-align:right">' + acts + '</span></div>';
@@ -2228,7 +2410,7 @@ body.guest .main{margin-left:0}
     $('btn-signin2').onclick = openAuth;
     var hb = $('btn-signin-hero'); if (hb) hb.onclick = openAuth;
     var tab = (location.hash || '#scan').slice(1);
-    if (tab !== 'scan' && tab !== 'docs') tab = 'scan';
+    if (tab !== 'scan' && tab !== 'docs' && tab !== 'gift') tab = 'scan';
     go(tab);
   }
 

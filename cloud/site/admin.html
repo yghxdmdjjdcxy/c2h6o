@@ -500,6 +500,7 @@
       <a href="#pending" data-view="pending">管理员审核</a>
       <a href="#accounts" data-view="accounts">账号</a>
       <a href="#orders" data-view="orders">订单</a>
+      <a href="#giveaways" data-view="giveaways">额度放送</a>
       <a href="#bans" data-view="bans">IP 封禁</a>
       <a href="#allow" data-view="allow">白名单</a>
       <a href="#feedback" data-view="feedback">反馈</a>
@@ -741,6 +742,41 @@
       <div class="card">
         <div class="hd"><h2>最近订单</h2></div>
         <div id="tb-orders"></div>
+      </div>
+    </section>
+    <section id="v-giveaways" style="display:none">
+      <div class="card" style="margin-bottom:14px">
+        <div class="hd"><h2 id="gw-form-title">新增一场放送</h2><span style="font-size:12px;color:#6b7688">上线后在开放平台「放送」页可见；修改只影响之后领取，已领取不补差</span></div>
+        <div style="padding:0 16px 16px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">标题（最多 40 字）
+            <input id="gw-title" maxlength="40" placeholder="例如：满月放送">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">额度（次）
+            <input id="gw-credits" type="number" min="1" max="100000000" step="1" value="30000">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">开始时间（本机时区）
+            <input id="gw-start" type="datetime-local">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">截止时间（本机时区）
+            <input id="gw-end" type="datetime-local">
+          </label>
+          <label style="grid-column:1/-1;display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">副标题 / 对用户说的一句话（最多 200 字）
+            <input id="gw-subtitle" maxlength="200" placeholder="30 天，从一句口号到一条管线……">
+          </label>
+          <label style="grid-column:1/-1;display:flex;flex-direction:column;gap:5px;font-size:12px;color:#6b7688">后台备注（只在这里显示，最多 300 字）
+            <input id="gw-note" maxlength="300" placeholder="满月活动，每个账号一份">
+          </label>
+        </div>
+        <div style="padding:0 16px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#374151"><input id="gw-enabled" type="checkbox" checked style="width:auto"> 立即上线（开放平台可领取）</label>
+          <button class="primary" id="gw-save" type="button" style="width:auto;padding:8px 16px">新增放送</button>
+          <button class="ghost" id="gw-cancel" type="button" style="display:none;padding:8px 14px;border:1px solid var(--line);border-radius:8px;font-size:13px">取消编辑</button>
+          <span id="gw-msg" style="font-size:12px;color:#6b7688"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>放送列表</h2><span id="gw-count" style="font-size:12px;color:#6b7688"></span></div>
+        <div id="tb-giveaways"></div>
       </div>
     </section>
     <section id="v-allow" style="display:none">
@@ -1366,7 +1402,7 @@
 
   function show(view) {
     document.querySelectorAll('nav a').forEach(function (a) { a.className = a.dataset.view === view ? 'on' : ''; });
-    ['overview', 'notices', 'samples', 'vault', 'cloud', 'pending', 'accounts', 'orders', 'bans', 'allow', 'feedback', 'fp', 'security', 'maintenance', 'server'].forEach(function (v) {
+    ['overview', 'notices', 'samples', 'vault', 'cloud', 'pending', 'accounts', 'orders', 'giveaways', 'bans', 'allow', 'feedback', 'fp', 'security', 'maintenance', 'server'].forEach(function (v) {
       $('v-' + v).style.display = v === view ? '' : 'none';
     });
     var T = {
@@ -1378,6 +1414,7 @@
       pending: ['管理员审核', '通过的申请会发邮件通知本人'],
       accounts: ['账号', '开放平台注册用户'],
       orders: ['订单', '最近 100 笔'],
+      giveaways: ['额度放送', '开放平台限时额度活动：可随时新增、修改、上下线；领取需登录并过人机验证'],
       bans: ['IP 封禁', '名单直接写进 nginx，命中后全站 403'],
       allow: ['白名单', '官方构建等已知良性样本，入库即放行、不进沙箱'],
       feedback: ['反馈', '被封禁用户的解封申诉与访客反馈'],
@@ -1397,6 +1434,7 @@
     if (view === 'pending') loadPending();
     if (view === 'accounts') loadAccounts();
     if (view === 'orders') loadOrders();
+    if (view === 'giveaways') loadGiveaways();
     if (view === 'bans') loadBans();
     if (view === 'allow') loadAllow();
     if (view === 'feedback') loadFeedback();
@@ -1991,6 +2029,149 @@
         loadNotices();
       })
       .finally(function () { ntBtn.disabled = false; });
+  };
+
+  /* ---------------- 额度放送 ---------------- */
+  var GW_ROWS = [], GW_EDIT = null;
+
+  function gwPad(n) { return String(n).length < 2 ? '0' + n : '' + n; }
+  function gwLocalInput(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + gwPad(d.getMonth() + 1) + '-' + gwPad(d.getDate()) + 'T' + gwPad(d.getHours()) + ':' + gwPad(d.getMinutes());
+  }
+  function gwTime(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    return d.getFullYear() + '-' + gwPad(d.getMonth() + 1) + '-' + gwPad(d.getDate()) + ' ' + gwPad(d.getHours()) + ':' + gwPad(d.getMinutes());
+  }
+  function gwMsg(text, ok) {
+    var el = $('gw-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = text ? (ok === false ? 'var(--red)' : (ok === true ? 'var(--green)' : '#6b7688')) : '#6b7688';
+  }
+  function gwResetForm() {
+    GW_EDIT = null;
+    var now = new Date();
+    var end = new Date(now.getTime() + 14 * 86400000);
+    $('gw-form-title').textContent = '新增一场放送';
+    $('gw-title').value = '';
+    $('gw-subtitle').value = '';
+    $('gw-note').value = '';
+    $('gw-credits').value = '30000';
+    $('gw-start').value = gwLocalInput(now.toISOString());
+    $('gw-end').value = gwLocalInput(end.toISOString());
+    $('gw-enabled').checked = true;
+    $('gw-save').textContent = '新增放送';
+    $('gw-cancel').style.display = 'none';
+  }
+  function gwFillForm(row) {
+    GW_EDIT = row.id;
+    $('gw-form-title').textContent = '修改放送 · ' + row.title;
+    $('gw-title').value = row.title || '';
+    $('gw-subtitle').value = row.subtitle || '';
+    $('gw-note').value = row.note || '';
+    $('gw-credits').value = row.credits || '';
+    $('gw-start').value = gwLocalInput(row.startsAt);
+    $('gw-end').value = gwLocalInput(row.endsAt);
+    $('gw-enabled').checked = !!row.enabled;
+    $('gw-save').textContent = '保存修改';
+    $('gw-cancel').style.display = '';
+    $('gw-title').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function gwStatus(st) {
+    var m = {
+      active: ['进行中', '#067647', '#ecfdf3', '#abefc6'],
+      upcoming: ['未开始', '#1d4ed8', '#eff6ff', '#bfdbfe'],
+      ended: ['已结束', '#475569', '#f1f5f9', '#d6dde9'],
+      disabled: ['已下线', '#b54708', '#fffaeb', '#fedf89']
+    }[st] || [st || '—', '#475569', '#f1f5f9', '#d6dde9'];
+    return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;color:' + m[1] + ';background:' + m[2] + ';border:1px solid ' + m[3] + '">' + m[0] + '</span>';
+  }
+  function loadGiveaways() {
+    api('/admin/api/giveaways').then(function (j) {
+      var rows = j.items || [];
+      GW_ROWS = rows;
+      var live = rows.filter(function (r) { return r.status === 'active'; }).length;
+      var total = rows.reduce(function (a, r) { return a + (r.distributed || 0); }, 0);
+      $('gw-count').textContent = rows.length ? (live + ' 场进行中 / 共 ' + rows.length + ' 场 · 已发 ' + total.toLocaleString('zh-CN') + ' 次') : '';
+      if (!rows.length) {
+        $('tb-giveaways').innerHTML = '<div class="chain-empty" style="margin:16px">还没有放送活动。上面填好标题、额度与时间，点「新增放送」即可上线。</div>';
+        return;
+      }
+      var h = '<table class="tbl"><thead><tr><th style="width:80px">状态</th><th>标题 / 说明</th><th style="width:100px">额度</th><th style="width:190px">时间窗口</th><th style="width:120px">领取 / 已发</th><th style="width:160px"></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr>' +
+          '<td>' + gwStatus(r.status) + '</td>' +
+          '<td><b style="font-size:13px">' + esc(r.title) + '</b>' +
+            (r.subtitle ? '<div style="font-size:12px;color:#6b7688;margin-top:2px;max-width:420px">' + esc(r.subtitle) + '</div>' : '') +
+            (r.note ? '<div style="font-size:11.5px;color:#94a3b8;margin-top:2px">备注：' + esc(r.note) + '</div>' : '') +
+          '</td>' +
+          '<td class="mono" style="font-weight:700">' + Number(r.credits).toLocaleString('zh-CN') + '</td>' +
+          '<td style="font-size:12px;line-height:1.6">' + esc(gwTime(r.startsAt)) + '<br>→ ' + esc(gwTime(r.endsAt)) + '</td>' +
+          '<td style="font-size:12px">' + r.claims + ' 人<br><span style="color:#6b7688">' + Number(r.distributed || 0).toLocaleString('zh-CN') + ' 次</span></td>' +
+          '<td style="white-space:nowrap">' +
+            '<button class="ghost" style="padding:4px 10px;font-size:12px;border:1px solid var(--line);border-radius:6px" data-gw-edit="' + esc(r.id) + '">编辑</button> ' +
+            '<button class="ghost" style="padding:4px 10px;font-size:12px;border:1px solid var(--line);border-radius:6px" data-gw-toggle="' + esc(r.id) + '" data-on="' + (r.enabled ? '1' : '0') + '">' + (r.enabled ? '下线' : '上线') + '</button>' +
+          '</td></tr>';
+      });
+      $('tb-giveaways').innerHTML = h + '</tbody></table>';
+      Array.prototype.forEach.call($('tb-giveaways').querySelectorAll('[data-gw-edit]'), function (b) {
+        b.onclick = function () {
+          var row = GW_ROWS.filter(function (x) { return x.id === b.getAttribute('data-gw-edit'); })[0];
+          if (row) gwFillForm(row);
+        };
+      });
+      Array.prototype.forEach.call($('tb-giveaways').querySelectorAll('[data-gw-toggle]'), function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute('data-gw-toggle');
+          var onNow = b.getAttribute('data-on') === '1';
+          b.disabled = true;
+          api('/admin/api/giveaways/' + id, { method: 'PUT', body: { enabled: !onNow } })
+            .then(function () { gwMsg(onNow ? '已下线，开放平台不再显示这场放送' : '已上线', true); loadGiveaways(); })
+            .catch(function (e) { gwMsg(e.message, false); b.disabled = false; });
+        };
+      });
+    }).catch(function (e) {
+      $('tb-giveaways').innerHTML = '<div class="chain-empty" style="margin:16px">' + esc(e.message) + '</div>';
+    });
+  }
+  $('gw-cancel').onclick = function () { gwResetForm(); gwMsg('已取消编辑', null); };
+  $('gw-save').onclick = function () {
+    var title = ($('gw-title').value || '').trim();
+    var credits = Number($('gw-credits').value || 0);
+    var sv = $('gw-start').value, ev = $('gw-end').value;
+    if (!title) { gwMsg('先填放送标题', false); $('gw-title').focus(); return; }
+    if (!Number.isInteger(credits) || credits < 1 || credits > 100000000) { gwMsg('额度要是 1 到 1 亿之间的整数', false); $('gw-credits').focus(); return; }
+    if (!sv || !ev) { gwMsg('开始和截止时间都要填', false); return; }
+    var sd = new Date(sv), ed = new Date(ev);
+    if (isNaN(sd.getTime()) || isNaN(ed.getTime())) { gwMsg('时间格式不对', false); return; }
+    if (ed.getTime() <= sd.getTime()) { gwMsg('截止时间必须晚于开始时间', false); $('gw-end').focus(); return; }
+    var body = {
+      title: title,
+      subtitle: ($('gw-subtitle').value || '').trim(),
+      credits: credits,
+      startsAt: sd.toISOString(),
+      endsAt: ed.toISOString(),
+      enabled: $('gw-enabled').checked,
+      note: ($('gw-note').value || '').trim()
+    };
+    var editing = GW_EDIT;
+    var btn = $('gw-save');
+    btn.disabled = true;
+    gwMsg('保存中…', null);
+    api(editing ? '/admin/api/giveaways/' + editing : '/admin/api/giveaways', {
+      method: editing ? 'PUT' : 'POST', body: body
+    }).then(function () {
+      gwMsg(editing ? '已保存修改' : '已新增放送', true);
+      gwResetForm();
+      loadGiveaways();
+    }).catch(function (e) { gwMsg(e.message || '保存失败', false); })
+      .finally(function () { btn.disabled = false; });
   };
 
   /* ---------------- 概览 ---------------- */
@@ -4071,6 +4252,7 @@
   api('/admin/api/me').then(function (j) {
     if (j.ok) enter({ username: j.username, role: j.role, email: j.email });
   }).catch(function () {});
+  gwResetForm();
 })();
 </script>
 

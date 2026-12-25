@@ -3,6 +3,12 @@
   "timezone": "Asia/Shanghai",
   "events": [
     {
+      "name": "christmas",
+      "from": "2026-12-25",
+      "to": "2026-12-27",
+      "title": "圣诞夜"
+    },
+    {
       "name": "firstmonth",
       "from": "2026-12-28",
       "to": "2026-12-29",

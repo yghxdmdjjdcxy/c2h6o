@@ -18,6 +18,7 @@ builder.Services.AddHostedService<MailInbox>();
 builder.Services.AddHostedService<AbnormalRequestMonitor>();
 builder.Services.AddSingleton<Captcha>();
 builder.Services.AddSingleton<Billing>();
+builder.Services.AddSingleton<GiveawayApi>();
 builder.Services.AddSingleton<PayClient>();
 builder.Services.AddSingleton<SecurityScanService>();
 builder.Services.AddSingleton<AdminApi>();
@@ -67,6 +68,9 @@ await accounts.EnsureSchemaAsync();
 
 var billing = app.Services.GetRequiredService<Billing>();
 await billing.EnsureSchemaAsync();
+
+var giveawayApi = app.Services.GetRequiredService<GiveawayApi>();
+await giveawayApi.EnsureSchemaAsync();
 
 var adminApi = app.Services.GetRequiredService<AdminApi>();
 await adminApi.EnsureSchemaAsync();
@@ -197,6 +201,7 @@ app.MapCaptchaApi();
 falsePositiveApi.MapFalsePositiveApi(app);
 app.MapSampleApi();
 app.MapBillingApi();
+GiveawayApi.MapGiveawayApi(app);
 PayApi.MapPayApi(app);
 AdminApi.MapAdminApi(app);
 NoticeApi.MapNoticeApi(app);

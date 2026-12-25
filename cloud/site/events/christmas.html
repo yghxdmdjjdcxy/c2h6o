@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圣诞夜，门口多看了一眼 · 2026.12.25 · C2H6O</title>
+<meta name="description" content="圣诞夜，办公室没人，值班机还亮着。三份礼物、一道门口，和一台在双击之前先问清楚的机器。">
+<meta name="theme-color" content="#0b1f19">
+<style>
+:root{
+  --x-bg:#0b1f19; --x-bg2:#0f2a21; --x-card:#113228; --x-line:rgba(244,236,216,.13);
+  --x-ink:#f4ecd8; --x-2:#c9c2ae; --x-3:#8f958a;
+  --x-gold:#efc06e; --x-red:#e26855; --x-green:#7bd3a2;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --serif:"Source Han Serif SC","Noto Serif SC","Songti SC",STSong,serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--x-bg);color:var(--x-ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  line-height:1.82;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(1000px 560px at 12% -10%,rgba(239,192,110,.13),transparent 62%),
+    radial-gradient(820px 500px at 94% 8%,rgba(123,211,162,.08),transparent 60%),
+    radial-gradient(600px 400px at 50% 100%,rgba(226,104,85,.06),transparent 65%)}
+a{color:inherit;text-decoration:none}
+.xw{position:relative;z-index:1;max-width:1040px;margin:0 auto;padding:0 32px}
+
+.xhead{display:flex;align-items:center;gap:24px;padding:24px 0 18px}
+.xlogo{display:flex;align-items:center;gap:10px;flex:none}
+.xmark{width:32px;height:32px;border-radius:9px;background:linear-gradient(145deg,#2d7d55,#154c34);color:#f6efdc;
+  display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.xlogo b{font-size:15px;letter-spacing:.06em;display:block;line-height:1.2}
+.xlogo small{display:block;font-size:9px;letter-spacing:.17em;color:var(--x-3)}
+.xnav{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto;font-size:12.5px;color:var(--x-2)}
+.xnav a{padding:4px 0;border-bottom:1px solid transparent}
+.xnav a:hover{color:#fff;border-color:var(--x-gold)}
+.xcta{display:flex;gap:8px;flex:none}
+.xbtn{display:inline-flex;align-items:center;justify-content:center;padding:8px 15px;border-radius:999px;font-size:12.5px;
+  font-weight:600;letter-spacing:.02em;border:1px solid var(--x-line);transition:.18s}
+.xbtn:hover{border-color:rgba(239,192,110,.6);background:rgba(239,192,110,.08)}
+.xbtn.gold{background:var(--x-gold);color:#173224;border-color:transparent}
+.xbtn.gold:hover{background:#ffd38d;color:#173224}
+
+.xnotice{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 14px;margin:6px 0 0;border:1px solid var(--x-line);
+  border-radius:10px;background:rgba(255,255,255,.025);font-size:12px;color:var(--x-2)}
+.xnotice .dot{width:7px;height:7px;border-radius:50%;background:var(--x-green);box-shadow:0 0 10px var(--x-green);flex:none}
+.xnotice a{margin-left:auto;color:var(--x-gold);border-bottom:1px solid rgba(239,192,110,.4);padding-bottom:1px}
+
+.xhero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);gap:36px;align-items:center;
+  padding:58px 0 54px;border-bottom:1px solid var(--x-line)}
+.xk{font-family:var(--mono);font-size:11.5px;color:var(--x-3);letter-spacing:.12em}
+.xhero h1{font-size:clamp(34px,5.6vw,62px);line-height:1.12;letter-spacing:-.02em;margin:16px 0 20px;font-weight:650}
+.xhero h1 em{font-style:normal;color:var(--x-gold)}
+.xhero p{max-width:610px;color:var(--x-2);font-size:15.5px;line-height:1.95;margin:0}
+.xacts{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:27px}
+.xacts .xbtn{padding:10px 18px;font-size:13px}
+.xacts-note{margin-top:12px!important;font-size:12px!important;color:var(--x-3)!important;line-height:1.7!important}
+.xacts-note code{font-family:var(--mono);font-size:11px;color:var(--x-gold)}
+.xcount{font-family:var(--mono);font-size:11.5px;color:var(--x-3);margin-top:18px;letter-spacing:.04em}
+.xcount b{color:var(--x-gold);font-weight:600}
+
+/* 圣诞树：彩球换成文件类型 */
+.tree-scene{position:relative;border:1px solid var(--x-line);border-radius:22px;padding:24px 18px 20px;
+  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));overflow:hidden}
+.tree-scene:before{content:"";position:absolute;inset:auto -20% -40% -20%;height:260px;
+  background:radial-gradient(ellipse at 50% 100%,rgba(239,192,110,.18),transparent 65%);pointer-events:none}
+.tree{position:relative;width:282px;max-width:100%;margin:0 auto;padding-top:26px}
+.tree-star{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:34px;line-height:1;color:#ffd98b;
+  text-shadow:0 0 24px rgba(255,217,139,.8);animation:star 3.6s ease-in-out infinite}
+@keyframes star{0%,100%{opacity:.85;transform:translateX(-50%) scale(.96)}50%{opacity:1;transform:translateX(-50%) scale(1.06)}}
+.tier{position:relative;margin:0 auto;clip-path:polygon(50% 0,100% 100%,0 100%);
+  background:linear-gradient(180deg,#206445 0%,#154a34 60%,#103b2a 100%);filter:drop-shadow(0 12px 18px rgba(0,0,0,.26))}
+.tier.t1{width:146px;height:104px;margin-top:14px}
+.tier.t2{width:206px;height:118px;margin-top:-20px}
+.tier.t3{width:266px;height:128px;margin-top:-24px;background:linear-gradient(180deg,#287453 0%,#194f38 58%,#113b2a 100%)}
+.orn{position:absolute;z-index:2;display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;
+  border-radius:999px;font:700 9.5px/1.4 var(--mono);letter-spacing:.02em;white-space:nowrap;
+  box-shadow:0 3px 10px rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.2)}
+.orn.c{background:#f4ecd8;color:#174a35}.orn.r{background:#d95b48;color:#fff6e8}
+.orn.g{background:#efc06e;color:#3b2b0d}.orn.b{background:#8bb9e8;color:#12334f}
+.t1 .o1{left:29%;top:55%}.t1 .o2{left:55%;top:66%}
+.t2 .o3{left:19%;top:57%}.t2 .o4{left:46%;top:28%}.t2 .o5{left:67%;top:66%}
+.t3 .o6{left:12%;top:66%}.t3 .o7{left:33%;top:52%}.t3 .o8{left:63%;top:68%}
+.tree-trunk{width:20px;height:28px;margin:0 auto;border-radius:0 0 6px 6px;background:linear-gradient(180deg,#7a5334,#4a3020)}
+.tree-note{text-align:center;font-size:11.5px;color:var(--x-3);margin-top:12px;line-height:1.7}
+
+.xstory{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:36px;align-items:start;padding:52px 0;
+  border-bottom:1px solid var(--x-line)}
+.xstory h2,.xsec h2{font-size:12px;letter-spacing:.18em;color:var(--x-3);font-weight:600;margin:0 0 18px}
+.xstory p{color:var(--x-2);font-size:14.8px;line-height:2;margin:0 0 14px;max-width:620px}
+.xstory p strong{color:var(--x-ink);font-weight:600}
+.xstory p code,.xsteps code,.parcel code{font-family:var(--mono);font-size:.88em;color:var(--x-gold);
+  background:rgba(239,192,110,.08);border:1px solid rgba(239,192,110,.18);border-radius:4px;padding:1px 5px}
+.bell-card{border:1px solid var(--x-line);border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
+  padding:20px 20px 18px}
+.bell-card h3{margin:0 0 12px;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+.bell-card h3 i{width:7px;height:7px;border-radius:50%;background:var(--x-gold);box-shadow:0 0 9px var(--x-gold);font-style:normal}
+.bell-list{list-style:none;margin:0;padding:0}
+.bell-list li{display:grid;grid-template-columns:54px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--x-line);font-size:12.5px;color:var(--x-2);line-height:1.7}
+.bell-list li:first-child{border-top:0}
+.bell-list time{font-family:var(--mono);font-size:11px;color:var(--x-gold);padding-top:2px}
+.bell-card .foot{font-size:11.5px;color:var(--x-3);margin-top:10px;padding-top:11px;border-top:1px solid var(--x-line)}
+
+.xsec{padding:52px 0;border-bottom:1px solid var(--x-line)}
+.xsec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.xsec-head h2{margin:0 0 4px}
+.xsec-head p{margin:0;font-size:13px;color:var(--x-3)}
+.parcels{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.parcel{appearance:none;-webkit-appearance:none;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  border:1px solid var(--x-line);border-radius:15px;padding:18px 17px 16px;min-height:185px;
+  background:linear-gradient(170deg,rgba(255,255,255,.055),rgba(255,255,255,.018));
+  transition:border-color .2s,transform .2s,background .2s;display:flex;flex-direction:column;width:100%}
+.parcel:hover{border-color:rgba(239,192,110,.48);transform:translateY(-2px);background:linear-gradient(170deg,rgba(255,255,255,.075),rgba(255,255,255,.025))}
+.parcel:focus-visible{outline:2px solid var(--x-gold);outline-offset:2px}
+.parcel .p-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.parcel .p-file{font:600 12.5px/1.5 var(--mono);word-break:break-all;color:var(--x-ink)}
+.parcel .p-tag{font:700 9.5px/1 var(--mono);padding:4px 6px;border-radius:5px;border:1px solid var(--x-line);color:var(--x-3);flex:none}
+.parcel .p-hint{font-size:12px;color:var(--x-3);margin-top:auto}
+.parcel .p-res{display:none;margin-top:auto;font-size:12.5px;line-height:1.75;color:var(--x-2)}
+.parcel .p-res b{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.04em;margin-bottom:5px}
+.parcel.open{border-color:rgba(239,192,110,.55);background:linear-gradient(170deg,rgba(239,192,110,.09),rgba(255,255,255,.02))}
+.parcel.open .p-hint{display:none}
+.parcel.open .p-res{display:block}
+.parcel[data-judge="pass"] .p-res b{color:var(--x-green)}
+.parcel[data-judge="hold"] .p-res b{color:var(--x-gold)}
+.parcel[data-judge="block"] .p-res b{color:var(--x-red)}
+
+.xsteps{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-top:1px solid var(--x-line)}
+.xstep{padding:20px 16px 4px;border-left:1px solid var(--x-line);position:relative}
+.xstep:first-child{border-left:0;padding-left:0}
+.xstep .n{font-family:var(--mono);font-size:11px;color:var(--x-gold);letter-spacing:.08em}
+.xstep b{display:block;font-size:14px;margin:8px 0 7px;color:var(--x-ink)}
+.xstep span{display:block;font-size:12.3px;line-height:1.8;color:var(--x-2)}
+.xstep span code{font-size:11px}
+
+.xquote{padding:56px 0 22px;text-align:center}
+.xquote p{font-family:var(--serif);font-size:clamp(25px,3.6vw,38px);line-height:1.6;letter-spacing:.06em;margin:0;color:var(--x-ink)}
+.xquote small{display:block;margin-top:14px;font-size:11px;letter-spacing:.22em;color:var(--x-3);font-family:var(--mono)}
+.xfoot{border-top:1px solid var(--x-line);padding:22px 0 42px;font-size:12px;color:var(--x-3)}
+.xfoot-in{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.xfoot nav{display:flex;gap:16px;flex-wrap:wrap}
+.xfoot a:hover{color:var(--x-ink)}
+
+@media(max-width:900px){
+  .xhero{grid-template-columns:1fr;gap:26px;padding:42px 0}
+  .tree-scene{max-width:380px;margin:0 auto;width:100%}
+  .xstory{grid-template-columns:1fr;gap:24px;padding:42px 0}
+  .parcels{grid-template-columns:1fr}
+  .parcel{min-height:0}
+  .xsteps{grid-template-columns:1fr 1fr}
+  .xstep{border-left:0;padding-left:0;border-top:1px solid var(--x-line);padding-top:18px;margin-top:16px}
+  .xstep:nth-child(-n+2){border-top:0;margin-top:0;padding-top:20px}
+  .xnav{display:none}
+}
+@media(max-width:560px){
+  .xw{padding:0 20px}
+  .xhead{gap:12px}
+  .xcta .xbtn.ghost{display:none}
+  .xsteps{grid-template-columns:1fr}
+  .xstep{border-top:1px solid var(--x-line);margin-top:0;padding:18px 0 4px}
+  .xstep:nth-child(2){border-top:1px solid var(--x-line);padding-top:18px}
+  .xnotice a{margin-left:0}
+  .xbtn{padding:8px 13px}
+}
+</style>
+</head>
+<body>
+<div class="xw">
+  <header class="xhead">
+    <a class="xlogo" href="/"><span class="xmark">C</span><span><b>C2H6O</b><small>ENDPOINT SECURITY</small></span></a>
+    <nav class="xnav">
+      <a href="/">概览</a><a href="/features">能力</a><a href="/console">界面</a>
+      <a href="/docs">文档</a><a href="/open">开放平台</a><a href="/changelog">更新</a>
+    </nav>
+    <div class="xcta">
+      <a class="xbtn ghost" href="/docs">接入云查</a>
+      <a class="xbtn gold" href="/download">下载 0.6.7</a>
+    </div>
+  </header>
+
+  <div class="xnotice">
+    <span class="dot"></span>
+    <span>这棵圣诞树只摆三天：12.25 — 12.27。12.28 起首页换成满月那页。</span>
+    <a href="/event/firstmonth">先看新主页 →</a>
+  </div>
+
+  <section class="xhero">
+    <div>
+      <div class="xk">2026.12.25 · CHRISTMAS · 星期五</div>
+      <h1>圣诞夜，<br>门口<em>多看了一眼</em>。</h1>
+      <p>办公室的灯关了，值班机没关。有人给同事发来一个压缩包，有人把贺卡做成了 <code>贺卡.pdf.exe</code>，还有一个没签名的新程序，安安静静躺在下载目录里。C2H6O 不拆礼物，它只在双击之前多问一句：你从哪来，要做什么，为什么没有签名。</p>
+      <div class="xacts">
+        <a class="xbtn gold" href="/open#gift">领满月礼 · 30,000 次云查</a>
+        <a class="xbtn" href="/features">看它平时怎么守门 →</a>
+      </div>
+      <p class="xacts-note">满月放送 12.25 — 01.08，登录开放平台过一次人机验证即可领取，每个账号一份。<br>额度到账后和余额一样使用，不过期。</p>
+      <div class="xcount" id="xcount">树上还亮着 <b>—</b></div>
+    </div>
+
+    <div class="tree-scene">
+      <div class="tree" role="img" aria-label="一棵用文件类型标签装饰的圣诞树">
+        <div class="tree-star">✦</div>
+        <div class="tier t1">
+          <span class="orn c o1">pdf</span>
+          <span class="orn r o2">exe</span>
+        </div>
+        <div class="tier t2">
+          <span class="orn b o3">zip</span>
+          <span class="orn g o4">dll</span>
+          <span class="orn c o5">ps1</span>
+        </div>
+        <div class="tier t3">
+          <span class="orn r o6">js</span>
+          <span class="orn c o7">doc</span>
+          <span class="orn g o8">bat</span>
+        </div>
+        <div class="tree-trunk"></div>
+      </div>
+      <div class="tree-note">树上挂的不是彩球，是这一年门口见过的文件类型。<br>彩灯可以摆，门不能敞着。</div>
+    </div>
+  </section>
+
+  <section class="xstory">
+    <div>
+      <h2>今晚的门口</h2>
+      <p>12 月 25 日，楼里没人加班。打印机旁边有人折了一棵纸树，显示器还亮着今天的拦截记录。<strong>树是装饰，门口得有人。</strong></p>
+      <p>一个没签名的安装包，可能是新软件，也可能是别人套了个壳。一份双扩展名的“贺卡”，可能是手滑，也可能是故意的。这份工作不好用一句“看起来不像好人”解决，所以它不猜：先挂起、算哈希、问云端、查规则，证据不够就送沙箱，<strong>问清楚，再放行</strong>。</p>
+      <p>平安不是“今晚什么都没发生”，是今晚就算发生了什么，也有人先替你挡了一下，然后照常把灯留着。</p>
+    </div>
+    <aside class="bell-card">
+      <h3><i></i>今晚要盯的四件事</h3>
+      <ul class="bell-list">
+        <li><time>PEER</time><span>云端查哈希的响应别超时；超 2.5 秒按「未知」处理，不偷懒当放行。</span></li>
+        <li><time>RULE</time><span>双扩展名、伪装文档、可疑写入，本地规则先兜一层。</span></li>
+        <li><time>SANDBOX</time><span>没结论的样本乖乖排队，不让它在用户桌面先跑为敬。</span></li>
+        <li><time>UNDO</time><span>万一误伤，隔离区留原件和路径；拦错了，要能退回来。</span></li>
+      </ul>
+      <div class="foot">今晚没有“节日模式”。防护不该因为过节松一格。</div>
+    </aside>
+  </section>
+
+  <section class="xsec">
+    <div class="xsec-head">
+      <div>
+        <h2>门口的三只盒子</h2>
+        <p>点一下，看它怎么判；判断来自公开的规则与证据，不是节日心情。</p>
+      </div>
+    </div>
+    <div class="parcels">
+      <button class="parcel" type="button" data-judge="pass" aria-expanded="false">
+        <span class="p-top"><span class="p-file">圣诞贺卡.pdf</span><span class="p-tag">.pdf</span></span>
+        <span class="p-hint">点一下 · 看它怎么判</span>
+        <span class="p-res"><b>clean · 放行</b>签名可信，云端哈希也不在坏名单里。贺卡照看，不扫兴。</span>
+      </button>
+      <button class="parcel" type="button" data-judge="hold" aria-expanded="false">
+        <span class="p-top"><span class="p-file">圣诞礼物.zip</span><span class="p-tag">.zip</span></span>
+        <span class="p-hint">点一下 · 看它怎么判</span>
+        <span class="p-res"><b>pending · 送沙箱</b>压缩包本身不是罪。解开后里面躺着 <code>.exe</code>，先送沙箱等结论，不让它在桌面先跑。</span>
+      </button>
+      <button class="parcel" type="button" data-judge="block" aria-expanded="false">
+        <span class="p-top"><span class="p-file">礼物清单.docx.exe</span><span class="p-tag">.exe</span></span>
+        <span class="p-hint">点一下 · 看它怎么判</span>
+        <span class="p-res"><b>malicious · 阻断</b>双扩展名伪装成文档，规则当场命中，风险分 93。Word 不会长出一条 exe 尾巴。</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="xsec">
+    <div class="xsec-head">
+      <div>
+        <h2>它今晚具体做什么</h2>
+        <p>没有玄学，五步都是平时就在跑的东西。</p>
+      </div>
+    </div>
+    <div class="xsteps">
+      <div class="xstep"><span class="n">01</span><b>先按住，不先放行</b><span>用户态进程看护先挂起可疑映像，再问云端和本地规则；不等它跑起来才追。</span></div>
+      <div class="xstep"><span class="n">02</span><b>哈希先问云端</b><span>SHA-256 查库，只认证书指纹；<code>2.5s</code> 超时按「未知」处理，不装作没看见。</span></div>
+      <div class="xstep"><span class="n">03</span><b>本地规则兜底</b><span>双扩展名、伪装文档、可疑写入，不联网也能先拦一下，断网不等于裸奔。</span></div>
+      <div class="xstep"><span class="n">04</span><b>可疑的送沙箱</b><span>本机 / 沙箱 / 云端证据没齐，就不给「干净」的脸色；结论可以慢，不能瞎给。</span></div>
+      <div class="xstep"><span class="n">05</span><b>拦错了留退路</b><span>隔离区保留原始路径，误报可以恢复。防御不该比病毒更烦人。</span></div>
+    </div>
+  </section>
+
+  <section class="xquote">
+    <p>树是装饰，<br>门口得有人。</p>
+    <small>先问清楚，再放行 · C2H6O 0.6.7</small>
+  </section>
+</div>
+
+<footer class="xfoot"><div class="xw xfoot-in">
+  <span>© 2026 C2H6O Project · 圣诞临时主页（12.25 — 12.27）</span>
+  <nav>
+    <a href="/download">下载</a><a href="/docs">云查 API</a><a href="/open#gift">满月放送</a>
+    <a href="/things">服务状态</a><a href="/special">专题与纪念</a><a href="/terms">用户协议</a>
+  </nav>
+</div></footer>
+
+<script>
+(function () {
+  // 三只盒子：点击揭开判定
+  Array.prototype.forEach.call(document.querySelectorAll('.parcel'), function (btn) {
+    btn.addEventListener('click', function () {
+      var open = btn.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
+
+  // 树上还亮多久：这页只摆到 12.27 结束，12.28 零点切到满月页
+  var el = document.getElementById('xcount');
+  if (el) {
+    var end = new Date('2026-12-28T00:00:00+08:00').getTime();
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    function tick() {
+      var left = end - Date.now();
+      if (left <= 0) { el.innerHTML = '天亮了，首页已经换成 <a href="/event/firstmonth" style="color:var(--x-gold)">满月那一页 →</a>'; return; }
+      var d = Math.floor(left / 86400000), h = Math.floor(left % 86400000 / 3600000), m = Math.floor(left % 3600000 / 60000);
+      el.innerHTML = '树上还亮着 <b>' + d + ' 天 ' + pad(h) + ' 小时 ' + pad(m) + ' 分</b>';
+    }
+    tick(); setInterval(tick, 30000);
+  }
+})();
+</script>
+<script src="/assets/notice.js?v=6" defer></script>
+<script src="/assets/feature-guard.js?v=2" defer></script>
+</body>
+</html>
