@@ -239,9 +239,10 @@
                     <Border x:Name="ModePill" Background="{StaticResource WarnSoftBrush}" CornerRadius="10" Padding="10,2" Margin="0,0,12,0" VerticalAlignment="Center">
                         <TextBlock x:Name="ModePillText" Text="audit" FontSize="11" Foreground="{StaticResource WarnBrush}"/>
                     </Border>
-                    <Button Style="{StaticResource CaptionBtn}" Content="&#xE921;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Min_Click"/>
-                    <Button Style="{StaticResource CaptionBtn}" Content="&#xE922;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Max_Click"/>
-                    <Button Style="{StaticResource CaptionBtn}" Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Close_Click"/>
+                    <!-- WindowChrome 会把标题栏 44px 内所有元素当作拖动区；不声明可命中，最小化/最大化/关闭按钮收不到点击 -->
+                    <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CaptionBtn}" Content="&#xE921;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Min_Click"/>
+                    <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CaptionBtn}" Content="&#xE922;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Max_Click"/>
+                    <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource CaptionBtn}" Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="10" Click="Close_Click"/>
                 </StackPanel>
             </Grid>
 
@@ -737,17 +738,6 @@
                                         <StackPanel>
                                             <TextBlock Text="行为检测与蜜罐" FontSize="13" Foreground="{StaticResource DimBrush}"/>
                                             <TextBlock Text="进程/注册表行为打分 + 本地蜜罐诱捕" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
-                                        </StackPanel>
-                                        <Border Grid.Column="1" Background="#EEF1F6" CornerRadius="5" Padding="7,1" Margin="0,0,10,0" VerticalAlignment="Center">
-                                            <TextBlock Text="规划中" FontSize="10.5" Foreground="{StaticResource FaintBrush}"/>
-                                        </Border>
-                                        <ToggleButton Grid.Column="2" Style="{StaticResource ToggleSwitch}" IsEnabled="False" VerticalAlignment="Center"/>
-                                    </Grid>
-                                    <Grid Margin="16,12,16,12">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel>
-                                            <TextBlock Text="备份库与回滚" FontSize="13" Foreground="{StaticResource DimBrush}"/>
-                                            <TextBlock Text="感染前快照 + 默认 Prompt 的回滚框架" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <Border Grid.Column="1" Background="#EEF1F6" CornerRadius="5" Padding="7,1" Margin="0,0,10,0" VerticalAlignment="Center">
                                             <TextBlock Text="规划中" FontSize="10.5" Foreground="{StaticResource FaintBrush}"/>
